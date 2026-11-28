@@ -24,6 +24,9 @@ import app.aichatmcp.core.translate.TranslateConfig
 import app.aichatmcp.core.translate.TranslationException
 import app.aichatmcp.core.translate.TranslationPipeline
 import app.aichatmcp.core.translate.buildContext
+import app.aichatmcp.core.translate.dropLegacyNotes
+import app.aichatmcp.core.translate.isOpenNote
+import app.aichatmcp.core.translate.translationProblems
 import app.aichatmcp.core.translate.etaText
 import app.aichatmcp.core.translate.formatDuration
 import app.aichatmcp.core.translate.parseBlocks
@@ -100,6 +103,15 @@ class TranslateViewModel(app: Application) : AndroidViewModel(app) {
     /** Fertige Abschnitte gleich vorlesen, während die nächsten übersetzt werden. */
     var readLive by mutableStateOf(prefs.getBoolean("read_when_done", false))
         private set
+
+    /** Stellen mit offenem Hinweis im Export als „[PRÜFEN …]“ markieren. */
+    var markSuspect by mutableStateOf(prefs.getBoolean("mark_suspect", true))
+        private set
+
+    fun changeMarkSuspect(value: Boolean) {
+        markSuspect = value
+        prefs.edit().putBoolean("mark_suspect", value).apply()
+    }
 
     var liveHook: LiveReadHook? = null
     var glossary by mutableStateOf(prefs.getString("glossary", "").orEmpty())
@@ -315,16 +327,65 @@ class TranslateViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /**
+     * Die offenen Hinweise eines Abschnitts: gespeicherte (ohne den früheren Fehlalarm beim Satzende) plus das, was die
+     * Prüfung jetzt am Text findet. Reparaturmeldungen zählen nicht.
+     */
+    fun notesFor(section: TranslateSection): List<String> =
+        if (section.live) emptyList()
+        else (dropLegacyNotes(section.warnings, section.source, section.translation).filter(::isOpenNote) +
+            translationProblems(section.source, section.translation)).distinct()
+
+    /** Abschnitte mit offenen Hinweisen (Nummer, Hinweise); nicht während eines Laufs aufrufen, die Prüfung kostet etwas. */
+    fun noteList(): List<Pair<Int, List<String>>> = sections.mapNotNull { s -> notesFor(s).takeIf { it.isNotEmpty() }?.let { s.index to it } }
+
+    /**
+     * Prüfen und reparieren: Abschnitte, bei denen Absatzzahl, Länge oder Satzende nicht zum Original passen, werden in
+     * kleinen Absatzgruppen neu übersetzt (mit dem Vorgänger als Kontext). Was dann noch nicht stimmt, bleibt als Hinweis stehen.
+     */
+    fun repair() {
+        if (running || sections.isEmpty()) return
+        problem()?.let { message = it; return }
+        val config = runConfig.copy(model = currentConfig().model, useContext = useContext)
+        runConfig = config
+        job = viewModelScope.launch {
+            var fixed = 0
+            var open = 0
+            var checked = 0
+            guarded(tNow("Checking the translation…", "Prüfe die Übersetzung…"), doneStatus = {
+                if (checked == 0) tNow("Nothing suspicious found.", "Nichts Auffälliges gefunden.")
+                else tNow("Checked $checked sections: $fixed repaired, $open still need a look.", "$checked Abschnitte geprüft: $fixed repariert, $open brauchen noch einen Blick.")
+            }, live = false) {
+                sections = sections.map { it.copy(warnings = dropLegacyNotes(it.warnings, it.source, it.translation)) }
+                val todo = sections.filter { translationProblems(it.source, it.translation).isNotEmpty() }.map { it.index }
+                val terms = parseGlossary(glossary)
+                val pipeline = newPipeline(config)
+                checked = todo.size
+                todo.forEachIndexed { n, index ->
+                    val section = sections.firstOrNull { it.index == index } ?: return@forEachIndexed
+                    status = tNow("Repairing section $index (${n + 1}/${todo.size})…", "Repariere Abschnitt $index (${n + 1}/${todo.size})…")
+                    val previous = sections.lastOrNull { it.index < index }
+                    val context = if (config.useContext && previous != null) buildContext(previous.source, previous.translation) else null
+                    val result = pipeline.repairChunk(Chunk(index, section.source), terms, context)
+                    val repaired = TranslateSection(index, section.source, result.translation, result.warnings)
+                    sections = sections.map { if (it.index == index) repaired else it }
+                    if (repaired.warnings.any(::isOpenNote)) open++ else fixed++
+                    scheduleSave()
+                }
+            }
+        }
+    }
+
     /** Führt einen Lauf aus und sorgt für Statusanzeige, Fehlertext, Sicherung und Aufräumen (Modell freigeben). */
-    private suspend fun guarded(startStatus: String, block: suspend () -> Unit) {
+    private suspend fun guarded(startStatus: String, doneStatus: (() -> String)? = null, live: Boolean = true, block: suspend () -> Unit) {
         running = true
         status = startStatus
         error = ""
-        if (readLive) liveHook?.start()
+        if (live && readLive) liveHook?.start()
         GenerationService.start(getApplication())
         try {
             block()
-            status = tNow("Translation finished.", "Übersetzung abgeschlossen.")
+            status = doneStatus?.invoke() ?: tNow("Translation finished.", "Übersetzung abgeschlossen.")
         } catch (e: CancellationException) {
             markLiveIncomplete(tNow("incomplete (cancelled)", "unvollständig (abgebrochen)"))
             status = tNow("Cancelled.", "Abgebrochen.")
@@ -338,7 +399,7 @@ class TranslateViewModel(app: Application) : AndroidViewModel(app) {
             message = detail
         } finally {
             running = false
-            liveHook?.end() // der Vorleser liest das Vorhandene fertig und hört dann auf
+            if (live) liveHook?.end() // der Vorleser liest das Vorhandene fertig und hört dann auf
             GenerationService.stop(getApplication())
             withContext(NonCancellable) {
                 saveNow()
@@ -421,6 +482,16 @@ class TranslateViewModel(app: Application) : AndroidViewModel(app) {
     /** Die Übersetzung als ein Text (Absätze durch Leerzeilen, Überschriften als Markdown, Bilder als Platzhalter). */
     fun translationText(): String = sections.joinToString("\n\n") { it.translation }.trim()
 
+    /** Wie [translationText], mit „[PRÜFEN …]“ vor Abschnitten mit offenen Hinweisen (wenn [markSuspect] gilt); nur für den Export. */
+    private fun exportContent(): String {
+        if (!markSuspect) return translationText()
+        return sections.joinToString("\n\n") { s ->
+            val notes = notesFor(s)
+            if (notes.isEmpty()) s.translation
+            else "[${tNow("CHECK", "PRÜFEN")} – ${tNow("section", "Abschnitt")} ${s.index}: ${notes.joinToString("; ")}]\n\n${s.translation}"
+        }.trim()
+    }
+
     /** Der Text zum Vorlesen: ohne Markdown-Zeichen und ohne Bildplatzhalter. */
     fun readableText(): String = toPlainText(parseBlocks(translationText()))
 
@@ -432,7 +503,7 @@ class TranslateViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun export(format: ExportFormat, uri: Uri) {
-        val content = translationText()
+        val content = exportContent()
         if (content.isEmpty()) {
             message = tNow("There is no translation yet.", "Es gibt noch keine Übersetzung.")
             return

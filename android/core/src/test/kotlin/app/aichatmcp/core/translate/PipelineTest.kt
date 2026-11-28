@@ -43,7 +43,7 @@ private fun gemmaConfig() = TranslateConfig(model = "google.translategemma-4b-it
 class PipelineTest {
     @Test
     fun gemmaTranslatesEveryChunk() = runTest {
-        val backend = FakeBackend { _, _ -> Completion("Übersetzt.", "stop") }
+        val backend = FakeBackend { _, _ -> Completion("Übersetzt. ".repeat(40).trim(), "stop") } // Länge wie das Original
         val chunks = splitIntoChunks("Eins. ".repeat(400), 500)
         val results = TranslationPipeline(backend, gemmaConfig()).translate(chunks).toList()
         assertEquals(chunks.size, results.size)

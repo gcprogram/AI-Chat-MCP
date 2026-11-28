@@ -54,6 +54,7 @@ fun TranslateScreen(
         if (vm.localRef.isEmpty()) localFiles.firstOrNull { "translategemma" in it.name.lowercase() }?.let(vm::setLocalModel)
     }
     var showGlossary by remember { mutableStateOf(vm.glossary.isNotBlank()) }
+    var showNotes by remember { mutableStateOf(false) }
     val hasResult = vm.sections.isNotEmpty()
     ScreenFrame(t("Translate", "Übersetzen"), onBack) {
         // 1. Dokument
@@ -176,8 +177,34 @@ fun TranslateScreen(
                     }
                 }
             }
-            val warned = vm.sections.count { it.warnings.isNotEmpty() }
-            if (warned > 0) Text(t("$warned sections have notes (e.g. glossary not followed).", "$warned Abschnitte haben Hinweise (z. B. Glossar nicht eingehalten)."), style = MaterialTheme.typography.bodySmall)
+            val notes = remember(vm.sections, vm.running) { if (vm.running) emptyList() else vm.noteList() }
+            if (notes.isNotEmpty()) {
+                Text(
+                    t("${notes.size} sections need a look (missing or shifted paragraphs, glossary, …).", "${notes.size} Abschnitte brauchen einen Blick (fehlende oder verschobene Absätze, Glossar, …)."),
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error,
+                )
+                TextButton(onClick = { showNotes = !showNotes }) { Text(if (showNotes) t("Hide the list", "Liste ausblenden") else t("Show the list", "Liste anzeigen")) }
+                if (showNotes) {
+                    SelectionContainer {
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            notes.forEach { (index, list) ->
+                                Text(t("Section $index: ", "Abschnitt $index: ") + list.joinToString("; "), style = MaterialTheme.typography.bodySmall)
+                            }
+                        }
+                    }
+                }
+            }
+            if (!vm.running) {
+                OutlinedButton(onClick = vm::repair) { Text(t("Check and repair", "Prüfen und reparieren")) }
+                Text(
+                    t("Translates suspicious sections again in small groups of paragraphs. Takes a while, like the translation itself.", "Übersetzt auffällige Abschnitte in kleinen Absatzgruppen neu. Das dauert, wie die Übersetzung selbst."),
+                    style = MaterialTheme.typography.bodySmall,
+                )
+            }
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Switch(checked = vm.markSuspect, onCheckedChange = vm::changeMarkSuspect)
+                Text(t("Mark open notes in the export as “[CHECK …]”", "Offene Hinweise im Export als „[PRÜFEN …]“ markieren"), style = MaterialTheme.typography.bodySmall)
+            }
             Button(onClick = onRead, enabled = !vm.running) { Text(t("🔊 Read aloud", "🔊 Vorlesen")) }
             Text(t("Save as", "Speichern als"), style = MaterialTheme.typography.labelMedium)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
