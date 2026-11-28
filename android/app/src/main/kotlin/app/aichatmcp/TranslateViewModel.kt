@@ -366,16 +366,21 @@ class TranslateViewModel(app: Application) : AndroidViewModel(app) {
                 val terms = parseGlossary(glossary)
                 val pipeline = newPipeline(config)
                 checked = todo.size
-                todo.forEachIndexed { n, index ->
-                    val section = sections.firstOrNull { it.index == index } ?: return@forEachIndexed
-                    status = tNow("Repairing section $index (${n + 1}/${todo.size})…", "Repariere Abschnitt $index (${n + 1}/${todo.size})…")
-                    val previous = sections.lastOrNull { it.index < index }
-                    val context = if (config.useContext && previous != null) buildContext(previous.source, previous.translation) else null
-                    val result = pipeline.repairChunk(Chunk(index, section.source), terms, context)
-                    val repaired = TranslateSection(index, section.source, result.translation, result.warnings)
-                    sections = sections.map { if (it.index == index) repaired else it }
-                    if (repaired.warnings.any(::isOpenNote)) open++ else fixed++
-                    scheduleSave()
+                try {
+                    todo.forEachIndexed { n, index ->
+                        val section = sections.firstOrNull { it.index == index } ?: return@forEachIndexed
+                        progress = n.toFloat() / todo.size // der Balken zeigt hier die Reparatur, nicht die Übersetzung
+                        status = tNow("Repairing section $index (${n + 1}/${todo.size})…", "Repariere Abschnitt $index (${n + 1}/${todo.size})…")
+                        val previous = sections.lastOrNull { it.index < index }
+                        val context = if (config.useContext && previous != null) buildContext(previous.source, previous.translation) else null
+                        val result = pipeline.repairChunk(Chunk(index, section.source), terms, context)
+                        val repaired = TranslateSection(index, section.source, result.translation, result.warnings)
+                        sections = sections.map { if (it.index == index) repaired else it }
+                        if (repaired.warnings.any(::isOpenNote)) open++ else fixed++
+                        scheduleSave()
+                    }
+                } finally {
+                    progress = sections.size.toFloat() / total.coerceAtLeast(1) // danach wieder der Stand der Übersetzung
                 }
             }
         }
