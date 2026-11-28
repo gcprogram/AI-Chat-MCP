@@ -18,6 +18,11 @@ import app.aichatmcp.core.translate.Context as PreviousContext
 import app.aichatmcp.core.translate.DEFAULT_CHUNK_CHARS
 import app.aichatmcp.core.translate.ImageCollector
 import app.aichatmcp.core.translate.Languages
+import app.aichatmcp.core.translate.SESSION_FILE_SUFFIX
+import app.aichatmcp.core.translate.SessionFileData
+import app.aichatmcp.core.translate.SessionSection
+import app.aichatmcp.core.translate.readSessionFile
+import app.aichatmcp.core.translate.writeSessionFile
 import app.aichatmcp.core.translate.LmStudioBackend
 import app.aichatmcp.core.translate.TranslateBackend
 import app.aichatmcp.core.translate.TranslateConfig
@@ -523,6 +528,75 @@ class TranslateViewModel(app: Application) : AndroidViewModel(app) {
                 }
             }
             message = result
+        }
+    }
+
+    // --- Sicherungsdatei: Übersetzung auf einem anderen Gerät fortsetzen -------------------------------
+
+    fun suggestedSessionName(): String {
+        val base = documentName.substringBeforeLast('.').ifEmpty { tNow("Translation", "Übersetzung") }
+        return "$base (${Languages.normalizeCode(runConfig.langSource)}-${Languages.normalizeCode(runConfig.langTarget)})$SESSION_FILE_SUFFIX"
+    }
+
+    /** Speichert die fertigen und die offenen Abschnitte samt Glossar und Bildern in eine Datei (auch während des Laufs möglich). */
+    fun saveSessionFile(uri: Uri) {
+        val data = SessionFileData(
+            documentName = documentName, langSource = runConfig.langSource, langTarget = runConfig.langTarget, total = total, glossary = glossary,
+            sections = sections.filter { !it.live }.map { SessionSection(it.index, it.source, it.translation, it.warnings) },
+            pending = pending,
+        )
+        if (data.sections.isEmpty() && data.pending.isEmpty()) {
+            message = tNow("There is nothing to save yet.", "Es gibt noch nichts zu speichern.")
+            return
+        }
+        viewModelScope.launch {
+            message = withContext(Dispatchers.IO) {
+                try {
+                    val out = getApplication<Application>().contentResolver.openOutputStream(uri, "w")
+                        ?: throw IllegalStateException(tNow("The target cannot be written.", "Ziel kann nicht geschrieben werden."))
+                    out.use { writeSessionFile(data.copy(images = images.all()), it) }
+                    tNow("Session saved: ${data.sections.size} sections done, ${data.pending.size} open.", "Sitzung gespeichert: ${data.sections.size} Abschnitte fertig, ${data.pending.size} offen.")
+                } catch (e: Exception) {
+                    tNow("Saving failed: ", "Speichern fehlgeschlagen: ") + (e.message ?: e.toString())
+                }
+            }
+        }
+    }
+
+    /** Lädt eine Sicherungsdatei (von diesem oder einem anderen Gerät, auch vom PC); danach geht es mit „Fortsetzen“ weiter. */
+    fun loadSessionFile(uri: Uri) {
+        if (running) return
+        viewModelScope.launch {
+            val loaded = withContext(Dispatchers.IO) {
+                runCatching {
+                    val bytes = getApplication<Application>().contentResolver.openInputStream(uri)?.use { it.readBytes() }
+                        ?: throw IllegalArgumentException(tNow("The file cannot be opened.", "Die Datei lässt sich nicht öffnen."))
+                    readSessionFile(bytes)
+                }
+            }
+            val data = loaded.getOrElse { message = it.message ?: it.toString(); return@launch }
+            if (data.sections.isEmpty() && data.pending.isEmpty()) {
+                message = tNow("The file contains no translation.", "Die Datei enthält keine Übersetzung.")
+                return@launch
+            }
+            withContext(Dispatchers.IO) { images.replaceAll(data.images) }
+            documentName = data.documentName
+            sections = data.sections.map { TranslateSection(it.index, it.source, it.translation, it.warnings) }
+            pending = data.pending
+            total = data.total.takeIf { it > 0 } ?: (data.sections.size + data.pending.size)
+            progress = data.sections.size.toFloat() / total.coerceAtLeast(1)
+            error = ""
+            liveSent = 0
+            input = null
+            setLanguages(data.langSource, data.langTarget)
+            runConfig = runConfig.copy(langSource = data.langSource, langTarget = data.langTarget)
+            if (data.glossary.isNotBlank()) changeGlossary(data.glossary)
+            status = tNow("Session loaded.", "Sitzung geladen.")
+            message = tNow(
+                "Session loaded: ${data.sections.size} sections done, ${data.pending.size} open. “Continue” goes on where it stopped.",
+                "Sitzung geladen: ${data.sections.size} Abschnitte fertig, ${data.pending.size} offen. „Fortsetzen“ macht dort weiter.",
+            )
+            saveNow()
         }
     }
 

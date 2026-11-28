@@ -269,8 +269,8 @@ fun SettingsScreen(
                 SectionTitle(t("System voices", "Systemstimmen"))
             LaunchedEffect(Unit) { vm.refreshVoices() }
             Text(
-                "Antworten werden nur vorgelesen, wenn oben „Antworten vorlesen“ an ist (Bücher vorlesen geht immer). Die Standardstimmen stehen oben; ein Companion " +
-                    "kann im Companion-Editor eine eigene Stimme bekommen: entweder eine Systemstimme (Google-Sprachausgabe, braucht installierte Stimmen) " +
+                "Antworten werden nur vorgelesen, wenn oben „Antworten vorlesen“ an ist (Bücher und Übersetzungen vorlesen geht immer). Die Standardstimmen stehen oben und gelten überall; ein Companion " +
+                    "kann im Companion-Editor zusätzlich eine eigene Stimme bekommen: entweder eine Systemstimme (Google-Sprachausgabe, braucht installierte Stimmen) " +
                     "oder eine Piper-Stimme (läuft ohne Google auf dem Gerät, siehe unten).",
                 style = MaterialTheme.typography.bodySmall,
             )
@@ -299,7 +299,7 @@ fun SettingsScreen(
                 Switch(checked = dialogueJudge, onCheckedChange = { dialogueJudge = it })
             }
             Text(
-                "Gilt beim Vorlesen mit Stimmen für männliche und weibliche Rede (Companion-Editor). Die Regeln erkennen den Sprecher am Begleitsatz, an " +
+                "Gilt beim Vorlesen mit Stimmen für männliche und weibliche Rede (Standardstimmen oben). Die Regeln erkennen den Sprecher am Begleitsatz, an " +
                     "Vornamen und am Absatzwechsel. Für den Rest fragt die App den Server (Chat-Modell, z. B. LM Studio) im Hintergrund, während schon " +
                     "gelesen wird; bis die Antwort da ist, spricht der Erzähler. Dabei gehen kurze Textausschnitte (etwa 300 Zeichen je Rede) an den Server. " +
                     "Nur bei Server-Betrieb, nicht mit dem Modell auf dem Handy. Standard: aus.",
@@ -316,8 +316,8 @@ fun SettingsScreen(
             Text(
                 "Piper-Stimmen sprechen komplett auf dem Gerät, auch ohne Google-Sprachausgabe. „Stimmenordner wählen…“ übernimmt einen Ordner " +
                     "im Format der sherpa-onnx-Pakete (vits-piper-…: .onnx, tokens.txt, einmalig espeak-ng-data). Eine eigene Stimme entsteht durch " +
-                    "Training am PC, Anleitung: docs/EIGENE_STIMME.md. Gewählt wird die Stimme im Companion-Editor unter „Stimme“; dort erscheinen " +
-                    "nur Stimmen der Sprache des Companions. Qualität low/medium läuft flüssig, high ist auf älteren Handys zu langsam.",
+                    "Training am PC, Anleitung: docs/EIGENE_STIMME.md. Gewählt wird die Stimme unter „Standardstimmen“ (gilt überall) oder im Companion-Editor unter „Stimme“ (nur für diesen Companion; dort erscheinen " +
+                    "nur Stimmen der Sprache des Companions). Qualität low/medium läuft flüssig, high ist auf älteren Handys zu langsam.",
                 style = MaterialTheme.typography.bodySmall,
             )
             var openLanguages by remember { mutableStateOf(setOf<String>()) }

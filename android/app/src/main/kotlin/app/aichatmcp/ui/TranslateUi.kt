@@ -1,6 +1,10 @@
 package app.aichatmcp.ui
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Card
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -55,6 +59,8 @@ fun TranslateScreen(
     }
     var showGlossary by remember { mutableStateOf(vm.glossary.isNotBlank()) }
     var showNotes by remember { mutableStateOf(false) }
+    val saveSession = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { uri -> uri?.let(vm::saveSessionFile) }
+    val loadSession = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> uri?.let(vm::loadSessionFile) }
     val hasResult = vm.sections.isNotEmpty()
     ScreenFrame(t("Translate", "Übersetzen"), onBack) {
         // 1. Dokument
@@ -146,6 +152,28 @@ fun TranslateScreen(
         }
 
         // 4. Start
+        Card(modifier = Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(t("Tips for long translations", "Tipps für lange Übersetzungen"), style = MaterialTheme.typography.labelLarge)
+                Text(
+                    t(
+                        "• Close all other apps first (recent apps → “Close all”). The model needs about 3 GB of memory; when memory runs short, Android ends this app.\n" +
+                            "• Plug the phone in. Translating keeps the processor busy: the battery drains fast and the phone gets warm.\n" +
+                            "• Phone settings → Apps → this app → Battery → “Unrestricted” (no battery optimization). On OnePlus also: Settings → Battery → Battery optimization → ⋮ → switch off “Advanced optimization”.\n" +
+                            "• If your phone offers it, lock the app in the recent apps list (lock symbol or menu on the app’s card).\n" +
+                            "• The screen stays on while translating.\n" +
+                            "• If it stops anyway, “Continue” goes on at the first open section. “Save session…” stores the state in a file so you can go on with another device or on the PC.",
+                        "• Beende vorher alle anderen Apps (Übersicht der zuletzt benutzten Apps → „Alle schließen“). Das Modell braucht etwa 3 GB Arbeitsspeicher; wird er knapp, beendet Android diese App.\n" +
+                            "• Häng das Handy ans Ladegerät. Übersetzen lastet den Prozessor stark aus: der Akku wird schnell leer und das Handy warm.\n" +
+                            "• Handy-Einstellungen → Apps → diese App → Akku → „Nicht eingeschränkt“ (keine Akku-Optimierung). Beim OnePlus zusätzlich: Einstellungen → Akku → Akku-Optimierung → ⋮ → „Erweiterte Optimierung“ ausschalten.\n" +
+                            "• Falls dein Handy es anbietet, die App in der Übersicht der zuletzt benutzten Apps sperren (Schloss-Symbol oder Menü an der Karte der App).\n" +
+                            "• Der Bildschirm bleibt an, solange übersetzt wird.\n" +
+                            "• Bricht es trotzdem ab, macht „Fortsetzen“ beim ersten offenen Abschnitt weiter. Mit „Sitzung speichern…“ sicherst du den Stand in einer Datei und kannst auf einem anderen Gerät oder am PC weitermachen.",
+                    ),
+                    style = MaterialTheme.typography.bodySmall,
+                )
+            }
+        }
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             if (vm.running) {
                 Button(onClick = vm::cancel) { Text(t("Cancel", "Abbrechen")) }
@@ -155,6 +183,10 @@ fun TranslateScreen(
                     OutlinedButton(onClick = vm::resume) { Text(t("Continue (${vm.pending.size} sections left)", "Fortsetzen (noch ${vm.pending.size} Abschnitte)")) }
                 }
                 if (hasResult || vm.pending.isNotEmpty()) TextButton(onClick = vm::discard) { Text(t("Discard", "Verwerfen")) }
+            }
+            OutlinedButton(onClick = { loadSession.launch(arrayOf("*/*")) }, enabled = !vm.running) { Text(t("Load session…", "Sitzung laden…")) }
+            if (hasResult || vm.pending.isNotEmpty()) {
+                OutlinedButton(onClick = { saveSession.launch(vm.suggestedSessionName()) }) { Text(t("Save session…", "Sitzung speichern…")) }
             }
         }
         if (vm.total > 0) LinearProgressIndicator(progress = { vm.progress }, modifier = Modifier.fillMaxWidth())

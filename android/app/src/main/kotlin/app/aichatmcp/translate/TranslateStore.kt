@@ -24,6 +24,11 @@ class ImageStore(private val dir: File) {
         return ImageAsset(file.readBytes(), mimeForExtension(file.extension))
     }
 
+    /** Alle Bilder (Nummer → Bild), für die Sicherungsdatei. */
+    fun all(): Map<Int, ImageAsset> = dir.listFiles().orEmpty()
+        .mapNotNull { file -> file.nameWithoutExtension.toIntOrNull()?.let { it to ImageAsset(file.readBytes(), mimeForExtension(file.extension)) } }
+        .toMap()
+
     fun clear() {
         dir.deleteRecursively()
     }

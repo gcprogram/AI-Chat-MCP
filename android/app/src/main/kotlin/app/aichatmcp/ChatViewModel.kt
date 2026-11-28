@@ -148,7 +148,7 @@ private val PACK_LANGUAGES = listOf(
 )
 
 private val VOICE_SAMPLES = mapOf(
-    "de-DE" to "Hallo, ich bin deine Begleiterin. So klingt meine Stimme.",
+    "de-DE" to "Hallo, so klingt meine Stimme.",
     "en-US" to "Hello, this is how my voice sounds.",
     "en-GB" to "Hello, this is how my voice sounds.",
     "ja-JP" to "こんにちは、これが私の声です。",

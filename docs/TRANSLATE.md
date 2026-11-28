@@ -50,6 +50,14 @@ dass ein Hinweis kam; die 52 Hinweise „endet ohne Satzzeichen“ waren Fehlala
 - Tests: `RepairTest`. **Auf dem Gerät noch nicht geprüft** (nur Kern-Tests und Kompilierung).
 - Gespiegelt in `AI-Translator` (`translator/pipeline.py`, `tests/test_repair.py`); dort fehlen Knopf und Export-Marken noch.
 
+## Sicherungsdatei (Stand 28.11.2026)
+
+Knöpfe „Sitzung speichern…“ / „Sitzung laden…“ auf der Karte (`TranslateViewModel.saveSessionFile/loadSessionFile`, `core/translate/SessionFile.kt`): ZIP `*.aitrans.zip`
+mit `session.json` (fertige und offene Abschnitte, Sprachen, Glossar, Version 1) und `images/`. Zum Fortsetzen auf einem anderen Gerät oder am PC (Desktop-Translator
+`translator/session.py`, **gleiches Format**; `core/src/test/resources/session_from_desktop.aitrans.zip` stammt von Python). Laden ersetzt die Sitzung und das Glossar, dann „Fortsetzen“.
+Die Karte hat außerdem eine Infobox mit Tipps (andere Apps schließen, Ladegerät, Akku-Optimierung aus). Nicht gebaut: automatische Zwischensicherung nach Dokumente.
+Auf dem Gerät noch nicht geprüft (Kern-Tests, Kompilierung, Desktop per Tk-Skript).
+
 ## Gemessen (OnePlus 15, TranslateGemma 4B Q4_K_S, CPU, 4 Threads)
 
 - „Per Anhalter durch die Galaxis“ (EPUB, DE→EN, 107 Abschnitte à ca. 3.300 Zeichen): 2 bis 3,5 Minuten je Abschnitt, **17 bis 25 Zeichen/s**,
@@ -77,7 +85,7 @@ dass ein Hinweis kam; die 52 Hinweise „endet ohne Satzzeichen“ waren Fehlala
 
 ## Tests und Arbeitsweise
 
-- Kern: `cd android && ./gradlew :core:test` (498 Tests, alle grün). App: `./gradlew :app:assembleDebug`, installieren mit `adb -s <Seriennummer> install -r app/build/outputs/apk/debug/app-debug.apk`
+- Kern: `cd android && ./gradlew :core:test` (502 Tests, alle grün). App: `./gradlew :app:assembleDebug`, installieren mit `adb -s <Seriennummer> install -r app/build/outputs/apk/debug/app-debug.apk`
   (Daten bleiben). Das Handy des Besitzers ist ein OnePlus 15 (`adb devices`: `3B15CW00TA200000`); es ist sein echtes Gerät mit persönlichen Daten: nur mit seiner Zustimmung installieren, im
   Dateiwähler nicht in seinen Ordnern stöbern (Suche nach dem Dateinamen reicht), Testdateien danach löschen.
 - Handy-Bedienung per adb: Bildschirm entsperrt halten (sonst nichts bedienbar), `uiautomator dump` zeigt keine Schubladen/Menüs des Systemdialogs (dort Screenshot), Koordinaten des
