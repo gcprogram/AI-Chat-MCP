@@ -68,7 +68,7 @@ fun StartBar(current: Screen, open: (Screen) -> Unit) {
                 NavigationBarItem(
                     selected = current == screen, onClick = { open(screen) },
                     icon = { Text(icon, fontSize = 20.sp) },
-                    label = { Text(label, maxLines = 1, softWrap = false, overflow = TextOverflow.Visible, fontSize = 10.sp) },
+                    label = { Text(label, maxLines = 1, softWrap = false, overflow = TextOverflow.Visible, fontSize = 9.sp) }, // sieben Karten: bei 10 sp stößt „Companions“ an „Write“
                     alwaysShowLabel = true,
                 )
             }
