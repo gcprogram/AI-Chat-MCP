@@ -60,6 +60,7 @@ fun SettingsScreen(
     var confirmTools by remember { mutableStateOf(c.confirmTools) }
     var speakReplies by remember { mutableStateOf(c.speakReplies) }
     var voiceAutoSend by remember { mutableStateOf(c.voiceAutoSend) }
+    var chatBackground by remember { mutableStateOf(c.chatBackground) }
     var speechOnline by remember { mutableStateOf(c.speechOnline) }
     var speechEngine by remember { mutableStateOf(c.speechEngine) }
     var whisperModel by remember { mutableStateOf(c.whisperModel) }
@@ -100,7 +101,7 @@ fun SettingsScreen(
                         frequencyPenalty = frequency.toDoubleOrNull() ?: c.frequencyPenalty,
                         presencePenalty = presence.toDoubleOrNull() ?: c.presencePenalty,
                         repeatPenalty = repeat.toDoubleOrNull() ?: c.repeatPenalty,
-                        confirmTools = confirmTools, speakReplies = speakReplies, voiceAutoSend = voiceAutoSend, speechOnline = speechOnline, keywordsEnabled = keywordsEnabled, dialogueJudge = dialogueJudge,
+                        confirmTools = confirmTools, chatBackground = chatBackground, speakReplies = speakReplies, voiceAutoSend = voiceAutoSend, speechOnline = speechOnline, keywordsEnabled = keywordsEnabled, dialogueJudge = dialogueJudge,
                         dailyReminder = dailyReminder, catchMessages = catchMessages, roleplayTurns = roleplayTurns.toIntOrNull() ?: c.roleplayTurns, dailyReminderTime = dailyReminderTime.trim(), speechEngine = speechEngine, whisperModel = whisperModel, whisperLanguage = whisperLanguage.trim().lowercase(),
                         speechRate = speechRate.toDoubleOrNull() ?: c.speechRate, defaultVoices = defaultVoices, dialogueVoices = dialogueVoices,
                         piperNoise = piperNoise.toDoubleOrNull() ?: c.piperNoise,
@@ -162,6 +163,10 @@ fun SettingsScreen(
             }
             1 -> {
             TextSetting("Dein Name", userName, { userName = it })
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text(t("Show the companion’s picture as the chat background", "Bild des Companions als Hintergrund im Chat"), modifier = Modifier.weight(1f))
+                Switch(checked = chatBackground, onCheckedChange = { chatBackground = it })
+            }
             NumberSetting("Temperatur", temperature) { temperature = it }
             NumberSetting("Max. Antwort-Tokens", maxReply) { maxReply = it }
             NumberSetting("Kontext-Tokens (Fenster des Modells)", contextTokens) { contextTokens = it }

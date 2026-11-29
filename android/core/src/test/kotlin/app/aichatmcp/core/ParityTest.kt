@@ -153,6 +153,14 @@ class ParityTest {
     // --- Konfiguration und Persona (Dateiformat der Python-App) -------------------------------------------
 
     @Test
+    fun chatBackgroundIsOnByDefaultAndCanBeSwitchedOff() {
+        assertTrue(Config().chatBackground)
+        assertTrue(Config.fromJson("""{"model": "m"}""").chatBackground) // ältere Dateien ohne den Schlüssel: an
+        val off = Config.fromJson(Config(chatBackground = false).toJson())
+        assertEquals(false, off.chatBackground)
+    }
+
+    @Test
     fun configAndPersonaReadPythonFiles() {
         val config = Config.fromJson(
             """{"base_url": "http://192.168.1.5:1234/v1/", "api_key": "k", "model": "m", "persona": "fern", "user_name": " Stefan ",

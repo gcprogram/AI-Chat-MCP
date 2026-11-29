@@ -105,6 +105,10 @@ fun ChatScreen(
             }
         }
         Box(Modifier.weight(1f).fillMaxWidth()) {
+            if (vm.config.chatBackground) {
+                val background = remember(vm.persona.avatar, vm.persona.avatarData.hashCode(), vm.avatarVersion) { vm.avatarFile(vm.persona) }
+                ChatBackground(background)
+            }
             SelectionContainer {
                 LazyColumn(
                     Modifier.fillMaxSize().padding(horizontal = 10.dp), state = listState, reverseLayout = true,
@@ -190,7 +194,7 @@ private fun TopBar(vm: ChatViewModel, open: (Screen) -> Unit, onExport: () -> Un
         Box {
             TextButton(onClick = { moreMenu = true }) { Text("⋮") }
             DropdownMenu(expanded = moreMenu, onDismissRequest = { moreMenu = false }) {
-                DropdownMenuItem(text = { Text(t("Setup", "Setup")) }, onClick = { moreMenu = false; open(Screen.SETTINGS) })
+                DropdownMenuItem(text = { Text(t("Edit this companion…", "Diesen Companion bearbeiten…")) }, onClick = { moreMenu = false; open(Screen.COMPANIONS) })
                 HorizontalDivider()
                 vm.markList.take(5).forEach { mark ->
                     DropdownMenuItem(

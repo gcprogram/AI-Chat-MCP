@@ -213,3 +213,9 @@ Modellvergleich fuer Sekretariatsaufgaben gegen LM Studio: `set PYTHONPATH=. && 
 
 ## Übergabe: Translate
 Ausführlicher Stand, Dateiliste, Messwerte, **offene Prüfungen und nächste Schritte** und Hinweise zum Testen auf dem Handy stehen in `docs/TRANSLATE.md`. Zuerst dort lesen, wenn an der Karte „Translate“ oder am Mitlesen weitergearbeitet wird.
+
+## Navigation und Chat-Darstellung (Stand 29.11.2026)
+- **Setup ist eine Karte** der unteren Leiste (⚙️, `Screen.SETTINGS`, die Leiste steht auch im Setup); aus dem Menü ⋮ im Chat ist der Eintrag entfernt. Unterseiten (Modelle, Werkzeuge) und der Companion-Editor haben keine Leiste.
+- **Menü ⋮ im Chat → „Diesen Companion bearbeiten…“** öffnet den Companion-Editor (`Screen.COMPANIONS`); `companionsBack` in `MainActivity` merkt, woher man kam (Chat oder Übersicht), „Zurück“ führt dorthin.
+- **Chat-Hintergrund:** `Config.chatBackground` (JSON `chat_background`, Standard an, Setup → Chat): `ChatBackground` (`ui/Common.kt`) legt das Companion-Bild (oben ausgerichtet, abgedunkelt mit 72 % Hintergrundfarbe) hinter die Nachrichtenliste. Nicht auf dem Gerät angesehen.
+

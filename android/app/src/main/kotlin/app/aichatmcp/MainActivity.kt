@@ -90,7 +90,9 @@ private fun Root(vm: ChatViewModel = viewModel()) {
 private fun RootContent(vm: ChatViewModel) {
     val context = LocalContext.current
     var screen by remember { mutableStateOf(if (vm.config.onboardingDone) Screen.CHAT else Screen.INTRO) }
-    BackHandler(enabled = screen != Screen.CHAT && screen != Screen.INTRO) { screen = if (screen == Screen.MODELS || screen == Screen.TOOLS) Screen.SETTINGS else if (screen == Screen.COMPANIONS) Screen.GALLERY else Screen.CHAT }
+    // Der Companion-Editor ist vom Chat (Menü ⋮) und von der Übersicht aus erreichbar; "Zurück" führt dorthin zurück, woher man kam
+    var companionsBack by remember { mutableStateOf(Screen.GALLERY) }
+    BackHandler(enabled = screen != Screen.CHAT && screen != Screen.INTRO) { screen = if (screen == Screen.MODELS || screen == Screen.TOOLS) Screen.SETTINGS else if (screen == Screen.COMPANIONS) companionsBack else Screen.CHAT }
 
     fun toast(text: String) = Toast.makeText(context, trNow(text), Toast.LENGTH_LONG).show()
     fun read(uri: Uri): String? = runCatching {
@@ -233,13 +235,13 @@ private fun RootContent(vm: ChatViewModel) {
     DownloadQuestion(vm)
 
     // Das Start-Menü (Chat, Companions, Schreiben, Vorlesen, Spielen) steht unter den Hauptbildschirmen
-    val mainScreens = setOf(Screen.CHAT, Screen.GALLERY, Screen.BOOK, Screen.READ, Screen.PLAY, Screen.TRANSLATE)
+    val mainScreens = setOf(Screen.CHAT, Screen.GALLERY, Screen.BOOK, Screen.READ, Screen.PLAY, Screen.TRANSLATE, Screen.SETTINGS)
     Column(Modifier.fillMaxSize()) {
     Box(Modifier.weight(1f)) {
     when (screen) {
-        Screen.GALLERY -> GalleryScreen(vm, open = { screen = it })
+        Screen.GALLERY -> GalleryScreen(vm, open = { if (it == Screen.COMPANIONS) companionsBack = Screen.GALLERY; screen = it })
         Screen.CHAT -> ChatScreen(
-            vm, open = { screen = it },
+            vm, open = { if (it == Screen.COMPANIONS) companionsBack = Screen.CHAT; screen = it },
             onExport = { exportChat.launch(ChatLog.fileName(vm.persona.id)) },
             onImport = { importChat.launch("*/*") },
             onMic = ::onMic,
@@ -276,7 +278,7 @@ private fun RootContent(vm: ChatViewModel) {
         )
         Screen.INTRO -> OnboardingScreen(vm, onDone = { vm.finishOnboarding(); screen = Screen.CHAT }, folders = folders)
         Screen.COMPANIONS -> CompanionsScreen(
-            vm, onBack = { screen = Screen.GALLERY }, onImport = { importPersona.launch("*/*") },
+            vm, onBack = { screen = companionsBack }, onImport = { importPersona.launch("*/*") },
             onImportFolder = { pickPersonaFolder.launch(null) },
             onExport = { id -> exportPersonaId = id; exportPersona.launch("$id.json") },
             onImportAvatars = { avatarFolder.launch(null) },

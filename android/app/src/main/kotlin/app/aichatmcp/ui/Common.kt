@@ -158,6 +158,21 @@ fun AvatarView(file: File?, name: String, size: Dp = 40.dp, onClick: (() -> Unit
     }
 }
 
+/** Das Bild des Companions als Hintergrund des Chatfensters: füllt die Fläche (oben ausgerichtet, dort ist meist das Gesicht), darüber eine Abdunklung für die Lesbarkeit. */
+@Composable
+fun ChatBackground(file: File?) {
+    if (file == null) return
+    val bitmap by produceState<ImageBitmap?>(null, file.path, file.lastModified()) {
+        value = withContext(Dispatchers.IO) { decodeAvatar(file, target = 1024) }
+    }
+    bitmap?.let { image ->
+        Box(Modifier.fillMaxSize()) {
+            Image(image, contentDescription = null, contentScale = ContentScale.Crop, alignment = Alignment.TopCenter, modifier = Modifier.fillMaxSize())
+            Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background.copy(alpha = 0.72f)))
+        }
+    }
+}
+
 /** Vollbildansicht des Companion-Bildes: schwarzer Grund, Bild eingepasst, Name darunter; ein Tippen irgendwo schließt. */
 @Composable
 fun AvatarFullscreen(file: File, name: String, onClose: () -> Unit) {

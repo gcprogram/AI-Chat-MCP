@@ -47,8 +47,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 /**
- * Das Start-Menü unten: die Funktionen der App als Symbole: Companions (Übersichtsseite), Buch schreiben, Buch vorlesen, Buch spielen und Dokumente übersetzen, dazu der Chat.
- * Es steht auf den Hauptbildschirmen; Einstellungen und Werkzeuge (Setup, im Menü ⋮) haben es nicht.
+ * Das Start-Menü unten: die Funktionen der App als Symbole: Companions (Übersichtsseite), Buch schreiben, Buch vorlesen, Buch spielen und Dokumente übersetzen, dazu der Chat
+ * und das Setup (Einstellungen). Es steht auf den Hauptbildschirmen und im Setup; die Unterseiten des Setups (Modelle, Werkzeuge) und der Companion-Editor haben es nicht.
  */
 @Composable
 fun StartBar(current: Screen, open: (Screen) -> Unit) {
@@ -59,6 +59,7 @@ fun StartBar(current: Screen, open: (Screen) -> Unit) {
         Triple(Screen.READ, "📖", t("Read", "Vorlesen")),
         Triple(Screen.PLAY, "🎲", t("Play", "Spielen")),
         Triple(Screen.TRANSLATE, "🌐", t("Translate", "Übersetzen")),
+        Triple(Screen.SETTINGS, "⚙️", t("Setup", "Setup")),
     )
     Column {
         HorizontalDivider()

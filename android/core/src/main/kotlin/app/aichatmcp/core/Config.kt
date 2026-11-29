@@ -99,6 +99,8 @@ data class Config(
     @SerialName("onboarding_done") val onboardingDone: Boolean = false,
     /** Gewählter Anbieter für das Chat-Modell im Netz (siehe [Providers]); leer = aus der Server-Adresse erkannt. */
     val provider: String = "",
+    /** Im Chatfenster das Bild des Companions als Hintergrund zeigen (abgedunkelt, damit der Text lesbar bleibt). */
+    @SerialName("chat_background") val chatBackground: Boolean = true,
 ) {
     fun sanitize(): Config = copy(
         baseUrl = baseUrl.trim().trimEnd('/').ifEmpty { "http://127.0.0.1:1234/v1" },
