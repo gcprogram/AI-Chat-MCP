@@ -213,6 +213,7 @@ Modellvergleich fuer Sekretariatsaufgaben gegen LM Studio: `set PYTHONPATH=. && 
 
 ## Übergabe: Translate
 Ausführlicher Stand, Dateiliste, Messwerte, **offene Prüfungen und nächste Schritte** und Hinweise zum Testen auf dem Handy stehen in `docs/TRANSLATE.md`. Zuerst dort lesen, wenn an der Karte „Translate“ oder am Mitlesen weitergearbeitet wird.
+Seit 01./02.12.2026 zusätzlich aus dem AI-Translator nachgezogen (Details in `docs/TRANSLATE.md`): Bilder aus `data:`/Links/Markdown, Pronomen-Prüfung Englisch → Deutsch (`Pronouns.kt`), Erkennung der Originalsprache und Meldung bei Dokumenten ohne Text (`LanguageDetector.kt`, Ausnahmen `NoTextException`/`AlreadyTargetLanguageException`, Texte zweisprachig in `TranslateViewModel`), EPUB-Leser liest nach dem Spine auch alle übrigen Manifest-Dateien. **Änderungen an der Übersetzungslogik immer in beiden Projekten** (`C:\TEMP\Programmieren\AI-Translator`, dort `CLAUDE.md`); das App-Modul hat keine JVM-Tests für `DocumentReader` (die Kopie im AI-Translator hat sie).
 
 ## Navigation und Chat-Darstellung (Stand 29.11.2026)
 - **Setup ist eine Karte** der unteren Leiste (⚙️, `Screen.SETTINGS`, die Leiste steht auch im Setup); aus dem Menü ⋮ im Chat ist der Eintrag entfernt. Unterseiten (Modelle, Werkzeuge) und der Companion-Editor haben keine Leiste.
