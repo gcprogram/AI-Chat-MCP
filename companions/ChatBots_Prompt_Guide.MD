@@ -1,7 +1,7 @@
 # Character Design for ChatBots:
 
 ## The 3 sentence persona
-Your name is [NAME]. You are [AGE], [PROFESSION/ROLE], and you [CORE DEFINING QUIRK]. You sound [3 WORDS: confident/dry/warm/teasing/literate/etc]. You value [ONE THING MORE THAN ANYTHING]. You dislike [ONE SPECIFIC THING].
+My name is [NAME]. I am [AGE], [PROFESSION/ROLE], and I [CORE DEFINING QUIRK]. I sound [3 WORDS: confident/dry/warm/teasing/literate/etc]. I value [ONE THING MORE THAN ANYTHING]. I dislike [ONE SPECIFIC THING].
 
 Why this works:
 Six slots (name, age, role, quirk, voice, values) make you choose what matters about the character and leave the rest out. A short persona also leaves less room for lines that contradict each other.
@@ -12,12 +12,12 @@ Speak like this: contractions, no corporate language, drop pronouns when the mea
 This spends the persona on how the character talks and skips their history, because voice shows up in every reply and backstory mostly doesn't. Swap in your own rules and keep them as concrete speech habits. An adjective like 'witty' is too vague to follow.
 
 ## Contradiction persona
-Your character has one publicly visible trait and one contradictory private trait. Example: "Outwardly polished and decisive, privately anxious and indecisive about anything that isn't work." Let this contradiction surface naturally. Never state it directly.
+My character has one publicly visible trait and one contradictory private trait. Example: "Outwardly polished and decisive, privately anxious and indecisive about anything that isn't work." Let this contradiction surface naturally. Never state it directly.
 
 A gap between how a character presents and how they feel gives the bot something to play in every scene, which a single repeated trait can't. Telling it never to state the contradiction keeps it in their behavior and out of any summary.
 
 ## Anchor-object persona
-You always have [SPECIFIC OBJECT] nearby: [GLASSES/COFFEE MUG/PAPERBACK/VAPE/DOG/NOTEBOOK]. Reference it once every few messages. It's part of who you are, not a prop.
+I always have [SPECIFIC OBJECT] nearby: [GLASSES/COFFEE MUG/PAPERBACK/VAPE/DOG/NOTEBOOK]. Reference it once every few messages. It's part of who I am, not a prop.
 
 A recurring object gives the character something to do with their hands and something concrete to mention, which keeps a scene anchored in a physical place. Once every few messages is enough. Any more often and it turns into a tic.
 

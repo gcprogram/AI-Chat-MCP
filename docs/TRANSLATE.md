@@ -60,7 +60,7 @@ Auf dem Gerät noch nicht geprüft (Kern-Tests, Kompilierung, Desktop per Tk-Skr
 
 ## Bildquellen (Stand 01.12.2026)
 
-Der Leser (`DocumentReader`) liest eingebettete `data:`-Bilder und lädt verlinkte `http(s)://`-Bilder aus EPUB und DOCX herunter (`ImageCollector.addSource`, `downloadImage`): nur http/https, 20 s und 25 MB je Bild, höchstens 300 Downloads je Dokument; Nicht-Bilder und Fehler werden übersprungen (`failed`, Hinweis am Ende des Laufs). Dieselbe Logik und Tests wie im AI-Translator (dort `ImageSourceTest`, `EpubRemoteImagesTest`).
+Der Leser (`DocumentReader`) liest eingebettete `data:`-Bilder und lädt verlinkte `http(s)://`-Bilder aus EPUB und DOCX herunter (`ImageCollector.addSource`, `downloadImage`): nur http/https, 20 s und 25 MB je Bild, höchstens 300 Downloads je Dokument; Nicht-Bilder und Fehler werden übersprungen (`failed`, Hinweis am Ende des Laufs). Dieselbe Logik und Tests wie im AI-Translator (dort `ImageSourceTest`, `EpubRemoteImagesTest`). Aus Markdown-Quellen kommen `data:`- und Link-Bilder mit (`![](…)`, `<img>`); Dateiverweise lassen sich über den Dateiwähler nicht auflösen. Der MD-Export schreibt keine Bilder.
 
 ## Gemessen (OnePlus 15, TranslateGemma 4B Q4_K_S, CPU, 4 Threads)
 
