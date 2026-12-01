@@ -73,6 +73,12 @@ Stichprobe aus Anfang/Mitte/Ende). Sie überstimmt die Auswahl und wird übernom
 Schalter „Originalsprache aus dem Dokument erkennen“ (Standard an). Ein Dokument aus lauter Bildern (gescannte Seiten, Bilderbuch) meldete früher sofort „Übersetzung abgeschlossen“; jetzt
 `NoTextException` mit Hinweis (eine Texterkennung gibt es nicht). Nur an Beispielsätzen geprüft, nicht an echten Büchern.
 
+## EPUB-Aufbau (Stand 02.12.2026)
+
+`DocumentReader.readEpub` liest zuerst den Spine, danach alle weiteren Textdateien aus dem Manifest (ohne `toc`/`nav`/`sommaire`); Textdatei = xhtml/html-Medientyp oder Endung .html/.xhtml/.htm.
+Kapitel ohne `<p>`/`<h*>` werden aus Blatt-`<div>`s oder dem `<body>` gelesen, `<br>` im Absatz ist ein Leerzeichen. Gleicher Code wie im AI-Translator (dort `EpubStructureTest`); hier kein eigener Test
+(das App-Modul hat keine JVM-Testabhängigkeiten), die Übersetzung kompiliert. Grund: ein Buch mit nur dem Titelblatt im Spine und den Kapiteln nur im Manifest ergab kaum Text.
+
 ## Gemessen (OnePlus 15, TranslateGemma 4B Q4_K_S, CPU, 4 Threads)
 
 - „Per Anhalter durch die Galaxis“ (EPUB, DE→EN, 107 Abschnitte à ca. 3.300 Zeichen): 2 bis 3,5 Minuten je Abschnitt, **17 bis 25 Zeichen/s**,
