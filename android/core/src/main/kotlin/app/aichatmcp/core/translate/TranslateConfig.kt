@@ -21,6 +21,8 @@ data class TranslateConfig(
     val useContext: Boolean = true,
     /** Englisch → Deutsch: „she“ nie als „er“ (Hinweis im Prompt, sonst Ersetzung). */
     val checkPronouns: Boolean = true,
+    /** Originalsprache aus dem Dokument erkennen statt der gewählten zu vertrauen. */
+    val detectLanguage: Boolean = true,
 ) {
     val isTranslateGemma: Boolean get() = "translategemma" in model.lowercase()
 

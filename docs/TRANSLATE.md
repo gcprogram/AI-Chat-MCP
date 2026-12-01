@@ -66,6 +66,13 @@ Der Leser (`DocumentReader`) liest eingebettete `data:`-Bilder und lädt verlink
 
 Kleine Modelle übersetzen „she“ gelegentlich mit „er“. `Pronouns.kt` (wie `translator/pronouns.py` im AI-Translator): ein Prompt-Satz, wenn der Text nur weibliche Pronomen hat, danach eine deterministische Ersetzung, wenn ein Absatz im Original nur weibliche und in der Übersetzung nur männliche Pronomen hat (Meldung „Repariert: n Pronomen angepasst“). Schalter auf der Translate-Karte (`checkPronouns`, Standard an). Tests: `PronounsTest`.
 
+## Originalsprache erkennen, Dokumente ohne Text (Stand 01.12.2026)
+
+`LanguageDetector.kt` (wie `translator/langdetect.py` im AI-Translator): vor dem Lauf wird die Sprache aus dem Text bestimmt (Schrift, bei lateinischer Schrift Funktionswörter aus 18 Sprachen,
+Stichprobe aus Anfang/Mitte/Ende). Sie überstimmt die Auswahl und wird übernommen; unklar (zu kurz, gemischt, Norwegisch/Dänisch) bleibt die gewählte Sprache; schon in der Zielsprache → Hinweis statt Lauf.
+Schalter „Originalsprache aus dem Dokument erkennen“ (Standard an). Ein Dokument aus lauter Bildern (gescannte Seiten, Bilderbuch) meldete früher sofort „Übersetzung abgeschlossen“; jetzt
+`NoTextException` mit Hinweis (eine Texterkennung gibt es nicht). Nur an Beispielsätzen geprüft, nicht an echten Büchern.
+
 ## Gemessen (OnePlus 15, TranslateGemma 4B Q4_K_S, CPU, 4 Threads)
 
 - „Per Anhalter durch die Galaxis“ (EPUB, DE→EN, 107 Abschnitte à ca. 3.300 Zeichen): 2 bis 3,5 Minuten je Abschnitt, **17 bis 25 Zeichen/s**,

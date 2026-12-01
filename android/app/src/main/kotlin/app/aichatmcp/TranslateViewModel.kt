@@ -16,7 +16,10 @@ import app.aichatmcp.core.translate.CONNECTION_RETRY_DELAYS_MS
 import app.aichatmcp.core.translate.Chunk
 import app.aichatmcp.core.translate.Context as PreviousContext
 import app.aichatmcp.core.translate.DEFAULT_CHUNK_CHARS
+import app.aichatmcp.core.translate.AlreadyTargetLanguageException
 import app.aichatmcp.core.translate.ImageCollector
+import app.aichatmcp.core.translate.LanguageDetector
+import app.aichatmcp.core.translate.NoTextException
 import app.aichatmcp.core.translate.Languages
 import app.aichatmcp.core.translate.SESSION_FILE_SUFFIX
 import app.aichatmcp.core.translate.SessionFileData
@@ -107,6 +110,7 @@ class TranslateViewModel(app: Application) : AndroidViewModel(app) {
         private set
     /** Englisch → Deutsch: „she“ nie als „er“ (Hinweis im Prompt, sonst Ersetzung). */
     var checkPronouns by mutableStateOf(prefs.getBoolean("check_pronouns", true))
+    var detectLanguage by mutableStateOf(prefs.getBoolean("detect_language", true))
         private set
     /** Fertige Abschnitte gleich vorlesen, während die nächsten übersetzt werden. */
     var readLive by mutableStateOf(prefs.getBoolean("read_when_done", false))
@@ -157,6 +161,11 @@ class TranslateViewModel(app: Application) : AndroidViewModel(app) {
     fun changeCheckPronouns(value: Boolean) {
         checkPronouns = value
         prefs.edit().putBoolean("check_pronouns", value).apply()
+    }
+
+    fun changeDetectLanguage(value: Boolean) {
+        detectLanguage = value
+        prefs.edit().putBoolean("detect_language", value).apply()
     }
 
     /**
@@ -291,7 +300,7 @@ class TranslateViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun currentConfig(): TranslateConfig {
         val model = if (onDevice) localName else serverModel
-        return TranslateConfig(model = model, langSource = langSource, langTarget = langTarget, maxChunkChars = DEFAULT_CHUNK_CHARS, useContext = useContext, checkPronouns = checkPronouns).sanitized()
+        return TranslateConfig(model = model, langSource = langSource, langTarget = langTarget, maxChunkChars = DEFAULT_CHUNK_CHARS, useContext = useContext, checkPronouns = checkPronouns, detectLanguage = detectLanguage).sanitized()
     }
 
     /** Fehlt etwas Nötiges, die Meldung dazu; sonst null. */
@@ -452,13 +461,42 @@ class TranslateViewModel(app: Application) : AndroidViewModel(app) {
     /** Hinweis für das Ende des Laufs: verlinkte oder eingebettete Bilder, die nicht zu holen waren. */
     private var imageNote = ""
 
-    private suspend fun runDocument(doc: TranslateInput, config: TranslateConfig) = guarded(tNow("Reading the file…", "Lese die Datei…")) {
+    private suspend fun runDocument(doc: TranslateInput, chosen: TranslateConfig) = guarded(tNow("Reading the file…", "Lese die Datei…")) {
         val (name, text, collected) = withContext(Dispatchers.IO) { readInput(doc) }
         imageNote = if (collected.failed.isEmpty()) "" else tNow(
             " ${collected.failed.size} image(s) from the original could not be loaded and are missing.",
             " ${collected.failed.size} Bild(er) aus dem Original waren nicht ladbar und fehlen.",
         )
         if (text.isEmpty()) throw IllegalStateException(tNow("The file could not be read or is empty.", "Die Datei konnte nicht gelesen werden oder ist leer."))
+        val source = try {
+            LanguageDetector.checkHasText(text)
+            // Die Sprache steht im Dokument, nicht in der Auswahl: eine französische Datei bei „Englisch“ wurde sonst falsch übersetzt
+            LanguageDetector.resolveSource(text, chosen.langSource, chosen.langTarget, chosen.detectLanguage)
+        } catch (e: NoTextException) {
+            throw IllegalStateException(
+                if (e.images > 0) {
+                    tNow(
+                        "The document has no readable text, only ${e.images} image(s): probably scanned pages or a picture book. That would need text recognition (OCR), which does not exist yet.",
+                        "Das Dokument enthält keinen lesbaren Text, nur ${e.images} Bild(er): vermutlich gescannte Seiten oder ein Bilderbuch. Dafür wäre eine Texterkennung (OCR) nötig; die gibt es noch nicht.",
+                    )
+                } else {
+                    tNow("The document has no readable text.", "Das Dokument enthält keinen lesbaren Text.")
+                },
+            )
+        } catch (e: AlreadyTargetLanguageException) {
+            val shown = Languages.displayName(e.language)
+            throw IllegalStateException(
+                tNow(
+                    "The document seems to be in the target language already ($shown). Choose another target language (or switch off automatic detection).",
+                    "Das Dokument ist anscheinend schon in der Zielsprache ($shown). Bitte eine andere Zielsprache wählen (oder die automatische Erkennung ausschalten).",
+                ),
+            )
+        }
+        val config = if (source == chosen.langSource) chosen else chosen.copy(langSource = source)
+        if (config !== chosen) {
+            setLanguages(source, config.langTarget)
+            runConfig = runConfig.copy(langSource = source)
+        }
         val chunks = splitIntoChunks(text, config.maxChunkChars)
         // Erst jetzt ist sicher, dass es etwas Neues gibt: die bisherige Übersetzung wird ersetzt
         liveSent = 0

@@ -131,6 +131,10 @@ fun TranslateScreen(
             Text(t("English → German: never translate “she” as “er” (hint in the prompt, otherwise replacement)", "Englisch → Deutsch: „she“ nie als „er“ (Hinweis im Prompt, sonst Ersetzung)"), style = MaterialTheme.typography.bodySmall)
         }
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Switch(checked = vm.detectLanguage, onCheckedChange = vm::changeDetectLanguage, enabled = !vm.running)
+            Text(t("Detect the source language from the document (overrides the selection)", "Originalsprache aus dem Dokument erkennen (überstimmt die Auswahl)"), style = MaterialTheme.typography.bodySmall)
+        }
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Switch(checked = vm.readLive, onCheckedChange = vm::changeReadLive)
             Text(
                 t("Read aloud while translating (each finished section is read; the voices for narrator, women and men are used if set in Setup)", "Beim Übersetzen mitlesen (jeder fertige Abschnitt wird vorgelesen; Erzähler-, Frauen- und Männerstimme laut Setup)"),
