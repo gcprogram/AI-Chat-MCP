@@ -105,6 +105,9 @@ class TranslateViewModel(app: Application) : AndroidViewModel(app) {
         private set
     var useContext by mutableStateOf(prefs.getBoolean("use_context", true))
         private set
+    /** Englisch → Deutsch: „she“ nie als „er“ (Hinweis im Prompt, sonst Ersetzung). */
+    var checkPronouns by mutableStateOf(prefs.getBoolean("check_pronouns", true))
+        private set
     /** Fertige Abschnitte gleich vorlesen, während die nächsten übersetzt werden. */
     var readLive by mutableStateOf(prefs.getBoolean("read_when_done", false))
         private set
@@ -149,6 +152,11 @@ class TranslateViewModel(app: Application) : AndroidViewModel(app) {
     fun changeUseContext(value: Boolean) {
         useContext = value
         prefs.edit().putBoolean("use_context", value).apply()
+    }
+
+    fun changeCheckPronouns(value: Boolean) {
+        checkPronouns = value
+        prefs.edit().putBoolean("check_pronouns", value).apply()
     }
 
     /**
@@ -283,7 +291,7 @@ class TranslateViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun currentConfig(): TranslateConfig {
         val model = if (onDevice) localName else serverModel
-        return TranslateConfig(model = model, langSource = langSource, langTarget = langTarget, maxChunkChars = DEFAULT_CHUNK_CHARS, useContext = useContext).sanitized()
+        return TranslateConfig(model = model, langSource = langSource, langTarget = langTarget, maxChunkChars = DEFAULT_CHUNK_CHARS, useContext = useContext, checkPronouns = checkPronouns).sanitized()
     }
 
     /** Fehlt etwas Nötiges, die Meldung dazu; sonst null. */
@@ -320,7 +328,7 @@ class TranslateViewModel(app: Application) : AndroidViewModel(app) {
     fun resume() {
         if (running || pending.isEmpty()) return
         problem()?.let { message = it; return }
-        val config = runConfig.copy(model = currentConfig().model, useContext = useContext)
+        val config = runConfig.copy(model = currentConfig().model, useContext = useContext, checkPronouns = checkPronouns)
         runConfig = config
         val chunks = pending
         job = viewModelScope.launch {
@@ -351,7 +359,7 @@ class TranslateViewModel(app: Application) : AndroidViewModel(app) {
     fun repair() {
         if (running || sections.isEmpty()) return
         problem()?.let { message = it; return }
-        val config = runConfig.copy(model = currentConfig().model, useContext = useContext)
+        val config = runConfig.copy(model = currentConfig().model, useContext = useContext, checkPronouns = checkPronouns)
         runConfig = config
         job = viewModelScope.launch {
             var fixed = 0

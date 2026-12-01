@@ -19,6 +19,8 @@ data class TranslateConfig(
     val translationPrompt: String = DEFAULT_PROMPT,
     val maxChunkChars: Int = DEFAULT_CHUNK_CHARS,
     val useContext: Boolean = true,
+    /** Englisch → Deutsch: „she“ nie als „er“ (Hinweis im Prompt, sonst Ersetzung). */
+    val checkPronouns: Boolean = true,
 ) {
     val isTranslateGemma: Boolean get() = "translategemma" in model.lowercase()
 

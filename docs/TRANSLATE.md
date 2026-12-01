@@ -62,6 +62,10 @@ Auf dem Gerät noch nicht geprüft (Kern-Tests, Kompilierung, Desktop per Tk-Skr
 
 Der Leser (`DocumentReader`) liest eingebettete `data:`-Bilder und lädt verlinkte `http(s)://`-Bilder aus EPUB und DOCX herunter (`ImageCollector.addSource`, `downloadImage`): nur http/https, 20 s und 25 MB je Bild, höchstens 300 Downloads je Dokument; Nicht-Bilder und Fehler werden übersprungen (`failed`, Hinweis am Ende des Laufs). Dieselbe Logik und Tests wie im AI-Translator (dort `ImageSourceTest`, `EpubRemoteImagesTest`). Aus Markdown-Quellen kommen `data:`- und Link-Bilder mit (`![](…)`, `<img>`); Dateiverweise lassen sich über den Dateiwähler nicht auflösen. Der MD-Export schreibt keine Bilder.
 
+## Pronomen Englisch → Deutsch (Stand 01.12.2026)
+
+Kleine Modelle übersetzen „she“ gelegentlich mit „er“. `Pronouns.kt` (wie `translator/pronouns.py` im AI-Translator): ein Prompt-Satz, wenn der Text nur weibliche Pronomen hat, danach eine deterministische Ersetzung, wenn ein Absatz im Original nur weibliche und in der Übersetzung nur männliche Pronomen hat (Meldung „Repariert: n Pronomen angepasst“). Schalter auf der Translate-Karte (`checkPronouns`, Standard an). Tests: `PronounsTest`.
+
 ## Gemessen (OnePlus 15, TranslateGemma 4B Q4_K_S, CPU, 4 Threads)
 
 - „Per Anhalter durch die Galaxis“ (EPUB, DE→EN, 107 Abschnitte à ca. 3.300 Zeichen): 2 bis 3,5 Minuten je Abschnitt, **17 bis 25 Zeichen/s**,
