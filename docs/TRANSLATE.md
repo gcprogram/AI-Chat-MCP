@@ -58,6 +58,10 @@ mit `session.json` (fertige und offene Abschnitte, Sprachen, Glossar, Version 1)
 Die Karte hat außerdem eine Infobox mit Tipps (andere Apps schließen, Ladegerät, Akku-Optimierung aus). Nicht gebaut: automatische Zwischensicherung nach Dokumente.
 Auf dem Gerät noch nicht geprüft (Kern-Tests, Kompilierung, Desktop per Tk-Skript).
 
+## Bildquellen (Stand 01.12.2026)
+
+Der Leser (`DocumentReader`) liest eingebettete `data:`-Bilder und lädt verlinkte `http(s)://`-Bilder aus EPUB und DOCX herunter (`ImageCollector.addSource`, `downloadImage`): nur http/https, 20 s und 25 MB je Bild, höchstens 300 Downloads je Dokument; Nicht-Bilder und Fehler werden übersprungen (`failed`, Hinweis am Ende des Laufs). Dieselbe Logik und Tests wie im AI-Translator (dort `ImageSourceTest`, `EpubRemoteImagesTest`).
+
 ## Gemessen (OnePlus 15, TranslateGemma 4B Q4_K_S, CPU, 4 Threads)
 
 - „Per Anhalter durch die Galaxis“ (EPUB, DE→EN, 107 Abschnitte à ca. 3.300 Zeichen): 2 bis 3,5 Minuten je Abschnitt, **17 bis 25 Zeichen/s**,

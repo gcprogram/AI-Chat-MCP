@@ -395,7 +395,8 @@ class TranslateViewModel(app: Application) : AndroidViewModel(app) {
         GenerationService.start(getApplication())
         try {
             block()
-            status = doneStatus?.invoke() ?: tNow("Translation finished.", "Übersetzung abgeschlossen.")
+            status = doneStatus?.invoke() ?: (tNow("Translation finished.", "Übersetzung abgeschlossen.") + imageNote)
+            imageNote = ""
         } catch (e: CancellationException) {
             markLiveIncomplete(tNow("incomplete (cancelled)", "unvollständig (abgebrochen)"))
             status = tNow("Cancelled.", "Abgebrochen.")
@@ -440,8 +441,15 @@ class TranslateViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /** Hinweis für das Ende des Laufs: verlinkte oder eingebettete Bilder, die nicht zu holen waren. */
+    private var imageNote = ""
+
     private suspend fun runDocument(doc: TranslateInput, config: TranslateConfig) = guarded(tNow("Reading the file…", "Lese die Datei…")) {
         val (name, text, collected) = withContext(Dispatchers.IO) { readInput(doc) }
+        imageNote = if (collected.failed.isEmpty()) "" else tNow(
+            " ${collected.failed.size} image(s) from the original could not be loaded and are missing.",
+            " ${collected.failed.size} Bild(er) aus dem Original waren nicht ladbar und fehlen.",
+        )
         if (text.isEmpty()) throw IllegalStateException(tNow("The file could not be read or is empty.", "Die Datei konnte nicht gelesen werden oder ist leer."))
         val chunks = splitIntoChunks(text, config.maxChunkChars)
         // Erst jetzt ist sicher, dass es etwas Neues gibt: die bisherige Übersetzung wird ersetzt
