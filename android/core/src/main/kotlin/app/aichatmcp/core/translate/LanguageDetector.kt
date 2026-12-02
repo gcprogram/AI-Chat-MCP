@@ -68,6 +68,9 @@ object LanguageDetector {
         return null
     }
 
+    /** Funktionswörter einer Sprache (leer, wenn es keine Liste gibt); die Texterkennung prüft damit die Lage der Seite. */
+    fun functionWords(code: String): Set<String> = STOPWORDS[code] ?: emptySet()
+
     /** Sprachcode ("fr", "de", …) oder null, wenn der Text zu kurz oder nicht eindeutig ist. */
     fun detect(text: String): String? {
         val sample = sample(text)

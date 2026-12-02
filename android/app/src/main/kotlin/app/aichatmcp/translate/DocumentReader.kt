@@ -1,6 +1,7 @@
 package app.aichatmcp.translate
 
 import app.aichatmcp.core.translate.ImageCollector
+import app.aichatmcp.core.translate.OcrLayout
 import app.aichatmcp.core.translate.WS
 import app.aichatmcp.core.translate.imageToken
 import app.aichatmcp.core.translate.isRemoteSource
@@ -101,6 +102,14 @@ object DocumentReader {
 
     private fun readPdf(bytes: ByteArray, images: ImageCollector?): String =
         joinParagraphs(markPdfHeadings(groupPdfLines(PdfTextExtractor.extractLines(bytes, images))))
+
+    /** Nur die Seiten [pages] (ab 1 gezählt) eines PDF: für gemischte PDFs, deren übrige Seiten die Texterkennung liest. */
+    fun readPdfPages(bytes: ByteArray, pages: Set<Int>, images: ImageCollector?): String =
+        markHeadings(joinParagraphs(markPdfHeadings(groupPdfLines(PdfTextExtractor.extractLines(bytes, images).filter { it.page in pages }))).trim())
+
+    /** Buchstaben je Seite (ab 1 gezählt): Seiten mit (fast) keinem Text sind gescannt. */
+    fun pdfLettersPerPage(bytes: ByteArray): Map<Int, Int> =
+        PdfTextExtractor.extractLines(bytes).groupBy { it.page }.mapValues { (_, lines) -> lines.sumOf { OcrLayout.letters(it.text) } }
 
     // --- DOCX --------------------------------------------------------------------------------
 

@@ -18,6 +18,10 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Switch
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.OutlinedTextField
+import app.aichatmcp.core.translate.OcrLanguages
+import app.aichatmcp.core.translate.imageIds
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -67,13 +71,15 @@ fun TranslateScreen(
         SectionTitle(t("Document", "Dokument"))
         val input = vm.input
         Text(
-            input?.name ?: t("No file chosen. Pick a TXT, MD, DOCX, PDF or EPUB file, or use “Translate” on a document in the chat.", "Keine Datei gewählt. Wähle eine TXT-, MD-, DOCX-, PDF- oder EPUB-Datei oder nimm „Übersetzen“ an einem Dokument im Chat."),
+            input?.name ?: t("No file chosen. Pick a TXT, MD, DOCX, PDF, EPUB or JPG/PNG file, or use “Translate” on a document in the chat. Scans are read with text recognition.", "Keine Datei gewählt. Wähle eine TXT-, MD-, DOCX-, PDF-, EPUB- oder JPG/PNG-Datei oder nimm „Übersetzen“ an einem Dokument im Chat. Scans werden mit Texterkennung gelesen."),
             style = MaterialTheme.typography.bodyMedium,
         )
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedButton(onClick = onPick, enabled = !vm.running) { Text(t("Choose file…", "Datei wählen…")) }
             if (input != null) TextButton(onClick = vm::clearInput, enabled = !vm.running) { Text(t("Remove", "Entfernen")) }
         }
+
+        OcrSection(vm)
 
         // 2. Sprachen
         SectionTitle(t("Languages", "Sprachen"))
@@ -257,3 +263,97 @@ fun TranslateScreen(
 }
 
 private const val PREVIEW_CHARS = 1500
+
+/**
+ * Texterkennung (OCR) für gescannte Dokumente: Sprachdateien laden, Datei oder Bildordner erkennen, Ergebnis korrigieren, speichern
+ * (auch ohne Bilder) oder übersetzen. Dazu die Rückfrage, wenn „Übersetzen“ ein Dokument ohne Text findet.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun OcrSection(vm: TranslateViewModel) {
+    var open by remember { mutableStateOf(vm.ocrText.isNotEmpty()) }
+    val installed = remember(vm.ocrVersion) { vm.installedOcrLanguages() }
+    val pickFile = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> uri?.let(vm::recognizeFile) }
+    val pickFolder = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri -> uri?.let(vm::recognizeFolder) }
+    val exports = ExportFormat.entries.associateWith { format ->
+        rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument(format.mimeType)) { uri -> uri?.let { vm.exportOcr(format, it) } }
+    }
+
+    vm.ocrQuestion?.let { question ->
+        AlertDialog(
+            onDismissRequest = { vm.answerOcr(false) },
+            title = { Text(t("Text recognition", "Texterkennung")) },
+            text = { Text(question) },
+            confirmButton = { TextButton(onClick = { vm.answerOcr(true) }) { Text(t("Recognize", "Erkennen")) } },
+            dismissButton = { TextButton(onClick = { vm.answerOcr(false) }) { Text(t("No", "Nein")) } },
+        )
+    }
+
+    TextButton(onClick = { open = !open }) {
+        Text(if (open) t("Hide text recognition", "Texterkennung ausblenden") else t("Text recognition (OCR) for scans…", "Texterkennung (OCR) für Scans…"))
+    }
+    if (!open) return
+    SectionTitle(t("Text recognition (OCR)", "Texterkennung (OCR)"))
+    Text(
+        t(
+            "Turns scanned PDFs, EPUB/DOCX with page images, JPG/PNG files or a folder of images into text. Choose the languages of the originals; the right one is detected on the first page. Each language is a file of 4–15 MB.",
+            "Macht aus gescannten PDFs, EPUB/DOCX mit Seitenbildern, JPG/PNG-Dateien oder einem Ordner voller Bilder Text. Wähle die Sprachen der Vorlagen; die passende wird an der ersten Seite erkannt. Jede Sprache ist eine Datei von 4–15 MB.",
+        ),
+        style = MaterialTheme.typography.bodySmall,
+    )
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        OcrLanguages.ALL.forEach { lang ->
+            val have = lang.code in installed
+            FilterChip(
+                selected = lang.code in vm.ocrLanguages, onClick = { vm.toggleOcrLanguage(lang.code, lang.code !in vm.ocrLanguages) },
+                label = { Text(Languages.name(lang.code) + if (have) " ✓" else " (${lang.sizeText})") },
+            )
+        }
+    }
+    val downloading = vm.ocrDownload
+    if (downloading != null) {
+        Text(downloading, style = MaterialTheme.typography.bodySmall)
+        LinearProgressIndicator(progress = { vm.ocrDownloadProgress }, modifier = Modifier.fillMaxWidth())
+        TextButton(onClick = vm::cancelOcrDownload) { Text(t("Cancel download", "Download abbrechen")) }
+    } else {
+        OutlinedButton(onClick = vm::downloadOcrLanguages, enabled = !vm.running && vm.ocrLanguages.any { it !in installed }) {
+            Text(t("Load missing languages", "Fehlende Sprachen laden"))
+        }
+    }
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Switch(checked = vm.ocrMixed, onCheckedChange = vm::changeOcrMixed, enabled = !vm.running)
+        Text(t("Check mixed PDFs page by page (otherwise: whole document text or image)", "Gemischte PDFs Seite für Seite prüfen (sonst: ganzes Dokument Text oder Bild)"), style = MaterialTheme.typography.bodySmall)
+    }
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Switch(checked = vm.ocrKeepImages, onCheckedChange = vm::changeOcrKeepImages, enabled = !vm.running)
+        Text(t("Keep pictures from the scans (at most 100 dpi)", "Abbildungen aus den Scans übernehmen (höchstens 100 dpi)"), style = MaterialTheme.typography.bodySmall)
+    }
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        val ready = !vm.running && installed.isNotEmpty() && downloading == null
+        OutlinedButton(onClick = {
+            pickFile.launch(arrayOf("application/pdf", "application/epub+zip", "image/jpeg", "image/png",
+                "application/vnd.openxmlformats-officedocument.wordprocessingml.document"))
+        }, enabled = ready) { Text(t("Recognize file…", "Datei erkennen…")) }
+        OutlinedButton(onClick = { pickFolder.launch(null) }, enabled = ready) { Text(t("Image folder…", "Bildordner…")) }
+    }
+    if (installed.isEmpty()) {
+        Text(t("Load at least one language first.", "Zuerst mindestens eine Sprache laden."), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+    }
+    if (vm.ocrInfo.isNotEmpty()) Text(vm.ocrInfo, style = MaterialTheme.typography.bodySmall)
+    if (vm.ocrText.isNotEmpty()) {
+        OutlinedTextField(
+            value = vm.ocrText, onValueChange = vm::editOcrText, enabled = !vm.running, minLines = 6, maxLines = 14,
+            label = { Text(t("Recognized text (editable)", "Erkannter Text (korrigierbar)")) }, modifier = Modifier.fillMaxWidth(),
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedButton(onClick = vm::stripOcrImages, enabled = !vm.running && imageIds(vm.ocrText).isNotEmpty()) { Text(t("Remove images", "Bilder entfernen")) }
+            Button(onClick = vm::translateOcr, enabled = !vm.running) { Text(t("Translate this text", "Diesen Text übersetzen")) }
+        }
+        Text(t("Save recognized text as", "Erkannten Text speichern als"), style = MaterialTheme.typography.labelMedium)
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            ExportFormat.entries.forEach { format ->
+                OutlinedButton(onClick = { exports.getValue(format).launch(vm.suggestedOcrFileName(format)) }, enabled = !vm.running) { Text(format.label) }
+            }
+        }
+    }
+}

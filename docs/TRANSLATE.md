@@ -79,6 +79,23 @@ Schalter „Originalsprache aus dem Dokument erkennen“ (Standard an). Ein Doku
 Kapitel ohne `<p>`/`<h*>` werden aus Blatt-`<div>`s oder dem `<body>` gelesen, `<br>` im Absatz ist ein Leerzeichen. Gleicher Code wie im AI-Translator (dort `EpubStructureTest`); hier kein eigener Test
 (das App-Modul hat keine JVM-Testabhängigkeiten), die Übersetzung kompiliert. Grund: ein Buch mit nur dem Titelblatt im Spine und den Kapiteln nur im Manifest ergab kaum Text.
 
+## Texterkennung / OCR (Stand 02.12.2026)
+
+Gescannte Dokumente (PDF aus Bildseiten, EPUB/DOCX mit Seitenbildern, JPG/PNG, Ordner voller Bilder) werden mit **Tesseract** erkannt
+(Tesseract4Android 4.9.0 openmp von JitPack; Repository in `settings.gradle.kts` nur für diese Gruppe). Port aus AI-Translator (dort Desktop
+`translator/ocr.py`/`ocr_layout.py` und Translator-App, auf dem Emulator mit echtem Tesseract geprüft):
+- Kern `core/translate/OcrLayout.kt` (Zeilen → Fließtext: Absätze, Trennungen, Spalten, Fußnoten, Kopfzeilen, Überschriften), `OcrImage.kt`
+  (Hintergrund ausgleichen, Abbildungen suchen, Lage über Funktionswörter `LanguageDetector.functionWords`), `OcrLanguages.kt` (de, en, fr, es, ja, zh, ko;
+  tessdata_best). Test `OcrLayoutTest` (gleich wie im Translator).
+- App `translate/OcrEngine.kt` (300 dpi, Lage, Sprache an der ersten Seite bestimmen und danach allein benutzen, Abbildungen mit 100 dpi), `OcrDocuments.kt`
+  (PDF über `PdfRenderer`, gemischte PDFs: Textseiten über `DocumentReader.readPdfPages`, EPUB/DOCX-Seitenbilder ≥ 700 px, Bildordner in natürlicher Reihenfolge).
+- Karte: aufklappbarer Abschnitt „Texterkennung (OCR) für Scans…“ (`ui/TranslateUi.kt` `OcrSection`): Sprachen als Chips, „Fehlende Sprachen laden“
+  (Dateien in `files/tesseract/tessdata`, Download über `core/Downloader`), Schalter „Gemischte PDFs Seite für Seite prüfen“ (Standard aus) und „Abbildungen
+  übernehmen“, „Datei erkennen…“, „Bildordner…“, Ergebnis korrigierbar, „Bilder entfernen“, „Diesen Text übersetzen“ (`TranslateInput.ocr`, die Bilder
+  kommen aus `ocrImages`), Speichern in allen Formaten. „Übersetzen“ einer Datei ohne Text fragt (Dialog) und erkennt dann; JPG/PNG werden direkt erkannt.
+- **Nicht geprüft:** alles auf dem Gerät (die App baut nur arm64, kein Emulator). Geprüft: Kompilierung, `assembleDebug` (libtesseract/libleptonica neben
+  libaichat_llama ohne Konflikt), Kern-Tests. Speicher: eine 300-dpi-Seite braucht ca. 35 MB als Bitmap.
+
 ## Gemessen (OnePlus 15, TranslateGemma 4B Q4_K_S, CPU, 4 Threads)
 
 - „Per Anhalter durch die Galaxis“ (EPUB, DE→EN, 107 Abschnitte à ca. 3.300 Zeichen): 2 bis 3,5 Minuten je Abschnitt, **17 bis 25 Zeichen/s**,
