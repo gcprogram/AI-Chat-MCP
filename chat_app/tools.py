@@ -22,7 +22,8 @@ from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
 
-from .config import APP_DIR, MCP_CONFIG_PATH
+from .config import APP_DIR, CONFIG_PATH, MCP_CONFIG_PATH
+from .files_mcp import local_files_client
 from .mcp_client import McpClient, McpError, McpServer
 from .mcp_http import HttpMcpServer
 
@@ -580,7 +581,15 @@ class ToolRegistry:
 
     @staticmethod
     def _server_from_entry(name: str, entry: dict, base_dir: Path) -> McpClient:
-        """"command" = stdio-Unterprozess, "url" = HTTP-Server (headers mit ${UMGEBUNGSVARIABLE}, cert = Vertrauensanker)."""
+        """"command" = stdio-Unterprozess, "url" = HTTP-Server (headers mit ${UMGEBUNGSVARIABLE}, cert = Vertrauensanker),
+        "builtin" = eingebauter Server im Prozess ("files": Dateizugriff auf die Ordner in "roots", Standard der Benutzerordner)."""
+        if entry.get("builtin"):
+            if entry["builtin"] != "files":
+                raise ValueError(f"Eingebauter Server '{entry['builtin']}' unbekannt (files)")
+            roots = entry.get("roots")
+            if roots is not None and not (isinstance(roots, list) and all(isinstance(r, str) for r in roots)):
+                raise ValueError("'roots' muss eine Liste von Ordnern sein")
+            return local_files_client(name, roots, protected=(CONFIG_PATH,))
         if entry.get("url"):
             headers = entry.get("headers") or {}
             if not isinstance(headers, dict):
@@ -606,7 +615,7 @@ class ToolRegistry:
             return
         failed: set[str] = set()
         for name, entry in servers.items():
-            if not isinstance(entry, dict) or entry.get("disabled") or not (entry.get("command") or entry.get("url")):
+            if not isinstance(entry, dict) or entry.get("disabled") or not (entry.get("command") or entry.get("url") or entry.get("builtin")):
                 continue
             try:
                 server = self._server_from_entry(name, entry, base_dir)

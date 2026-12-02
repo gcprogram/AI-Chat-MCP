@@ -189,6 +189,14 @@ Ein Aufruf ohne Ergebnis (abgebrochen) wird beim nächsten Senden zu normalem Te
   wie `Langen` kann mehrdeutig sein: `Langen, Hesse` wählt beim Archiv den passenden Treffer. Ausgabe englisch.
 - `websearch_server.py` (Alias `websearch`): `search` über die HTML-Ausgabe von DuckDuckGo (Titel, Adresse, Auszug). Das Seitenformat
   ist nicht garantiert; ändert es sich, muss nur `parse_results()` angepasst werden.
+- **Dateizugriff** (Standard, Server `files`, Aliase `file-find`, `file-list`, `file-read`, `file-info`): Dateien in freigegebenen Ordnern
+  suchen und lesen, **nur lesen**. `file-find` sucht mit Wildcards in allen Unterordnern (`*.pdf`, `Rechnung_2026-??.docx`, `Belege/**/*.pdf`;
+  ohne `*`/`?` = Teil des Namens) und listet Pfad, Größe und Datum (Standard 50, höchstens 200 Treffer). `file-read` liest Textdateien
+  abschnittsweise (`offset`), fragt vorher nach und zeigt keine Dateien mit typischen Geheimnissen (`.env`, Schlüssel, `.ssh`); Werte wie
+  `api_key = …` werden unkenntlich gemacht. Am PC läuft der Server im Prozess (`"builtin": "files"`, Ordner in `"roots"`, Standard der
+  Benutzerordner `~`, auch `"Name=D:/Pfad"`); für andere MCP-Clients gibt es `servers/files_server.py --root ORDNER`. Auf dem Handy gibt man
+  Ordner unter Einstellungen > Werkzeuge > Dateizugriff frei (Systemdialog, keine Berechtigung für alle Dateien). Bestehende
+  `mcp_servers.json` bekommen die Einträge einmal automatisch; abschalten mit `"disabled": true` beim Server.
 - Fernbedienung: entweder direkt per HTTP (siehe oben) oder über die Bridge aus dem Projekt Broadcast-Remote, die selbst ein stdio-MCP-Server (`status`, `buttons`,
   `send(code)`, `off`). Der Token gehört in die Umgebungsvariable `BROADCAST_REMOTE_TOKEN` (wird an den Server
   durchgereicht), nicht in die Datei. Der Beispieleintrag ist deaktiviert und nicht gegen echte Hardware geprüft.

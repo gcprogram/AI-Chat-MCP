@@ -1645,6 +1645,31 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
 
     // --- Einstellungen ------------------------------------------------------------------------------------
 
+    /**
+     * Gibt einen Ordner für den Werkzeug-Server "files" frei (Systemdialog, nur Lesezugriff, keine Berechtigung "Zugriff auf alle Dateien").
+     * Gilt sofort: Der Server fragt die Liste bei jedem Aufruf ab. Liefert einen Hinweis für den Nutzer.
+     */
+    fun shareFolder(tree: Uri): String {
+        runCatching { getApplication<Application>().contentResolver.takePersistableUriPermission(tree, Intent.FLAG_GRANT_READ_URI_PERMISSION) }.onFailure {
+            return tNow("Access to this folder cannot be kept: ${it.message}", "Der Zugriff auf diesen Ordner lässt sich nicht behalten: ${it.message}")
+        }
+        val text = tree.toString()
+        if (text !in config.fileRoots) saveConfig(config.copy(fileRoots = config.fileRoots + text))
+        return tNow("Shared for file access: ${SafFileNode.location(text)}", "Für den Dateizugriff freigegeben: ${SafFileNode.location(text)}")
+    }
+
+    /** Nimmt die Freigabe zurück (der Modellordner behält seinen eigenen Zugriff). */
+    fun unshareFolder(tree: String) {
+        saveConfig(config.copy(fileRoots = config.fileRoots - tree))
+        if (tree != config.modelFolder) {
+            runCatching { getApplication<Application>().contentResolver.releasePersistableUriPermission(Uri.parse(tree), Intent.FLAG_GRANT_READ_URI_PERMISSION) }
+        }
+    }
+
+    /** Darf die App den freigegebenen Ordner noch lesen? (Der Nutzer kann den Zugriff in den Systemeinstellungen entziehen.) */
+    fun folderAccessible(tree: String): Boolean =
+        getApplication<Application>().contentResolver.persistedUriPermissions.any { it.uri.toString() == tree && it.isReadPermission }
+
     fun saveConfig(newConfig: Config) {
         config = newConfig.sanitize()
         MessageHub.enabled = config.catchMessages
@@ -2691,6 +2716,7 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
                         messages = MessageHub.inbox,
                         messagesState = { MessageHub.state(getApplication()) },
                         german = { persona.isGerman() },
+                        fileRoots = { SafFileNode.roots(getApplication(), config.fileRoots) },
                     ))
                 } catch (e: Exception) {
                     fresh.errors += "Werkzeuge konnten nicht geladen werden: ${e.message}"

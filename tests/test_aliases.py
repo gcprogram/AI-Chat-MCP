@@ -117,7 +117,8 @@ class ExampleConfigTest(unittest.TestCase):
         try:
             registry.start_from_config(ROOT / "examples" / "mcp_servers.example.json", base_dir=ROOT)
             self.assertEqual(registry.errors, [])  # Aliase des deaktivierten Servers machen keinen Fehler
-            self.assertEqual(registry.available(), ["calc", "time", "weather", "weather-past", "websearch"])
+            self.assertEqual(registry.available(), ["calc", "file-find", "file-info", "file-list", "file-read", "time", "weather",
+                                                   "weather-past", "websearch"])
             for alias in registry.available():
                 self.assertTrue(registry.tools[alias].description)
             section = registry.prompt_section(["weather", "weather-past", "websearch"])

@@ -15,6 +15,7 @@ from tkinter import filedialog, messagebox, scrolledtext, ttk
 from . import chatlog
 from .avatar import AvatarView
 from .config import CHATS_DIR, CONFIG_PATH, MCP_CONFIG_PATH, Config
+from .default_tools import merge_new_defaults
 from .context import TOOL_RESULT, TOOL_SHOWN, Message
 from .llm_client import ChatClient, LLMError, StreamEvent
 from .persona import PERSONAS_DIR, list_personas, load_persona
@@ -62,6 +63,8 @@ class ChatApp:
         self._render_history()
         self._poll_job = root.after(POLL_MS, self._poll)
         root.bind("<Destroy>", lambda e: root.after_cancel(self._poll_job) if e.widget is root else None)
+        if registry is None:  # neue Standard-Werkzeuge (z. B. Dateizugriff) einmal in mcp_servers.json übernehmen
+            merge_new_defaults(MCP_CONFIG_PATH)
         if registry is None and MCP_CONFIG_PATH.exists():  # MCP-Server im Hintergrund starten
             self.status.set("Werkzeuge werden gestartet…")
             threading.Thread(target=self._load_tools, daemon=True).start()

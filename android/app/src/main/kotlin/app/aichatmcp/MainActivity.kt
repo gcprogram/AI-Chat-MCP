@@ -161,7 +161,10 @@ private fun RootContent(vm: ChatViewModel) {
     val pickModelFolder = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri -> uri?.let { toast(vm.setModelFolder(it)) } }
     val backupFolder = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri -> uri?.let { vm.backupTo(it, ::toast) } }
     val restoreFolder = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri -> uri?.let { vm.restoreFrom(it, ::toast) } }
-    val folders = remember { FolderActions({ pickModelFolder.launch(null) }, { backupFolder.launch(null) }, { restoreFolder.launch(null) }) }
+    val shareFolder = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri -> uri?.let { toast(vm.shareFolder(it)) } }
+    val folders = remember {
+        FolderActions({ pickModelFolder.launch(null) }, { backupFolder.launch(null) }, { restoreFolder.launch(null) }, { shareFolder.launch(null) })
+    }
     val pickModel = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         uri?.let { u ->
             // Zugriff dauerhaft behalten, sonst ist die Datei nach einem Neustart nicht mehr lesbar

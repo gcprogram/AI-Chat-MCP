@@ -65,6 +65,39 @@ class McpClient:
         return "\n".join(parts).strip(), bool(result.get("isError"))
 
 
+class LocalMcpServer(McpClient):
+    """Server im eigenen Prozess (eingebaute Server, z. B. "files"): feste Werkzeugliste, Aufrufe sind Funktionen.
+    tool_error: Ausnahmeklasse, deren Text als Werkzeugfehler (isError) zurückgeht."""
+
+    def __init__(self, name: str, tools: list[dict], handlers: dict, tool_error: type[Exception]) -> None:
+        self.name = name
+        self._tools = tools
+        self._handlers = handlers
+        self._tool_error = tool_error
+
+    def start(self, timeout: float = 30.0) -> None:
+        pass
+
+    def close(self) -> None:
+        pass
+
+    def request(self, method: str, params: dict | None = None, timeout: float = 30.0) -> dict:
+        params = params or {}
+        if method == "tools/list":
+            return {"tools": self._tools}
+        if method == "tools/call":
+            handler = self._handlers.get(params.get("name"))
+            if handler is None:
+                return {"content": [{"type": "text", "text": f"Unbekanntes Werkzeug: {params.get('name')}"}], "isError": True}
+            try:
+                return {"content": [{"type": "text", "text": handler(params.get("arguments") or {})}], "isError": False}
+            except self._tool_error as exc:
+                return {"content": [{"type": "text", "text": str(exc)}], "isError": True}
+        if method == "ping":
+            return {}
+        raise McpError(f"Methode unbekannt: {method}")
+
+
 class McpServer(McpClient):
     def __init__(self, command: str, args: list[str] | tuple[str, ...] = (), env: dict[str, str] | None = None,
                  cwd: str | None = None, name: str = "mcp"):

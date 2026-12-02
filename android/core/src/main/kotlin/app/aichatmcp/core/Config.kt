@@ -51,6 +51,8 @@ data class Config(
     @SerialName("local_thinking") val localThinking: Boolean = false,
     /** Vom Nutzer gewählter Modellordner (`content://`-Adresse des Ordners); leer = der app-eigene Ordner. */
     @SerialName("model_folder") val modelFolder: String = "",
+    /** Für den eingebauten Server "files" freigegebene Ordner (`content://`-Adressen, nur Lesezugriff). */
+    @SerialName("file_roots") val fileRoots: List<String> = emptyList(),
     @SerialName("local_threads") val localThreads: Int = 4,
     /** Bildmodell (beschreibt Bilder als Text): nur die Anzeigenamen, die Dateien liegen im privaten Speicher der App. */
     @SerialName("vision_model_name") val visionModelName: String = "",

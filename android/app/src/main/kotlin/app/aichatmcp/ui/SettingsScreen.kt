@@ -440,6 +440,27 @@ fun SettingsScreen(
             NumberSetting("Max. Werkzeugaufrufe pro Nachricht (0 = aus)", maxCalls) { maxCalls = it }
             NumberSetting("Ergebnis kürzen auf (Zeichen)", resultChars) { resultChars = it }
             NumberSetting("Werkzeug-Zeitlimit (Sekunden)", timeout) { timeout = it }
+            SectionTitle(t("File access (tool “files”)", "Dateizugriff (Werkzeug „files“)"))
+            Text(
+                t("Companions with the tools file-find, file-list, file-read and file-info can search and read files in the folders you share here, " +
+                    "and only there. The app only reads (it never changes or deletes files) and does not show files that typically hold passwords or keys (.env, key files). " +
+                    "No permission for all files is needed: you choose each folder yourself.",
+                    "Companions mit den Werkzeugen file-find, file-list, file-read und file-info können Dateien in den hier freigegebenen Ordnern suchen und lesen, " +
+                        "und nur dort. Die App liest nur (sie ändert und löscht nichts) und zeigt keine Dateien, die typischerweise Passwörter oder Schlüssel enthalten (.env, Schlüsseldateien). " +
+                        "Eine Berechtigung für alle Dateien ist nicht nötig: Du wählst jeden Ordner selbst."),
+                style = MaterialTheme.typography.bodySmall,
+            )
+            if (vm.config.fileRoots.isEmpty()) Text(t("No folder shared yet.", "Noch kein Ordner freigegeben."), style = MaterialTheme.typography.bodySmall)
+            for (tree in vm.config.fileRoots) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        app.aichatmcp.SafFileNode.location(tree) + if (vm.folderAccessible(tree)) "" else t(" (no access any more)", " (kein Zugriff mehr)"),
+                        modifier = Modifier.weight(1f),
+                    )
+                    TextButton(onClick = { vm.unshareFolder(tree) }) { Text(t("Remove", "Entfernen")) }
+                }
+            }
+            OutlinedButton(onClick = folders.shareFiles) { Text(t("Share a folder…", "Ordner freigeben…")) }
             }
             else -> {
                 SectionTitle(t("Language of the app", "Sprache der App"))

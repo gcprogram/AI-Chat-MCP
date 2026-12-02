@@ -373,6 +373,8 @@ class DefaultServerFactory(
     private val messages: MessageInbox? = null,
     private val messagesState: () -> MessagesServer.State = { MessagesServer.State.NO_ACCESS },
     private val german: () -> Boolean = { true },
+    /** Die freigegebenen Ordner für den eingebauten Server "files" (Android: per Systemdialog freigegebene Ordner). */
+    private val fileRoots: () -> List<FileRoot> = { emptyList() },
 ) : ServerFactory {
     override fun create(name: String, entry: JsonObject): McpClient {
         val builtin = entry.string("builtin") ?: scriptBuiltin(entry)
@@ -381,8 +383,9 @@ class DefaultServerFactory(
             "websearch" -> return WebsearchServer(name, fetcher)
             "organizer" -> return OrganizerServer(name, todos ?: throw McpException("Der Server 'organizer' braucht einen Speicher für die Todos."), calendar = calendar, clock = clock)
             "messages" -> return MessagesServer(name, messages ?: throw McpException("Der Server 'messages' ist auf diesem Gerät nicht verfügbar."), messagesState, german)
+            "files" -> return FilesServer(name, fileRoots)
             null -> {}
-            else -> throw McpException("Eingebauter Server '$builtin' unbekannt (weather, websearch, organizer, messages).")
+            else -> throw McpException("Eingebauter Server '$builtin' unbekannt (weather, websearch, organizer, messages, files).")
         }
         val url = entry.string("url")
             ?: throw McpException("Server mit 'command' lassen sich auf Android nicht starten; 'url' oder 'builtin' verwenden.")

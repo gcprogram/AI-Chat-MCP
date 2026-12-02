@@ -318,7 +318,7 @@ fun ModelsScreen(vm: ChatViewModel, onBack: () -> Unit, folders: FolderActions) 
 }
 
 /** Die Knöpfe für Ordner, die die Hauptaktivität bedient (Systemdialoge zur Ordnerwahl). */
-class FolderActions(val pickModels: () -> Unit, val backup: () -> Unit, val restore: () -> Unit)
+class FolderActions(val pickModels: () -> Unit, val backup: () -> Unit, val restore: () -> Unit, val shareFiles: () -> Unit = {})
 
 /** Wo die Modelle liegen, mit Wahl eines eigenen Ordners (z. B. um sie mit anderen Apps zu teilen). */
 @Composable

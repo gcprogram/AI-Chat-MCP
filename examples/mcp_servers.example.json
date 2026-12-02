@@ -40,6 +40,13 @@
             },
             "cert": "~/.broadcast-remote/cert.pem",
             "raw": false
+        },
+        "files": {
+            "builtin": "files",
+            "raw": false,
+            "roots": [
+                "~"
+            ]
         }
     },
     "aliases": {
@@ -97,6 +104,52 @@
                 "use|off"
             ],
             "hint": "Short TV demo: program 1, then off after 3 seconds"
+        },
+        "file-find": {
+            "server": "files",
+            "tool": "find",
+            "params": [
+                "pattern",
+                "folder"
+            ],
+            "hint": "Finds the user's files by name in all subfolders and lists path, size and date (also: 'Datei suchen', 'wo ist', 'finde alle PDFs'; pattern with wildcards like *.pdf or Invoice_2026-??.docx; folder optional)",
+            "example": "[[mcp:file-find|*.pdf]]",
+            "result": "both",
+            "confirm": false
+        },
+        "file-list": {
+            "server": "files",
+            "tool": "list",
+            "params": [
+                "folder"
+            ],
+            "hint": "Lists the files in one of the user's shared folders (also: 'Ordner anzeigen', 'was liegt in'; without folder: the shared folders)",
+            "example": "[[mcp:file-list|Documents]]",
+            "result": "both",
+            "confirm": false
+        },
+        "file-read": {
+            "server": "files",
+            "tool": "read",
+            "params": [
+                "path",
+                "offset"
+            ],
+            "hint": "Reads a text file of the user (path as file-find or file-list show it; offset continues a long file)",
+            "example": "[[mcp:file-read|Documents/notes.txt]]",
+            "result": "model",
+            "confirm": true
+        },
+        "file-info": {
+            "server": "files",
+            "tool": "info",
+            "params": [
+                "path"
+            ],
+            "hint": "Shows type, size and date of one of the user's files or folders",
+            "example": "[[mcp:file-info|Documents/report.pdf]]",
+            "result": "model",
+            "confirm": false
         }
     }
 }
