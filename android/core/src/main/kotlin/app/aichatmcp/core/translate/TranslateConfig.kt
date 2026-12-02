@@ -21,6 +21,8 @@ data class TranslateConfig(
     val useContext: Boolean = true,
     /** Englisch → Deutsch: „she“ nie als „er“ (Hinweis im Prompt, sonst Ersetzung). */
     val checkPronouns: Boolean = true,
+    /** Anrede im Deutschen: „auto“ (Modell entscheidet), „du“ oder „sie“ (Address.kt). */
+    val address: String = ADDRESS_AUTO,
     /** Originalsprache aus dem Dokument erkennen statt der gewählten zu vertrauen. */
     val detectLanguage: Boolean = true,
 ) {
@@ -31,5 +33,6 @@ data class TranslateConfig(
         langTarget = Languages.normalizeCode(langTarget).ifEmpty { "de" },
         maxChunkChars = maxChunkChars.coerceIn(MIN_CHUNK_CHARS, MAX_CHUNK_CHARS),
         translationPrompt = translationPrompt.ifBlank { DEFAULT_PROMPT },
+        address = normalizeAddress(address),
     )
 }

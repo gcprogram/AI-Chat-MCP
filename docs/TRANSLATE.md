@@ -66,6 +66,12 @@ Der Leser (`DocumentReader`) liest eingebettete `data:`-Bilder und lädt verlink
 
 Kleine Modelle übersetzen „she“ gelegentlich mit „er“. `Pronouns.kt` (wie `translator/pronouns.py` im AI-Translator): ein Prompt-Satz, wenn der Text nur weibliche Pronomen hat, danach eine deterministische Ersetzung, wenn ein Absatz im Original nur weibliche und in der Übersetzung nur männliche Pronomen hat (Meldung „Repariert: n Pronomen angepasst“). Schalter auf der Translate-Karte (`checkPronouns`, Standard an). Tests: `PronounsTest`.
 
+## Anrede du/Sie (Stand 03.12.2026)
+
+`Address.kt` (wie `translator/address.py` im AI-Translator): Auswahl „Anrede im Deutschen“ in der Karte Translate (automatisch/du/Sie, Einstellung `address`,
+Standard automatisch). Bei du/Sie steht ein Satz im Anweisungstext (TranslateGemma je Gesprächszug, sonst im System-Prompt); bei englischem Original nur, wenn
+der Abschnitt „you/your/yours/yourself/yourselves“ enthält. Keine Korrektur danach (Verbformen ändern sich mit). Test `AddressTest`. Am echten Modell NICHT geprüft.
+
 ## Originalsprache erkennen, Dokumente ohne Text (Stand 01.12.2026)
 
 `LanguageDetector.kt` (wie `translator/langdetect.py` im AI-Translator): vor dem Lauf wird die Sprache aus dem Text bestimmt (Schrift, bei lateinischer Schrift Funktionswörter aus 18 Sprachen,

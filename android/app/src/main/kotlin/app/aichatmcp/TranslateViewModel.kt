@@ -29,6 +29,8 @@ import app.aichatmcp.core.translate.writeSessionFile
 import app.aichatmcp.core.translate.LmStudioBackend
 import app.aichatmcp.core.translate.TranslateBackend
 import app.aichatmcp.core.translate.TranslateConfig
+import app.aichatmcp.core.translate.ADDRESS_AUTO
+import app.aichatmcp.core.translate.normalizeAddress
 import app.aichatmcp.core.translate.TranslationException
 import app.aichatmcp.core.translate.TranslationPipeline
 import app.aichatmcp.core.translate.buildContext
@@ -123,6 +125,9 @@ class TranslateViewModel(app: Application) : AndroidViewModel(app) {
         private set
     /** Englisch → Deutsch: „she“ nie als „er“ (Hinweis im Prompt, sonst Ersetzung). */
     var checkPronouns by mutableStateOf(prefs.getBoolean("check_pronouns", true))
+    /** Anrede im Deutschen: „auto“, „du“ oder „sie“. */
+    var address by mutableStateOf(normalizeAddress(prefs.getString("address", ADDRESS_AUTO)))
+        private set
     var detectLanguage by mutableStateOf(prefs.getBoolean("detect_language", true))
         private set
     /** Fertige Abschnitte gleich vorlesen, während die nächsten übersetzt werden. */
@@ -174,6 +179,11 @@ class TranslateViewModel(app: Application) : AndroidViewModel(app) {
     fun changeCheckPronouns(value: Boolean) {
         checkPronouns = value
         prefs.edit().putBoolean("check_pronouns", value).apply()
+    }
+
+    fun changeAddress(value: String) {
+        address = normalizeAddress(value)
+        prefs.edit().putString("address", address).apply()
     }
 
     fun changeDetectLanguage(value: Boolean) {
@@ -313,7 +323,7 @@ class TranslateViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun currentConfig(): TranslateConfig {
         val model = if (onDevice) localName else serverModel
-        return TranslateConfig(model = model, langSource = langSource, langTarget = langTarget, maxChunkChars = DEFAULT_CHUNK_CHARS, useContext = useContext, checkPronouns = checkPronouns, detectLanguage = detectLanguage).sanitized()
+        return TranslateConfig(model = model, langSource = langSource, langTarget = langTarget, maxChunkChars = DEFAULT_CHUNK_CHARS, useContext = useContext, checkPronouns = checkPronouns, address = address, detectLanguage = detectLanguage).sanitized()
     }
 
     /** Fehlt etwas Nötiges, die Meldung dazu; sonst null. */
@@ -350,7 +360,7 @@ class TranslateViewModel(app: Application) : AndroidViewModel(app) {
     fun resume() {
         if (running || pending.isEmpty()) return
         problem()?.let { message = it; return }
-        val config = runConfig.copy(model = currentConfig().model, useContext = useContext, checkPronouns = checkPronouns)
+        val config = runConfig.copy(model = currentConfig().model, useContext = useContext, checkPronouns = checkPronouns, address = address)
         runConfig = config
         val chunks = pending
         job = viewModelScope.launch {
@@ -381,7 +391,7 @@ class TranslateViewModel(app: Application) : AndroidViewModel(app) {
     fun repair() {
         if (running || sections.isEmpty()) return
         problem()?.let { message = it; return }
-        val config = runConfig.copy(model = currentConfig().model, useContext = useContext, checkPronouns = checkPronouns)
+        val config = runConfig.copy(model = currentConfig().model, useContext = useContext, checkPronouns = checkPronouns, address = address)
         runConfig = config
         job = viewModelScope.launch {
             var fixed = 0

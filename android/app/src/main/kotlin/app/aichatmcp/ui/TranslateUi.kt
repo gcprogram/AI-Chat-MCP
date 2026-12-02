@@ -39,6 +39,10 @@ import app.aichatmcp.TranslateViewModel
 import app.aichatmcp.core.ReaderState
 import app.aichatmcp.core.StoredFile
 import app.aichatmcp.core.translate.Languages
+import app.aichatmcp.core.translate.ADDRESS_AUTO
+import app.aichatmcp.core.translate.ADDRESS_DU
+import app.aichatmcp.core.translate.ADDRESS_SIE
+import androidx.compose.material3.RadioButton
 import app.aichatmcp.translate.ExportFormat
 
 /**
@@ -135,6 +139,13 @@ fun TranslateScreen(
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Switch(checked = vm.checkPronouns, onCheckedChange = vm::changeCheckPronouns, enabled = !vm.running)
             Text(t("English → German: never translate “she” as “er” (hint in the prompt, otherwise replacement)", "Englisch → Deutsch: „she“ nie als „er“ (Hinweis im Prompt, sonst Ersetzung)"), style = MaterialTheme.typography.bodySmall)
+        }
+        Text(t("Form of address in German (“you”)", "Anrede im Deutschen („you“)"), style = MaterialTheme.typography.bodySmall)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            for ((value, label) in listOf(ADDRESS_AUTO to t("automatic", "automatisch"), ADDRESS_DU to "du", ADDRESS_SIE to "Sie")) {
+                RadioButton(selected = vm.address == value, onClick = { vm.changeAddress(value) }, enabled = !vm.running)
+                Text(label, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(end = 12.dp))
+            }
         }
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Switch(checked = vm.detectLanguage, onCheckedChange = vm::changeDetectLanguage, enabled = !vm.running)
