@@ -93,6 +93,10 @@ Gescannte Dokumente (PDF aus Bildseiten, EPUB/DOCX mit Seitenbildern, JPG/PNG, O
   (Dateien in `files/tesseract/tessdata`, Download über `core/Downloader`), Schalter „Gemischte PDFs Seite für Seite prüfen“ (Standard aus) und „Abbildungen
   übernehmen“, „Datei erkennen…“, „Bildordner…“, Ergebnis korrigierbar, „Bilder entfernen“, „Diesen Text übersetzen“ (`TranslateInput.ocr`, die Bilder
   kommen aus `ocrImages`), Speichern in allen Formaten. „Übersetzen“ einer Datei ohne Text fragt (Dialog) und erkennt dann; JPG/PNG werden direkt erkannt.
+- **Fotos (Stand 02.12.2026 abends):** Lage und Schräglage werden vor der OCR gemessen (`OcrImage.estimateSkew`: Mittelpunkte buchstabengroßer
+  Flecken, Projektionsprofil; die Kamera dreht Aufnahmen senkrecht nach unten oft falsch, EXIF hilft nicht) und die Seite wird um jeden Winkel aufgerichtet;
+  Zeilen, die am Rand des Originalfotos enden, gelten als abgeschnitten (`OcrLine.cut`), Spalten daraus fallen weg (`OcrLayout.removeCutColumns`: Streifen
+  der Nachbarseite). Im Translator an 9 echten Buchfotos geprüft (PC und Emulator).
 - **Nicht geprüft:** alles auf dem Gerät (die App baut nur arm64, kein Emulator). Geprüft: Kompilierung, `assembleDebug` (libtesseract/libleptonica neben
   libaichat_llama ohne Konflikt), Kern-Tests. Speicher: eine 300-dpi-Seite braucht ca. 35 MB als Bitmap.
 
