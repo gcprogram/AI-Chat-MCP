@@ -7,6 +7,19 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Card
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.isImeVisible
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.calculatePan
+import androidx.compose.foundation.gestures.calculateZoom
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChanged
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -23,6 +36,7 @@ import androidx.compose.material3.OutlinedTextField
 import app.aichatmcp.core.translate.OcrLanguages
 import app.aichatmcp.core.translate.OcrProblem
 import app.aichatmcp.core.translate.PageLine
+import app.aichatmcp.core.translate.PageView
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -297,18 +311,61 @@ fun TranslateScreen(
 
 private const val PREVIEW_CHARS = 1500
 
-/** Seitenbild der Texterkennung mit rot umrahmter Zeile. */
+/**
+ * Seitenbild der Texterkennung mit rot umrahmter Zeile. Zoomen mit zwei Fingern, verschieben mit einem (nur vergrößert, sonst scrollt die
+ * Karte), Doppeltipp: auf die umrahmte Zeile zoomen bzw. zurück. Die Ansicht wird übergeben: sonst bliebe nach einer neuen Erkennung das alte
+ * Bild stehen (gleiche Seitennummer, Compose überspringt das Neuzeichnen).
+ */
 @Composable
-private fun OcrPageImage(vm: TranslateViewModel, page: Int, mark: PageLine?) {
-    val view = vm.ocrView(page) ?: return
+private fun OcrPageImage(vm: TranslateViewModel, page: Int, view: PageView, mark: PageLine?) {
     val bitmap by produceState<androidx.compose.ui.graphics.ImageBitmap?>(null, page, view) {
         value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
             vm.ocrPreview(page)?.let { android.graphics.BitmapFactory.decodeByteArray(it, 0, it.size)?.asImageBitmap() }
         }
     }
-    Box(Modifier.fillMaxWidth().height(260.dp).background(Color(0xFF808080)), contentAlignment = Alignment.Center) {
+    var scale by remember(view) { mutableStateOf(1f) }
+    var offset by remember(view) { mutableStateOf(Offset.Zero) }
+    var pageSize by remember { mutableStateOf(IntSize.Zero) }
+    fun clamp(o: Offset, s: Float) = Offset(
+        o.x.coerceIn(-(s - 1) * pageSize.width / 2, (s - 1) * pageSize.width / 2),
+        o.y.coerceIn(-(s - 1) * pageSize.height / 2, (s - 1) * pageSize.height / 2),
+    )
+    fun centerOn(line: PageLine, s: Float): Offset {
+        val f = pageSize.width / view.width
+        val cx = ((line.x0 + line.x1) / 2 * f - pageSize.width / 2).toFloat()
+        val cy = ((line.y0 + line.y1) / 2 * f - pageSize.height / 2).toFloat()
+        return clamp(Offset(-cx * s, -cy * s), s)
+    }
+    LaunchedEffect(mark, pageSize) { if (mark != null && scale > 1.01f && pageSize != IntSize.Zero) offset = centerOn(mark, scale) }
+    Box(
+        Modifier.fillMaxWidth().height(260.dp).background(Color(0xFF808080)).clipToBounds()
+            .pointerInput(view) {
+                awaitEachGesture {
+                    awaitFirstDown(requireUnconsumed = false)
+                    do {
+                        val event = awaitPointerEvent()
+                        if (event.changes.size > 1 || scale > 1.01f) {
+                            val s = (scale * event.calculateZoom()).coerceIn(1f, 8f)
+                            offset = clamp(offset * (s / scale) + event.calculatePan(), s)
+                            scale = s
+                            event.changes.forEach { if (it.positionChanged()) it.consume() }
+                        }
+                    } while (event.changes.any { it.pressed })
+                }
+            }
+            .pointerInput(view, mark) {
+                detectTapGestures(onDoubleTap = {
+                    if (scale > 1.01f) { scale = 1f; offset = Offset.Zero }
+                    else { scale = 3f; offset = mark?.let { centerOn(it, 3f) } ?: Offset.Zero }
+                })
+            },
+        contentAlignment = Alignment.Center,
+    ) {
         val image = bitmap ?: return@Box
-        Box(Modifier.aspectRatio((view.width / view.height).toFloat())) {
+        Box(
+            Modifier.aspectRatio((view.width / view.height).toFloat()).onSizeChanged { pageSize = it }
+                .graphicsLayer { scaleX = scale; scaleY = scale; translationX = offset.x; translationY = offset.y },
+        ) {
             Image(image, contentDescription = null, contentScale = ContentScale.FillBounds, modifier = Modifier.fillMaxSize())
             if (mark != null) {
                 Canvas(Modifier.fillMaxSize()) {
@@ -427,7 +484,9 @@ private fun OcrSection(vm: TranslateViewModel) {
         LinearProgressIndicator(progress = { vm.ocrDownloadProgress }, modifier = Modifier.fillMaxWidth())
         TextButton(onClick = vm::cancelOcrDownload) { Text(t("Cancel download", "Download abbrechen")) }
     } else {
-        OutlinedButton(onClick = vm::downloadOcrLanguages, enabled = !vm.running && vm.ocrLanguages.any { it !in installed }) {
+        // auch nur fehlende Wörterlisten (Prüfschritt): früher blieb der Knopf dann grau
+        val listsMissing = remember(vm.ocrVersion, vm.ocrLanguages) { vm.ocrWordListsMissing() }
+        OutlinedButton(onClick = vm::downloadOcrLanguages, enabled = !vm.running && (vm.ocrLanguages.any { it !in installed } || listsMissing)) {
             Text(t("Load missing languages", "Fehlende Sprachen laden"))
         }
     }
@@ -452,22 +511,27 @@ private fun OcrSection(vm: TranslateViewModel) {
     }
     if (vm.ocrInfo.isNotEmpty()) Text(vm.ocrInfo, style = MaterialTheme.typography.bodySmall)
     if (vm.ocrText.isNotEmpty()) {
-        // Prüfschritt: Qualität, Seitenbild mit der Zeile des geprüften Worts, Korrekturkarte, Markierungen im Text
-        if (vm.ocrQuality.isNotEmpty()) Text(vm.ocrQuality, style = MaterialTheme.typography.bodySmall)
+        // Prüfschritt: Qualität, Seitenbild mit der Zeile des geprüften Worts, Korrekturkarte, Markierungen im Text.
+        // Tastatur offen und Korrekturkarte da: nur Bild und Karte, damit die Tastatur nicht alles verdeckt
+        val compact = WindowInsets.isImeVisible && current != null
+        if (vm.ocrQuality.isNotEmpty() && !compact) Text(vm.ocrQuality, style = MaterialTheme.typography.bodySmall)
+        if (vm.ocrWordsMissing && downloading == null && !compact) {
+            OutlinedButton(onClick = vm::downloadOcrLanguages, enabled = !vm.running) { Text(t("Load word list", "Wörterliste laden")) }
+        }
         if (vm.ocrPageCount > 0) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            if (!compact) Row(verticalAlignment = Alignment.CenterVertically) {
                 TextButton(onClick = { vm.ocrShowPage(vm.ocrPage - 1) }, enabled = vm.ocrPage > 0) { Text("◀") }
                 Text(t("Page ${vm.ocrPage + 1}/${vm.ocrPageCount}", "Seite ${vm.ocrPage + 1}/${vm.ocrPageCount}"), style = MaterialTheme.typography.bodySmall)
                 TextButton(onClick = { vm.ocrShowPage(vm.ocrPage + 1) }, enabled = vm.ocrPage < vm.ocrPageCount - 1) { Text("▶") }
             }
-            OcrPageImage(vm, vm.ocrPage, vm.ocrMark)
+            vm.ocrView(vm.ocrPage)?.let { view -> OcrPageImage(vm, vm.ocrPage, view, vm.ocrMark) }
         }
         fun jump(direction: Int) {
             val target = vm.ocrJump(direction, current?.start ?: -1) ?: return
             current = target
             correction = target.word
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        if (!compact) Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             TextButton(onClick = { jump(-1) }, enabled = vm.ocrProblems.isNotEmpty()) { Text(t("◀ Unknown", "◀ Unbekannt")) }
             TextButton(onClick = { jump(1) }, enabled = vm.ocrProblems.isNotEmpty()) { Text(t("Unknown ▶", "Unbekannt ▶")) }
             TextButton(onClick = { showReplace = true }, enabled = !vm.running) { Text(t("Replace…", "Ersetzen…")) }
@@ -492,7 +556,7 @@ private fun OcrSection(vm: TranslateViewModel) {
                 }
             }
         }
-        OutlinedTextField(
+        if (!compact) OutlinedTextField(
             value = vm.ocrText, onValueChange = vm::editOcrText, enabled = !vm.running, minLines = 6, maxLines = 14,
             label = { Text(t("Recognized text (editable)", "Erkannter Text (korrigierbar)")) }, modifier = Modifier.fillMaxWidth(),
             visualTransformation = OcrHighlight(vm.ocrProblems, MaterialTheme.colorScheme.errorContainer, current),

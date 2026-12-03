@@ -105,6 +105,10 @@ Gescannte Dokumente (PDF aus Bildseiten, EPUB/DOCX mit Seitenbildern, JPG/PNG, O
   Flecken, Projektionsprofil; die Kamera dreht Aufnahmen senkrecht nach unten oft falsch, EXIF hilft nicht) und die Seite wird um jeden Winkel aufgerichtet;
   Zeilen, die am Rand des Originalfotos enden, gelten als abgeschnitten (`OcrLine.cut`), Spalten daraus fallen weg (`OcrLayout.removeCutColumns`: Streifen
   der Nachbarseite). Im Translator an 9 echten Buchfotos geprüft (PC und Emulator).
+- **Nach dem Handytest 03.12. abends (im Translator geprüft, hier nur kompiliert):** „Fehlende Sprachen laden“ ist auch aktiv, wenn nur Wörterlisten fehlen
+  (vorher grau → keine Liste, keine Qualität); Knopf „Wörterliste laden“ im Prüfschritt, danach läuft die Prüfung neu. Allein stehende „|“ (Fotorand) fallen in
+  `OcrLayout.cleanText` weg. Seitenbild: zwei Finger zoomen, ein Finger verschiebt nur vergrößert (sonst scrollt die Karte), Doppeltipp zoomt auf die Zeile;
+  das Bild wechselt jetzt auch bei einer zweiten Erkennung. Mit offener Tastatur und Korrekturkarte nur Bild und Karte.
 - **Prüfschritt (Stand 03.12.2026):** nach jeder OCR Qualität (Anteil bekannter Wörter, gesamt und je Seite), Seitenbild mit rot umrahmter Zeile, markierte
   unbekannte Wörter im Textfeld, „◀/▶ Unbekannt“ öffnet eine Korrekturkarte (Wort mit Kontext, „Übernehmen“, „Ist richtig: ins Wörterbuch“, „Überspringen“),
   „Ersetzen…“. Kern `core/translate/OcrCheck.kt` (Test `OcrCheckTest`, wie im Translator), Wörterlisten FrequencyWords (CC-BY-SA 4.0, Häufigkeit ≥ 3) als
@@ -145,7 +149,7 @@ Gescannte Dokumente (PDF aus Bildseiten, EPUB/DOCX mit Seitenbildern, JPG/PNG, O
 
 ## Tests und Arbeitsweise
 
-- Kern: `cd android && ./gradlew :core:test` (593 Tests, alle grün). App: `./gradlew :app:assembleDebug`, installieren mit `adb -s <Seriennummer> install -r app/build/outputs/apk/debug/app-debug.apk`
+- Kern: `cd android && ./gradlew :core:test` (594 Tests, alle grün). App: `./gradlew :app:assembleDebug`, installieren mit `adb -s <Seriennummer> install -r app/build/outputs/apk/debug/app-debug.apk`
   (Daten bleiben). Das Handy des Besitzers ist ein OnePlus 15 (`adb devices`: `3B15CW00TA200000`); es ist sein echtes Gerät mit persönlichen Daten: nur mit seiner Zustimmung installieren, im
   Dateiwähler nicht in seinen Ordnern stöbern (Suche nach dem Dateinamen reicht), Testdateien danach löschen.
 - Handy-Bedienung per adb: Bildschirm entsperrt halten (sonst nichts bedienbar), `uiautomator dump` zeigt keine Schubladen/Menüs des Systemdialogs (dort Screenshot), Koordinaten des

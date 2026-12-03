@@ -128,6 +128,15 @@ class OcrLayoutTest {
     }
 
     @Test
+    fun borderBarsNextToWordsAreDropped() {
+        assertEquals("MINDSET", OcrLayout.cleanText("|   MINDSET"))
+        assertEquals("MILLIONÄR", OcrLayout.cleanText("MILLIONÄR | ||"))
+        assertEquals("Was bedeutet", OcrLayout.cleanText("Was bedeutet | ¦"))
+        assertEquals("", OcrLayout.cleanText(" | "))
+        assertEquals("a|b", OcrLayout.cleanText("a|b"))
+    }
+
+    @Test
     fun noiseFromGutterAndBordersIsRemoved() {
         val lines = body(listOf(0.0 to "Ein ganz normaler Satz, der lang genug ist, um als Text zu zählen.",
             0.0 to "Noch ein langer Satz, damit der Textbereich klar erkennbar ist."))

@@ -594,6 +594,8 @@ class TranslateViewModel(app: Application) : AndroidViewModel(app) {
     var ocrProblems by mutableStateOf<List<OcrProblem>>(emptyList())
         private set
     var ocrQuality by mutableStateOf("")
+    /** Für die erkannte Sprache gibt es eine Wörterliste, sie ist aber nicht geladen (Knopf „Wörterliste laden“). */
+    var ocrWordsMissing by mutableStateOf(false)
         private set
     var ocrPage by mutableStateOf(0)
         private set
@@ -635,7 +637,9 @@ class TranslateViewModel(app: Application) : AndroidViewModel(app) {
     fun downloadOcrLanguages() {
         if (ocrDownload != null || running) return
         val missing = ocrLanguages.filter { it !in installedOcrLanguages() }.mapNotNull { OcrLanguages.byCode(it) }
-        val lists = ocrLanguages.filter { OcrWordLists.has(it) && !wordListFile(it).isFile }
+        // auch die Liste der gerade erkannten Sprache, falls sie nicht (mehr) gewählt ist
+        val lists = (ocrLanguages + listOfNotNull(ocrLanguage).filter { ocrText.isNotBlank() }).distinct()
+            .filter { OcrWordLists.has(it) && !wordListFile(it).isFile }
         if (missing.isEmpty() && lists.isEmpty()) {
             message = tNow("All chosen languages and word lists are there.", "Alle gewählten Sprachen und Wörterlisten sind vorhanden.")
             return
@@ -676,6 +680,7 @@ class TranslateViewModel(app: Application) : AndroidViewModel(app) {
             } finally {
                 ocrDownload = null
                 ocrVersion++
+                if (ocrText.isNotBlank()) reloadOcrChecker() // neue Liste gleich im Prüfschritt verwenden
             }
         }
     }
@@ -822,20 +827,39 @@ class TranslateViewModel(app: Application) : AndroidViewModel(app) {
         ocrName = name
         ocrText = result.text
         ocrLanguage = result.language
-        checker = withContext(Dispatchers.IO) {
-            val codes = result.language?.let { listOf(it) } ?: ocrLanguages
-            val words = codes.flatMap { code -> wordListFile(code).takeIf { it.isFile }?.readLines().orEmpty() }
-            val extra = (runCatching { userWordsFile().readLines() }.getOrDefault(emptyList()) +
-                parseGlossary(glossary).keys.flatMap { term -> WordChecker.TOKEN.findAll(term).map { it.value }.toList() })
-                .map { it.trim().lowercase() }.filter { it.isNotEmpty() }.toMutableSet()
-            WordChecker(words, extra, compounds = "de" in codes)
-        }
+        checker = buildChecker(result.language)
+        ocrWordsMissing = wordsMissing(result.language)
         val figures = imageIds(result.text).size
         val language = result.language?.let { " (${Languages.name(it)})" }.orEmpty()
         ocrInfo = if (result.text.isBlank()) tNow("No text was recognized.", "Es wurde kein Text erkannt.")
         else tNow("$name$language: ${result.pages} page(s), ${result.text.length} characters, $figures image(s). Marked words are unknown to the dictionary.",
             "$name$language: ${result.pages} Seite(n), ${result.text.length} Zeichen, $figures Abbildung(en). Markierte Wörter kennt das Wörterbuch nicht.")
         refreshOcrCheck()
+    }
+
+    /** Fehlt eine Wörterliste zu den gewählten Sprachen (der Knopf „Fehlende Sprachen laden“ lädt auch sie)? */
+    fun ocrWordListsMissing(): Boolean = ocrLanguages.any { OcrWordLists.has(it) && !wordListFile(it).isFile }
+
+    private fun wordsMissing(language: String?): Boolean =
+        (language?.let { listOf(it) } ?: ocrLanguages).any { OcrWordLists.has(it) && !wordListFile(it).isFile }
+
+    /** Wörterbuch für den Prüfschritt: Liste der erkannten Sprache (sonst der gewählten), Glossar, eigene Wörter. */
+    private suspend fun buildChecker(language: String?): WordChecker = withContext(Dispatchers.IO) {
+        val codes = language?.let { listOf(it) } ?: ocrLanguages
+        val words = codes.flatMap { code -> wordListFile(code).takeIf { it.isFile }?.readLines().orEmpty() }
+        val extra = (runCatching { userWordsFile().readLines() }.getOrDefault(emptyList()) +
+            parseGlossary(glossary).keys.flatMap { term -> WordChecker.TOKEN.findAll(term).map { it.value }.toList() })
+            .map { it.trim().lowercase() }.filter { it.isNotEmpty() }.toMutableSet()
+        WordChecker(words, extra, compounds = "de" in codes)
+    }
+
+    /** Nach dem Laden einer Wörterliste: Prüfschritt mit der neuen Liste wiederholen. */
+    private fun reloadOcrChecker() {
+        viewModelScope.launch {
+            checker = buildChecker(ocrLanguage)
+            ocrWordsMissing = wordsMissing(ocrLanguage)
+            refreshOcrCheck()
+        }
     }
 
     /** Markierungen und Qualität neu berechnen (nach Änderungen am Text, verzögert). */
@@ -846,9 +870,10 @@ class TranslateViewModel(app: Application) : AndroidViewModel(app) {
             val text = ocrText
             val page = ocrPage
             val (problems, quality) = withContext(Dispatchers.Default) {
-                if (!checker.available) return@withContext emptyList<OcrProblem>() to tNow(
-                    "No word list for this language (“Load missing languages”); nothing is marked.",
-                    "Keine Wörterliste für diese Sprache („Fehlende Sprachen laden“); es wird nichts markiert.")
+                if (!checker.available) return@withContext emptyList<OcrProblem>() to (
+                    if (ocrWordsMissing) tNow("Word list missing: without it nothing is marked and no quality is estimated.",
+                        "Wörterliste fehlt: ohne sie wird nichts markiert und keine Qualität geschätzt.")
+                    else tNow("There is no word list for this language: nothing is marked.", "Für diese Sprache gibt es keine Wörterliste: es wird nichts markiert."))
                 val (known, total) = checker.quality(text)
                 var line = if (total == 0) tNow("Quality: cannot be estimated", "Qualität: nicht schätzbar")
                 else tNow("Quality: ${Math.round(100.0 * known / total)} % ($known of $total words known)",
