@@ -1,6 +1,8 @@
 # Translate (Karte „Translate“, Android) – Stand und Übergabe
 
-Stand: 28.11.2026, letzter Commit `a609d66` auf `main`. Dieses Dokument ist für die nächste Sitzung gedacht, die hier weitermacht.
+Stand: 03.12.2026, letzter Commit zur Karte `506fb2b` auf `main` (Prüfschritt der OCR). Dieses Dokument ist für die nächste Sitzung gedacht, die hier weitermacht.
+Seit 28.11. dazugekommen (jeweils aus AI-Translator portiert): Bildquellen, Pronomen, Anrede du/Sie, Spracherkennung, EPUB-Manifest, Texterkennung mit Fotos
+aufrichten und Prüfschritt. Die Apps sind auf dem OnePlus 15 installiert (03.12. 01:57), die OCR dort aber noch nicht ausprobiert.
 
 ## Was es ist
 
@@ -121,6 +123,9 @@ Gescannte Dokumente (PDF aus Bildseiten, EPUB/DOCX mit Seitenbildern, JPG/PNG, O
 
 ## Noch nicht geprüft (nächste Schritte, in dieser Reihenfolge)
 
+0. **Texterkennung auf dem Handy** (lief noch nie auf einem Gerät): einmal „Fehlende Sprachen laden“ (Sprachdateien und Wörterlisten), dann Datei und Bildordner
+   erkennen, Prüfschritt (Seitenbild, Korrekturkarte, Tastatur, Wörterbuch), Rückfrage beim Übersetzen einer Datei ohne Text, Speicher bei langen PDFs.
+   Vergleich: Die Translator-App liefert an den 9 Buchfotos aus AI-Translator (`2026-12-02 Scantest/`) 97 % bekannte Wörter.
 1. **Auf dem Handy:** Wartemeldung mit Schätzung und Selbstbremse (`liveFactor`) tatsächlich beobachten; Pause lässt die Übersetzung weiterlaufen; Schalter aus/an mitten im
    Lauf; Stimmenwechsel beim Mitlesen (Piper-Stimmen für die Zielsprache in den Einstellungen setzen); Anruf während des Wartens.
 2. **Export aus der App:** DOCX, PDF (Lesezeichen), EPUB, MD, TXT; mit Bildern (EPUB/DOCX/PDF); Datei im Dateimanager öffnen.
@@ -130,6 +135,8 @@ Gescannte Dokumente (PDF aus Bildseiten, EPUB/DOCX mit Seitenbildern, JPG/PNG, O
 
 ## Ideen
 
+- **Merkliste des Besitzers:** durchsuchbares PDF (Scan mit unsichtbarer Textebene) als Export der Texterkennung; zuerst in AI-Translator, dann hier.
+- OCR-Schwäche: gewölbte Zeilen und Perspektive bei Fotos werden nicht entzerrt (gilt für alle drei Fassungen).
 - **Schnellerer Start des Mitlesens:** der erste Abschnitt ist 3.300 Zeichen groß, das Vorlesen beginnt erst nach 2 bis 3 Minuten. Ein kleiner erster Abschnitt (z. B. 800 Zeichen)
   würde das auf unter eine Minute drücken.
 - **Tempo:** llama.cpp mit weiteren ARM-Befehlssätzen (i8mm/SME auf dem Snapdragon 8 Elite Gen 5) oder GPU (OpenCL/Adreno, braucht Q4_0-Quantisierung); eine NPU-Fassung von
@@ -138,7 +145,7 @@ Gescannte Dokumente (PDF aus Bildseiten, EPUB/DOCX mit Seitenbildern, JPG/PNG, O
 
 ## Tests und Arbeitsweise
 
-- Kern: `cd android && ./gradlew :core:test` (502 Tests, alle grün). App: `./gradlew :app:assembleDebug`, installieren mit `adb -s <Seriennummer> install -r app/build/outputs/apk/debug/app-debug.apk`
+- Kern: `cd android && ./gradlew :core:test` (593 Tests, alle grün). App: `./gradlew :app:assembleDebug`, installieren mit `adb -s <Seriennummer> install -r app/build/outputs/apk/debug/app-debug.apk`
   (Daten bleiben). Das Handy des Besitzers ist ein OnePlus 15 (`adb devices`: `3B15CW00TA200000`); es ist sein echtes Gerät mit persönlichen Daten: nur mit seiner Zustimmung installieren, im
   Dateiwähler nicht in seinen Ordnern stöbern (Suche nach dem Dateinamen reicht), Testdateien danach löschen.
 - Handy-Bedienung per adb: Bildschirm entsperrt halten (sonst nichts bedienbar), `uiautomator dump` zeigt keine Schubladen/Menüs des Systemdialogs (dort Screenshot), Koordinaten des
