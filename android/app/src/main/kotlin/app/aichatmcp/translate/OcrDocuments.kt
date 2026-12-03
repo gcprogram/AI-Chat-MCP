@@ -3,12 +3,13 @@ package app.aichatmcp.translate
 import app.aichatmcp.core.translate.ImageCollector
 import app.aichatmcp.core.translate.OcrLayout
 import app.aichatmcp.core.translate.OcrPage
+import app.aichatmcp.core.translate.PageView
 import app.aichatmcp.core.translate.imageIdOfLine
 import app.aichatmcp.core.translate.imageToken
 import app.aichatmcp.core.translate.sniffImageSize
 import java.io.File
 
-data class OcrResult(val text: String, val pages: Int, val language: String?)
+data class OcrResult(val text: String, val pages: Int, val language: String?, val views: List<PageView> = emptyList())
 
 /** Fortschritt: erledigte Seiten, Seiten gesamt, Text für die Anzeige. */
 typealias OcrProgress = (done: Int, total: Int, text: String) -> Unit
@@ -42,7 +43,7 @@ object OcrDocuments {
             progress(0, 1, fileName)
             val page = engine.recognize(ImagePageSource(bytes))
             progress(1, 1, "Fertig")
-            OcrResult(OcrLayout.buildText(listOf(page)), 1, engine.detected)
+            OcrResult(OcrLayout.buildText(listOf(page)), 1, engine.detected, engine.views.toList())
         }
         "pdf" -> recognizePdf(bytes, engine, cacheDir, images, mixed, progress)
         "epub", "docx" -> recognizeEmbedded(fileName, bytes, engine, images, progress)
@@ -57,7 +58,7 @@ object OcrDocuments {
             engine.recognize(ImagePageSource(load(i)))
         }
         progress(names.size, names.size, "Fertig")
-        return OcrResult(OcrLayout.buildText(pages), names.size, engine.detected)
+        return OcrResult(OcrLayout.buildText(pages), names.size, engine.detected, engine.views.toList())
     }
 
     /** Dateinamen in natürlicher Reihenfolge (Seite2 vor Seite10). */
@@ -104,7 +105,7 @@ object OcrDocuments {
         flushScans()
         flushText()
         progress(total, total, "Fertig")
-        OcrResult(parts.filter { it.isNotBlank() }.joinToString("\n\n"), recognized, engine.detected)
+        OcrResult(parts.filter { it.isNotBlank() }.joinToString("\n\n"), recognized, engine.detected, engine.views.toList())
     }
 
     /** EPUB/DOCX, deren Seiten Bilder sind: große Bilder werden erkannt und durch ihren Text ersetzt, kleine bleiben Bilder. */
@@ -139,6 +140,6 @@ object OcrDocuments {
         }
         flush()
         progress(scans.size, scans.size, "Fertig")
-        return OcrResult(out.joinToString("\n\n"), scans.size, engine.detected)
+        return OcrResult(out.joinToString("\n\n"), scans.size, engine.detected, engine.views.toList())
     }
 }

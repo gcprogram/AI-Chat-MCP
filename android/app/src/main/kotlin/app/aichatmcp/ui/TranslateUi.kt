@@ -21,6 +21,28 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.OutlinedTextField
 import app.aichatmcp.core.translate.OcrLanguages
+import app.aichatmcp.core.translate.OcrProblem
+import app.aichatmcp.core.translate.PageLine
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.OffsetMapping
+import androidx.compose.ui.text.input.TransformedText
+import androidx.compose.ui.text.input.VisualTransformation
 import app.aichatmcp.core.translate.imageIds
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -275,6 +297,79 @@ fun TranslateScreen(
 
 private const val PREVIEW_CHARS = 1500
 
+/** Seitenbild der Texterkennung mit rot umrahmter Zeile. */
+@Composable
+private fun OcrPageImage(vm: TranslateViewModel, page: Int, mark: PageLine?) {
+    val view = vm.ocrView(page) ?: return
+    val bitmap by produceState<androidx.compose.ui.graphics.ImageBitmap?>(null, page, view) {
+        value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            vm.ocrPreview(page)?.let { android.graphics.BitmapFactory.decodeByteArray(it, 0, it.size)?.asImageBitmap() }
+        }
+    }
+    Box(Modifier.fillMaxWidth().height(260.dp).background(Color(0xFF808080)), contentAlignment = Alignment.Center) {
+        val image = bitmap ?: return@Box
+        Box(Modifier.aspectRatio((view.width / view.height).toFloat())) {
+            Image(image, contentDescription = null, contentScale = ContentScale.FillBounds, modifier = Modifier.fillMaxSize())
+            if (mark != null) {
+                Canvas(Modifier.fillMaxSize()) {
+                    val f = (size.width / view.width).toFloat()
+                    drawRect(Color.Red, topLeft = Offset((mark.x0 * f).toFloat() - 4, (mark.y0 * f).toFloat() - 4),
+                        size = Size(((mark.x1 - mark.x0) * f).toFloat() + 8, ((mark.y1 - mark.y0) * f).toFloat() + 8), style = Stroke(width = 4f))
+                }
+            }
+        }
+    }
+}
+
+/** Das geprüfte Wort mit etwas Text davor und danach, das Wort fett hinterlegt. */
+private fun ocrContext(text: String, p: OcrProblem): AnnotatedString {
+    val from = maxOf(0, p.start - 50)
+    val to = minOf(text.length, p.end + 50)
+    return buildAnnotatedString {
+        if (from > 0) append("…")
+        append(text.substring(from, minOf(p.start, text.length)).replace('\n', ' '))
+        pushStyle(SpanStyle(fontWeight = FontWeight.Bold, background = Color(0xFFFFB000)))
+        append(text.substring(minOf(p.start, text.length), minOf(p.end, text.length)))
+        pop()
+        append(text.substring(minOf(p.end, text.length), to).replace('\n', ' '))
+        if (to < text.length) append("…")
+    }
+}
+
+/** Unbekannte Wörter im Textfeld hinterlegen, das gerade geprüfte kräftiger (gleiche Länge: Identitäts-Abbildung). */
+private class OcrHighlight(private val problems: List<OcrProblem>, private val color: Color, private val current: OcrProblem?) : VisualTransformation {
+    override fun filter(text: AnnotatedString): TransformedText {
+        val builder = AnnotatedString.Builder(text)
+        for (p in problems) {
+            if (p.end <= text.length && text.text.regionMatches(p.start, p.word, 0, p.word.length)) {
+                builder.addStyle(SpanStyle(background = if (p == current) Color(0xFFFFB000) else color), p.start, p.end)
+            }
+        }
+        return TransformedText(builder.toAnnotatedString(), OffsetMapping.Identity)
+    }
+
+    override fun equals(other: Any?) = other is OcrHighlight && other.problems == problems && other.current == current
+    override fun hashCode() = problems.hashCode() * 31 + (current?.hashCode() ?: 0)
+}
+
+@Composable
+private fun OcrReplaceDialog(initial: String, onDismiss: () -> Unit, onReplace: (String, String) -> Unit) {
+    var old by remember { mutableStateOf(initial) }
+    var new by remember { mutableStateOf(initial) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(t("Replace everywhere", "Überall ersetzen")) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(old, { old = it }, label = { Text(t("Word", "Wort")) }, singleLine = true)
+                OutlinedTextField(new, { new = it }, label = { Text(t("replace with", "ersetzen durch")) }, singleLine = true)
+            }
+        },
+        confirmButton = { TextButton(onClick = { onReplace(old, new) }, enabled = old.isNotBlank()) { Text(t("Replace", "Ersetzen")) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(t("Cancel", "Abbrechen")) } },
+    )
+}
+
 /**
  * Texterkennung (OCR) für gescannte Dokumente: Sprachdateien laden, Datei oder Bildordner erkennen, Ergebnis korrigieren, speichern
  * (auch ohne Bilder) oder übersetzen. Dazu die Rückfrage, wenn „Übersetzen“ ein Dokument ohne Text findet.
@@ -283,6 +378,11 @@ private const val PREVIEW_CHARS = 1500
 @Composable
 private fun OcrSection(vm: TranslateViewModel) {
     var open by remember { mutableStateOf(vm.ocrText.isNotEmpty()) }
+    // Texterkennung im Übersetzungslauf fertig: Abschnitt aufklappen, damit geprüft werden kann
+    LaunchedEffect(vm.ocrReview) { if (vm.ocrReview > 0) open = true }
+    var current by remember { mutableStateOf<OcrProblem?>(null) }
+    var correction by remember { mutableStateOf("") }
+    var showReplace by remember { mutableStateOf(false) }
     val installed = remember(vm.ocrVersion) { vm.installedOcrLanguages() }
     val pickFile = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> uri?.let(vm::recognizeFile) }
     val pickFolder = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri -> uri?.let(vm::recognizeFolder) }
@@ -352,13 +452,61 @@ private fun OcrSection(vm: TranslateViewModel) {
     }
     if (vm.ocrInfo.isNotEmpty()) Text(vm.ocrInfo, style = MaterialTheme.typography.bodySmall)
     if (vm.ocrText.isNotEmpty()) {
+        // Prüfschritt: Qualität, Seitenbild mit der Zeile des geprüften Worts, Korrekturkarte, Markierungen im Text
+        if (vm.ocrQuality.isNotEmpty()) Text(vm.ocrQuality, style = MaterialTheme.typography.bodySmall)
+        if (vm.ocrPageCount > 0) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                TextButton(onClick = { vm.ocrShowPage(vm.ocrPage - 1) }, enabled = vm.ocrPage > 0) { Text("◀") }
+                Text(t("Page ${vm.ocrPage + 1}/${vm.ocrPageCount}", "Seite ${vm.ocrPage + 1}/${vm.ocrPageCount}"), style = MaterialTheme.typography.bodySmall)
+                TextButton(onClick = { vm.ocrShowPage(vm.ocrPage + 1) }, enabled = vm.ocrPage < vm.ocrPageCount - 1) { Text("▶") }
+            }
+            OcrPageImage(vm, vm.ocrPage, vm.ocrMark)
+        }
+        fun jump(direction: Int) {
+            val target = vm.ocrJump(direction, current?.start ?: -1) ?: return
+            current = target
+            correction = target.word
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            TextButton(onClick = { jump(-1) }, enabled = vm.ocrProblems.isNotEmpty()) { Text(t("◀ Unknown", "◀ Unbekannt")) }
+            TextButton(onClick = { jump(1) }, enabled = vm.ocrProblems.isNotEmpty()) { Text(t("Unknown ▶", "Unbekannt ▶")) }
+            TextButton(onClick = { showReplace = true }, enabled = !vm.running) { Text(t("Replace…", "Ersetzen…")) }
+        }
+        current?.let { problem ->
+            Card(Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(ocrContext(vm.ocrText, problem), style = MaterialTheme.typography.bodyMedium)
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        OutlinedTextField(correction, { correction = it }, singleLine = true, label = { Text(t("Correction", "Korrektur")) },
+                            modifier = Modifier.weight(1f))
+                        Button(onClick = {
+                            vm.replaceOcrRange(problem.start, problem.end, problem.word, correction)
+                            current = null
+                            jump(1)
+                        }, enabled = correction.isNotBlank() && !vm.running) { Text(t("Apply", "Übernehmen")) }
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        TextButton(onClick = { vm.addOcrWord(problem.word); current = null; jump(1) }) { Text(t("Correct: add to dictionary", "Ist richtig: ins Wörterbuch")) }
+                        TextButton(onClick = { jump(1) }) { Text(t("Skip", "Überspringen")) }
+                    }
+                }
+            }
+        }
         OutlinedTextField(
             value = vm.ocrText, onValueChange = vm::editOcrText, enabled = !vm.running, minLines = 6, maxLines = 14,
             label = { Text(t("Recognized text (editable)", "Erkannter Text (korrigierbar)")) }, modifier = Modifier.fillMaxWidth(),
+            visualTransformation = OcrHighlight(vm.ocrProblems, MaterialTheme.colorScheme.errorContainer, current),
         )
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedButton(onClick = vm::stripOcrImages, enabled = !vm.running && imageIds(vm.ocrText).isNotEmpty()) { Text(t("Remove images", "Bilder entfernen")) }
             Button(onClick = vm::translateOcr, enabled = !vm.running) { Text(t("Translate this text", "Diesen Text übersetzen")) }
+        }
+        if (showReplace) {
+            OcrReplaceDialog(current?.word.orEmpty(), onDismiss = { showReplace = false }) { old, new ->
+                showReplace = false
+                current = null
+                vm.replaceOcrWord(old, new)
+            }
         }
         Text(t("Save recognized text as", "Erkannten Text speichern als"), style = MaterialTheme.typography.labelMedium)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {

@@ -47,6 +47,11 @@ import app.aichatmcp.local.LocalLlm
 import app.aichatmcp.translate.DocumentReader
 import app.aichatmcp.core.translate.OcrLanguages
 import app.aichatmcp.core.translate.OcrLayout
+import app.aichatmcp.core.translate.OcrProblem
+import app.aichatmcp.core.translate.OcrWordLists
+import app.aichatmcp.core.translate.PageLine
+import app.aichatmcp.core.translate.PageView
+import app.aichatmcp.core.translate.WordChecker
 import app.aichatmcp.core.translate.imageIds
 import app.aichatmcp.core.Downloader
 import app.aichatmcp.core.RemoteFile
@@ -441,6 +446,10 @@ class TranslateViewModel(app: Application) : AndroidViewModel(app) {
             markLiveIncomplete(tNow("incomplete (cancelled)", "unvollständig (abgebrochen)"))
             status = tNow("Cancelled.", "Abgebrochen.")
             throw e
+        } catch (e: OcrReviewRequested) {
+            status = tNow("Text recognition finished – please check it, then “Translate this text”.",
+                "Texterkennung fertig – bitte prüfen, dann „Diesen Text übersetzen“.")
+            ocrReview++
         } catch (e: Exception) {
             val section = pending.firstOrNull()?.index
             val detail = (if (section != null) tNow("Section $section: ", "Abschnitt $section: ") else "") + (e.message ?: e.toString())
@@ -581,6 +590,23 @@ class TranslateViewModel(app: Application) : AndroidViewModel(app) {
     var ocrLanguage by mutableStateOf<String?>(null)
         private set
     private var ocrImages = ImageCollector()
+    /** Prüfschritt: unbekannte Wörter, geschätzte Qualität, gezeigte Seite und die umrahmte Zeile darauf. */
+    var ocrProblems by mutableStateOf<List<OcrProblem>>(emptyList())
+        private set
+    var ocrQuality by mutableStateOf("")
+        private set
+    var ocrPage by mutableStateOf(0)
+        private set
+    var ocrMark by mutableStateOf<PageLine?>(null)
+        private set
+    var ocrPageCount by mutableStateOf(0)
+        private set
+    /** Zählt hoch, wenn ein Übersetzungslauf nach der Texterkennung zum Prüfen in den Abschnitt „Texterkennung“ wechseln soll. */
+    var ocrReview by mutableStateOf(0)
+        private set
+    private var ocrViews: List<PageView> = emptyList()
+    private var checker = WordChecker(emptyList())
+    private var checkJob: Job? = null
     private var ocrReply: CompletableDeferred<Boolean>? = null
     private var ocrDownloadJob: Job? = null
 
@@ -609,8 +635,9 @@ class TranslateViewModel(app: Application) : AndroidViewModel(app) {
     fun downloadOcrLanguages() {
         if (ocrDownload != null || running) return
         val missing = ocrLanguages.filter { it !in installedOcrLanguages() }.mapNotNull { OcrLanguages.byCode(it) }
-        if (missing.isEmpty()) {
-            message = tNow("All chosen languages are there.", "Alle gewählten Sprachen sind vorhanden.")
+        val lists = ocrLanguages.filter { OcrWordLists.has(it) && !wordListFile(it).isFile }
+        if (missing.isEmpty() && lists.isEmpty()) {
+            message = tNow("All chosen languages and word lists are there.", "Alle gewählten Sprachen und Wörterlisten sind vorhanden.")
             return
         }
         ocrDownloadJob = viewModelScope.launch {
@@ -625,7 +652,22 @@ class TranslateViewModel(app: Application) : AndroidViewModel(app) {
                             isCancelled = { !context.isActive }) { p -> ocrDownloadProgress = p.doneBytes.toFloat() / p.totalBytes }
                     }
                 }
-                message = tNow("${missing.size} language(s) for text recognition loaded.", "${missing.size} Sprache(n) für die Texterkennung geladen.")
+                for (code in lists) { // Wörterliste für den Prüfschritt (unbekannte Wörter markieren)
+                    val title = Languages.name(code)
+                    ocrDownload = tNow("Loading the word list $title…", "Lade die Wörterliste $title…")
+                    ocrDownloadProgress = 0f
+                    withContext(Dispatchers.IO) {
+                        val context = coroutineContext
+                        val raw = "words_$code.raw"
+                        Downloader().download(listOf(RemoteFile(OcrWordLists.url(code), raw, OcrWordLists.SIZES.getValue(code))), ocrDataDir(),
+                            isCancelled = { !context.isActive }) { p -> ocrDownloadProgress = p.doneBytes.toFloat() / p.totalBytes }
+                        val file = File(ocrDataDir(), raw)
+                        val words = file.bufferedReader().useLines { OcrWordLists.filter(it) }
+                        wordListFile(code).writeText(words.joinToString("\n"))
+                        file.delete()
+                    }
+                }
+                message = tNow("${missing.size} language(s), ${lists.size} word list(s) loaded.", "${missing.size} Sprache(n), ${lists.size} Wörterliste(n) geladen.")
             } catch (e: CancellationException) {
                 message = tNow("Download cancelled.", "Download abgebrochen.")
                 throw e
@@ -691,6 +733,13 @@ class TranslateViewModel(app: Application) : AndroidViewModel(app) {
         return name to bytes
     }
 
+    /** Erkennt das Dokument und beendet den Lauf mit dem Prüfschritt: übersetzt wird danach mit „Diesen Text übersetzen“. */
+    private suspend fun reviewAfterOcr(name: String, bytes: ByteArray): Nothing {
+        val (collector, result) = recognizeBytes(name, bytes)
+        showOcrResult(name, collector, result)
+        throw OcrReviewRequested()
+    }
+
     private suspend fun recognizeBytes(name: String, bytes: ByteArray): Pair<ImageCollector, OcrResult> {
         PDFBoxResourceLoader.init(getApplication())
         val collector = ImageCollector()
@@ -708,7 +757,7 @@ class TranslateViewModel(app: Application) : AndroidViewModel(app) {
         val ask = installedOcrLanguages().isNotEmpty()
         if (OcrDocuments.isImage(name)) {
             if (!ask) throw IllegalStateException(tNow("For images, text recognition needs a language file: section “Text recognition” below.", "Für Bilder braucht die Texterkennung eine Sprachdatei: Abschnitt „Texterkennung“ unten."))
-            return recognizeBytes(name, bytes).let { (collector, result) -> Triple(name, result.text, collector) }
+            reviewAfterOcr(name, bytes)
         }
         if (ask && ext == "pdf" && ocrMixed) {
             PDFBoxResourceLoader.init(getApplication())
@@ -716,13 +765,13 @@ class TranslateViewModel(app: Application) : AndroidViewModel(app) {
                 PdfPages(bytes, getApplication<Application>().cacheDir).use { OcrDocuments.pdfPagesNeedingOcr(bytes, it.pageCount, mixed = true) }
             }
             if (empty > 0 && askOcr(tNow("$empty page(s) of the PDF have no text (scanned?). Read them with text recognition?", "$empty Seite(n) des PDFs enthalten keinen Text (gescannt?). Mit Texterkennung lesen?"))) {
-                return recognizeBytes(name, bytes).let { (collector, result) -> Triple(name, result.text, collector) }
+                reviewAfterOcr(name, bytes)
             }
         }
         val read = withContext(Dispatchers.IO) { readInput(doc) }
         if (ask && runCatching { LanguageDetector.checkHasText(read.second) }.isFailure &&
             askOcr(tNow("The document has no readable text, probably scanned pages. Start text recognition?", "Das Dokument enthält keinen lesbaren Text, vermutlich gescannte Seiten. Texterkennung starten?"))
-        ) return recognizeBytes(name, bytes).let { (collector, result) -> Triple(name, result.text, collector) }
+        ) reviewAfterOcr(name, bytes)
         return read
     }
 
@@ -759,6 +808,132 @@ class TranslateViewModel(app: Application) : AndroidViewModel(app) {
         })
     }
 
+    private fun wordListFile(code: String): File = File(ocrDataDir(), OcrWordLists.fileName(code))
+
+    private fun userWordsFile(): File = File(ocrDataDir(), "eigene_woerter.txt")
+
+    /** Ergebnis der Erkennung in den Prüfschritt: Text, Seitenbilder, Wörterbuch (Liste, Glossar, eigene Wörter), Markierungen. */
+    private suspend fun showOcrResult(name: String, collector: ImageCollector, result: OcrResult) {
+        ocrImages = collector
+        ocrViews = result.views
+        ocrPageCount = result.views.size
+        ocrPage = 0
+        ocrMark = null
+        ocrName = name
+        ocrText = result.text
+        ocrLanguage = result.language
+        checker = withContext(Dispatchers.IO) {
+            val codes = result.language?.let { listOf(it) } ?: ocrLanguages
+            val words = codes.flatMap { code -> wordListFile(code).takeIf { it.isFile }?.readLines().orEmpty() }
+            val extra = (runCatching { userWordsFile().readLines() }.getOrDefault(emptyList()) +
+                parseGlossary(glossary).keys.flatMap { term -> WordChecker.TOKEN.findAll(term).map { it.value }.toList() })
+                .map { it.trim().lowercase() }.filter { it.isNotEmpty() }.toMutableSet()
+            WordChecker(words, extra, compounds = "de" in codes)
+        }
+        val figures = imageIds(result.text).size
+        val language = result.language?.let { " (${Languages.name(it)})" }.orEmpty()
+        ocrInfo = if (result.text.isBlank()) tNow("No text was recognized.", "Es wurde kein Text erkannt.")
+        else tNow("$name$language: ${result.pages} page(s), ${result.text.length} characters, $figures image(s). Marked words are unknown to the dictionary.",
+            "$name$language: ${result.pages} Seite(n), ${result.text.length} Zeichen, $figures Abbildung(en). Markierte Wörter kennt das Wörterbuch nicht.")
+        refreshOcrCheck()
+    }
+
+    /** Markierungen und Qualität neu berechnen (nach Änderungen am Text, verzögert). */
+    private fun refreshOcrCheck(delayMs: Long = 0) {
+        checkJob?.cancel()
+        checkJob = viewModelScope.launch {
+            if (delayMs > 0) delay(delayMs)
+            val text = ocrText
+            val page = ocrPage
+            val (problems, quality) = withContext(Dispatchers.Default) {
+                if (!checker.available) return@withContext emptyList<OcrProblem>() to tNow(
+                    "No word list for this language (“Load missing languages”); nothing is marked.",
+                    "Keine Wörterliste für diese Sprache („Fehlende Sprachen laden“); es wird nichts markiert.")
+                val (known, total) = checker.quality(text)
+                var line = if (total == 0) tNow("Quality: cannot be estimated", "Qualität: nicht schätzbar")
+                else tNow("Quality: ${Math.round(100.0 * known / total)} % ($known of $total words known)",
+                    "Qualität: ${Math.round(100.0 * known / total)} % ($known von $total Wörtern bekannt)")
+                ocrViews.getOrNull(page)?.let { view ->
+                    val (pk, pt) = checker.quality(view.lines.joinToString(" ") { it.text })
+                    if (pt > 0) line += tNow(" · page ${page + 1}: ", " · Seite ${page + 1}: ") + "${Math.round(100.0 * pk / pt)} %"
+                }
+                val found = checker.problems(text)
+                found to line + tNow(" · ${found.size} marked", " · ${found.size} markiert")
+            }
+            if (ocrText == text) {
+                ocrProblems = problems
+                ocrQuality = quality
+            }
+        }
+    }
+
+    fun ocrPreview(index: Int): ByteArray? = ocrViews.getOrNull(index)?.image
+
+    fun ocrView(index: Int): PageView? = ocrViews.getOrNull(index)
+
+    fun ocrShowPage(index: Int) {
+        val page = index.coerceIn(0, maxOf(ocrViews.size - 1, 0))
+        if (page != ocrPage) ocrMark = null
+        ocrPage = page
+        refreshOcrCheck()
+    }
+
+    private fun locateInImage(start: Int, end: Int) {
+        val text = ocrText
+        val found = WordChecker.locate(ocrViews, text.substring(start, end), text.substring(maxOf(0, start - 40), minOf(text.length, end + 40)), ocrPage)
+            ?: return
+        ocrPage = found.first
+        ocrMark = ocrViews[found.first].lines[found.second]
+    }
+
+    /** Nächstes (1) oder voriges (−1) markiertes Wort nach [from]; zeigt es im Seitenbild. */
+    fun ocrJump(direction: Int, from: Int): OcrProblem? {
+        val problems = ocrProblems
+        if (problems.isEmpty()) return null
+        val target = if (direction > 0) problems.firstOrNull { it.start > from } ?: problems.first()
+        else problems.lastOrNull { it.start < from } ?: problems.last()
+        locateInImage(target.start, target.end)
+        return target
+    }
+
+    /** Wort (unbekannte Teile) ins eigene Wörterbuch: gilt künftig als bekannt. */
+    fun addOcrWord(word: String) {
+        val parts = word.split('-', '‐', ' ').filter { it.isNotBlank() && !checker.isKnown(it) }
+        if (parts.isEmpty()) return
+        viewModelScope.launch(Dispatchers.IO) {
+            val file = userWordsFile()
+            val words = (runCatching { file.readLines() }.getOrDefault(emptyList()) + parts.map { it.lowercase() }).map { it.trim() }.filter { it.isNotEmpty() }.toSortedSet()
+            file.parentFile?.mkdirs()
+            file.writeText(words.joinToString("\n"))
+        }
+        parts.forEach { checker.extra += it.lowercase() }
+        val known = word.lowercase()
+        ocrProblems = ocrProblems.filter { it.word.lowercase() != known }
+        refreshOcrCheck()
+    }
+
+    /** Ersetzt genau eine Stelle (das geprüfte Wort), wenn dort noch [expected] steht. */
+    fun replaceOcrRange(start: Int, end: Int, expected: String, replacement: String) {
+        val text = ocrText
+        if (end > text.length || text.substring(start, end) != expected) return
+        val shift = replacement.length - (end - start)
+        ocrText = text.substring(0, start) + replacement + text.substring(end)
+        ocrProblems = ocrProblems.filter { it.start != start }.map { if (it.start > start) it.copy(start = it.start + shift, end = it.end + shift) else it }
+        refreshOcrCheck()
+    }
+
+    /** Ersetzt ein Wort (nur ganze Wörter) im ganzen Text; liefert die Zahl der Stellen. */
+    fun replaceOcrWord(old: String, new: String): Int {
+        if (old.isBlank()) return 0
+        val pattern = Regex("(?<![\\p{L}\\p{N}_])" + Regex.escape(old) + "(?![\\p{L}\\p{N}_])")
+        val count = pattern.findAll(ocrText).count()
+        if (count > 0) {
+            ocrText = pattern.replace(ocrText, Regex.escapeReplacement(new))
+            refreshOcrCheck()
+        }
+        return count
+    }
+
     private fun startOcr(work: suspend () -> Pair<String, Pair<ImageCollector, OcrResult>>) {
         if (running) return
         if (installedOcrLanguages().isEmpty()) {
@@ -773,15 +948,7 @@ class TranslateViewModel(app: Application) : AndroidViewModel(app) {
             try {
                 val (name, outcome) = work()
                 val (collector, result) = outcome
-                ocrImages = collector
-                ocrName = name
-                ocrText = result.text
-                ocrLanguage = result.language
-                val figures = imageIds(result.text).size
-                val language = result.language?.let { " (${Languages.name(it)})" }.orEmpty()
-                ocrInfo = if (result.text.isBlank()) tNow("No text was recognized.", "Es wurde kein Text erkannt.")
-                else tNow("$name$language: ${result.pages} page(s), ${result.text.length} characters, $figures image(s).",
-                    "$name$language: ${result.pages} Seite(n), ${result.text.length} Zeichen, $figures Abbildung(en).")
+                showOcrResult(name, collector, result)
                 status = tNow("Text recognition finished.", "Texterkennung abgeschlossen.")
                 progress = 1f
             } catch (e: CancellationException) {
@@ -798,13 +965,16 @@ class TranslateViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun editOcrText(text: String) {
+        if (text == ocrText) return
         ocrText = text
+        refreshOcrCheck(delayMs = 600)
     }
 
     fun stripOcrImages() {
         val count = imageIds(ocrText).size
         ocrText = OcrLayout.stripImages(ocrText)
         ocrInfo = tNow("$count image(s) removed.", "$count Bild(er) entfernt.")
+        refreshOcrCheck()
     }
 
     fun suggestedOcrFileName(format: ExportFormat): String =
@@ -1016,3 +1186,6 @@ class TranslateViewModel(app: Application) : AndroidViewModel(app) {
         const val SAVE_DELAY_MS = 600L
     }
 }
+
+/** Die Texterkennung im Übersetzungslauf ist fertig: der Lauf endet, das Ergebnis wartet im Abschnitt „Texterkennung“ auf die Prüfung. */
+class OcrReviewRequested : Exception("text recognition finished")

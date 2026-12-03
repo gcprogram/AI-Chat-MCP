@@ -103,6 +103,11 @@ Gescannte Dokumente (PDF aus Bildseiten, EPUB/DOCX mit Seitenbildern, JPG/PNG, O
   Flecken, Projektionsprofil; die Kamera dreht Aufnahmen senkrecht nach unten oft falsch, EXIF hilft nicht) und die Seite wird um jeden Winkel aufgerichtet;
   Zeilen, die am Rand des Originalfotos enden, gelten als abgeschnitten (`OcrLine.cut`), Spalten daraus fallen weg (`OcrLayout.removeCutColumns`: Streifen
   der Nachbarseite). Im Translator an 9 echten Buchfotos geprüft (PC und Emulator).
+- **Prüfschritt (Stand 03.12.2026):** nach jeder OCR Qualität (Anteil bekannter Wörter, gesamt und je Seite), Seitenbild mit rot umrahmter Zeile, markierte
+  unbekannte Wörter im Textfeld, „◀/▶ Unbekannt“ öffnet eine Korrekturkarte (Wort mit Kontext, „Übernehmen“, „Ist richtig: ins Wörterbuch“, „Überspringen“),
+  „Ersetzen…“. Kern `core/translate/OcrCheck.kt` (Test `OcrCheckTest`, wie im Translator), Wörterlisten FrequencyWords (CC-BY-SA 4.0, Häufigkeit ≥ 3) als
+  `files/tesseract/words_<code>.txt` (mit „Fehlende Sprachen laden“), eigene Wörter `files/tesseract/eigene_woerter.txt`. Übersetzen einer gescannten Datei endet
+  nach der OCR im Prüfschritt (`OcrReviewRequested`, Abschnitt klappt auf); weiter mit „Diesen Text übersetzen“. Im Translator auf dem Emulator geprüft.
 - **Nicht geprüft:** alles auf dem Gerät (die App baut nur arm64, kein Emulator). Geprüft: Kompilierung, `assembleDebug` (libtesseract/libleptonica neben
   libaichat_llama ohne Konflikt), Kern-Tests. Speicher: eine 300-dpi-Seite braucht ca. 35 MB als Bitmap.
 
