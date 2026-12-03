@@ -65,7 +65,7 @@ class EmbeddedAvatarTest(unittest.TestCase):
     def test_persona_keeps_the_image_in_its_file_and_it_wins_over_the_old_path(self):
         data = encode_avatar(picture(self.dir / "a.png"))
         save_persona(Persona(name="Nyx", avatar="avatars/alt.png", avatar_data=data, id="nyx"), self.dir)
-        text = (self.dir / "nyx.json").read_text(encoding="utf-8")
+        text = (self.dir / "nyx.char").read_text(encoding="utf-8")
         self.assertIn('"avatar_data"', text)
         loaded = load_persona("nyx", self.dir)
         self.assertEqual(data, loaded.avatar_data)
@@ -74,13 +74,13 @@ class EmbeddedAvatarTest(unittest.TestCase):
         self.assertEqual(base64.b64decode(data), path.read_bytes())  # die ausgepackte Cache-Datei ist das eingebettete Bild
         self.assertIsNone(loaded.legacy_avatar_path(self.dir))  # die alte Datei fehlt, das Bild kommt trotzdem
         save_persona(Persona(name="Leer", id="leer"), self.dir)
-        self.assertNotIn("avatar_data", (self.dir / "leer.json").read_text(encoding="utf-8"))
+        self.assertNotIn("avatar_data", (self.dir / "leer.char").read_text(encoding="utf-8"))
 
     def test_old_files_and_broken_data_still_work(self):
         picture(self.dir / "avatars_x.png")
-        (self.dir / "x.json").write_text(json.dumps({"name": "X", "avatar": "avatars_x.png"}), encoding="utf-8")
+        (self.dir / "x.char").write_text(json.dumps({"name": "X", "avatar": "avatars_x.png"}), encoding="utf-8")
         self.assertIsNotNone(load_persona("x", self.dir).avatar_path(self.dir))  # älteres Format
-        (self.dir / "y.json").write_text(json.dumps({"name": "Y", "avatar_data": 5}), encoding="utf-8")
+        (self.dir / "y.char").write_text(json.dumps({"name": "Y", "avatar_data": 5}), encoding="utf-8")
         self.assertEqual("", load_persona("y", self.dir).avatar_data)
         self.assertIsNone(embedded_avatar_file("!!!kein base64!!!"))
         self.assertIsNone(embedded_avatar_file(""))
@@ -99,11 +99,11 @@ class EmbedToolTest(unittest.TestCase):
         self.dir = Path(self.tmp.name)
         self.addCleanup(self.tmp.cleanup)
         for cid, name in (("kaeptn_brise", "Käpt'n Brise"), ("zero", "Zero"), ("nyx", "Nyx")):
-            (self.dir / f"{cid}.json").write_text(json.dumps({"name": name, "avatar": ""}), encoding="utf-8")
+            (self.dir / f"{cid}.char").write_text(json.dumps({"name": name, "avatar": ""}), encoding="utf-8")
         (self.dir / "mcp.json").write_text(json.dumps({"servers": {}}), encoding="utf-8")  # kein Companion
 
     def data_of(self, cid):
-        return json.loads((self.dir / f"{cid}.json").read_text(encoding="utf-8")).get("avatar_data", "")
+        return json.loads((self.dir / f"{cid}.char").read_text(encoding="utf-8")).get("avatar_data", "")
 
     def test_auto_assigns_loose_images_by_name_including_umlauts(self):
         picture(self.dir / "Käptn_Brise.png")
@@ -118,9 +118,9 @@ class EmbedToolTest(unittest.TestCase):
     def test_legacy_avatar_file_is_embedded_and_the_path_cleared(self):
         (self.dir / "avatars").mkdir()
         picture(self.dir / "avatars" / "nyx.png")
-        (self.dir / "nyx.json").write_text(json.dumps({"name": "Nyx", "avatar": "avatars/nyx.png"}), encoding="utf-8")
+        (self.dir / "nyx.char").write_text(json.dumps({"name": "Nyx", "avatar": "avatars/nyx.png"}), encoding="utf-8")
         embed_avatars.embed(self.dir, {}, auto=False, dry_run=False)
-        saved = json.loads((self.dir / "nyx.json").read_text(encoding="utf-8"))
+        saved = json.loads((self.dir / "nyx.char").read_text(encoding="utf-8"))
         self.assertEqual("", saved["avatar"])
         self.assertTrue(saved["avatar_data"])
 
