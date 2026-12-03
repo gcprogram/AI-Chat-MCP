@@ -94,8 +94,8 @@ class NormalizeTest {
         val quiet = tone(2.0, amp = 0.02, lead = 0.2, tail = 0.2) // Spitze 0,02: die Meldung "zu leise" kam bei der unbearbeiteten Quelle
         val loud = AudioMath.normalize(quiet, TARGET_RATE)
         val s = AudioMath.stats(loud, TARGET_RATE)
-        assertEquals(-23.0, s.rmsDb, 0.5)
-        assertTrue(s.peak in 0.1..0.9, "Spitze ${s.peak}")
+        assertEquals(-28.0, s.rmsDb, 0.5)
+        assertTrue(s.peak in 0.05..0.9, "Spitze ${s.peak}")
         val factor = loud[5000] / quiet[5000]
         assertEquals(factor.toDouble(), (loud[9000] / quiet[9000]).toDouble(), 1e-3) // ein fester Faktor: Stimme unverändert
     }
@@ -106,8 +106,19 @@ class NormalizeTest {
         assertTrue(AudioMath.stats(AudioMath.normalize(spiky, TARGET_RATE), TARGET_RATE).peak <= 0.9001)
         val silent = FloatArray(1000)
         assertTrue(AudioMath.normalize(silent, TARGET_RATE).contentEquals(silent))
-        val loud = tone(1.0, amp = 0.95)
-        assertTrue(AudioMath.stats(AudioMath.normalize(loud, TARGET_RATE), TARGET_RATE).peak <= 0.9001) // zu laute Aufnahmen werden nicht übersteuert
+        val loud = tone(1.0, amp = 0.8) // schon laut genug (Bluetooth-Mikrofon): bleibt unverändert, wird nie abgesenkt
+        assertTrue(AudioMath.normalize(loud, TARGET_RATE).contentEquals(loud))
+    }
+    @Test
+    fun highPassRemovesInfrasoundButKeepsVoice() {
+        val voice = tone(1.0, amp = 0.3, freq = 200.0)
+        val rumble = FloatArray(voice.size) { i -> (0.3 * sin(2 * PI * 5.0 * i / TARGET_RATE)).toFloat() }
+        val mixed = FloatArray(voice.size) { voice[it] + rumble[it] }
+        val out = AudioMath.highPass(mixed, TARGET_RATE)
+        val mid = TARGET_RATE / 4 until TARGET_RATE * 3 / 4 // Ränder des Filters nicht mitrechnen
+        fun part(x: FloatArray) = x.copyOfRange(mid.first, mid.last)
+        assertTrue(rms(part(out)) < rms(part(voice)) * 1.1, "5 Hz muss weg")
+        assertEquals(rms(part(voice)), rms(part(out)), rms(part(voice)) * 0.1) // 200 Hz bleibt
     }
 }
 

@@ -207,7 +207,9 @@ class StudioViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             val result = withContext(Dispatchers.IO) {
                 val cap = recorder.stop() ?: return@withContext null
-                val trimmed = AudioMath.trimSilence(AudioMath.resample(AudioMath.toFloat(cap.samples), cap.rate, TARGET_RATE), TARGET_RATE)
+                // Hochpass gegen Infraschall der unbearbeiteten Quelle (sonst dumpfer "Raumklang", durch die Verstärkung noch lauter)
+                val filtered = AudioMath.highPass(AudioMath.resample(AudioMath.toFloat(cap.samples), cap.rate, TARGET_RATE), TARGET_RATE)
+                val trimmed = AudioMath.trimSilence(filtered, TARGET_RATE)
                 val raw = AudioMath.stats(trimmed, TARGET_RATE)
                 // Die unbearbeitete Quelle ist viel leiser als eine Aufnahme-App mit Lautstärkeregelung: fest verstärken (Stimme bleibt gleich).
                 // Nur wenn kaum etwas ankam (unter etwa -46 dBFS Spitze), bringt Verstärkung nur Rauschen: dann Hinweis.

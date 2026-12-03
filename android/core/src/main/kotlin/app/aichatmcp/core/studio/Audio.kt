@@ -167,13 +167,45 @@ object AudioMath {
     }
 
     /**
-     * Hebt eine zu leise Aufnahme per fester Verstärkung an (Faktor für die ganze Aufnahme, die Stimme bleibt unverändert):
+     * Hochpass zweiter Ordnung (Butterworth) ohne Phasenverschiebung (einmal vorwärts, einmal rückwärts). Die unbearbeitete
+     * Mikrofonquelle hat keinen Hochpass: Infraschall (Luftdruck, Handgriff, unter 20 Hz) steckt dann in der Aufnahme, wird bei
+     * jeder Verstärkung mit angehoben und klingt wie dumpfer Raum. Die Stimme (ab etwa 80 Hz) bleibt unverändert.
+     */
+    fun highPass(x: FloatArray, rate: Int, cutoffHz: Double = 70.0): FloatArray {
+        if (x.isEmpty()) return x
+        val w0 = 2 * PI * cutoffHz / rate
+        val alpha = sin(w0) / (2 * sqrt(0.5))
+        val cosW = kotlin.math.cos(w0)
+        val a0 = 1 + alpha
+        val b0 = (1 + cosW) / 2 / a0
+        val b1 = -(1 + cosW) / a0
+        val b2 = b0
+        val a1 = -2 * cosW / a0
+        val a2 = (1 - alpha) / a0
+        fun pass(input: FloatArray, backwards: Boolean): FloatArray {
+            val out = FloatArray(input.size)
+            var x1 = 0.0; var x2 = 0.0; var y1 = 0.0; var y2 = 0.0
+            val range = if (backwards) input.indices.reversed() else input.indices
+            for (i in range) {
+                val xi = input[i].toDouble()
+                val y = b0 * xi + b1 * x1 + b2 * x2 - a1 * y1 - a2 * y2
+                x2 = x1; x1 = xi; y2 = y1; y1 = y
+                out[i] = y.toFloat()
+            }
+            return out
+        }
+        return pass(pass(x, false), true)
+    }
+
+    /**
+     * Hebt eine zu leise Aufnahme per fester Verstärkung an (ein Faktor für die ganze Aufnahme, die Stimme bleibt unverändert):
      * Ziel ist der Effektivwert des Sprechteils [targetRmsDb], die Spitze bleibt unter [peakLimit], die Verstärkung unter
-     * [maxGainDb]. Die unbearbeitete Mikrofonquelle liefert meist 15 bis 30 dB weniger Pegel als eine Aufnahme-App mit Lautstärkeregelung.
-     * Es wird auch abgesenkt, damit alle Aufnahmen etwa gleich laut sind (das Prüfwerkzeug rügt schwankende Lautstärke).
+     * [maxGainDb]. Die unbearbeitete Mikrofonquelle liefert meist 15 bis 30 dB weniger Pegel als eine Aufnahme-App mit
+     * Lautstärkeregelung oder ein Bluetooth-Mikrofon. Was schon laut genug ist, bleibt unverändert (nie abgesenkt).
+     * Der Standard liegt bei den Aufnahmen des PC-Werkzeugs (etwa -28 dBFS), damit gemischte Daten gleich laut sind.
      * Echte Stille (Spitze unter 1e-3) bleibt unverändert.
      */
-    fun normalize(x: FloatArray, rate: Int, targetRmsDb: Double = -23.0, peakLimit: Double = 0.9, maxGainDb: Double = 40.0): FloatArray {
+    fun normalize(x: FloatArray, rate: Int, targetRmsDb: Double = -28.0, peakLimit: Double = 0.9, maxGainDb: Double = 40.0): FloatArray {
         var peak = 0.0
         for (v in x) peak = max(peak, abs(v).toDouble())
         if (peak < 1e-3) return x
@@ -181,6 +213,8 @@ object AudioMath {
         var gain = Math.pow(10.0, (targetRmsDb - rmsDb) / 20.0)
         gain = min(gain, peakLimit / peak)
         gain = min(gain, Math.pow(10.0, maxGainDb / 20.0))
+        gain = max(gain, 1.0) // nie absenken
+        if (gain == 1.0) return x
         val g = gain.toFloat()
         return FloatArray(x.size) { x[it] * g }
     }
