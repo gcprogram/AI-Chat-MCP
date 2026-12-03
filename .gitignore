@@ -34,3 +34,5 @@ android/report.properties
 
 # Buchtexte und Spielbuecher: persoenlich, nicht im Repo
 books/
+meine-stimme*.zip
+sentences_mara.txt
