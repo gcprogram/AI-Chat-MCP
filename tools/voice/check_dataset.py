@@ -62,6 +62,9 @@ def check(dataset: Path, expected_rate: int = v.TARGET_RATE) -> tuple[dict, list
             errors.append(f"{name}: übersteuert ({s['clip'] * 100:.2f} % der Samples am Anschlag)")
         if s["lead"] > 1.2 or s["tail"] > 1.5:
             notes.append(f"{name}: lange Stille (vorn {s['lead']:.1f} s, hinten {s['tail']:.1f} s)")
+        reason = v.foreign_reason(text)
+        if reason:
+            notes.append(f"{name}: {reason}: fremdsprachige Sätze besser löschen (Training für eine deutsche Stimme)")
         if re.search(r"\d", text):
             notes.append(f"{name}: Ziffern im Text; besser ausschreiben (\"zwölf\" statt \"12\"), sonst lernt das Modell die Aussprache schlechter")
         if re.search(r"\b(z\. ?B\.|usw\.|bzw\.|Dr\.|Nr\.|etc\.)", text):

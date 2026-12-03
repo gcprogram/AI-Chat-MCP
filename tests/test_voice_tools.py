@@ -251,5 +251,15 @@ class CloudNotebookTest(unittest.TestCase):
         self.assertEqual(ns["model_metadata"](config, "de_DE"), v.model_metadata(config, "de_DE"))  # Notebook und Werkzeug sagen dasselbe
 
 
+class ForeignReasonTest(unittest.TestCase):
+    def test_icelandic_and_english_flagged_german_not(self):
+        import voicelib
+        self.assertIsNotNone(voicelib.foreign_reason("Sú kona var þar í byggð, er þorbjörg hét."))
+        self.assertIsNotNone(voicelib.foreign_reason("Hon var Spákona …"))
+        self.assertIsNotNone(voicelib.foreign_reason("This is what you have been told by the old man."))
+        self.assertIsNone(voicelib.foreign_reason("Denn weiter unten war von einer Spákona die Rede."))
+        self.assertIsNone(voicelib.foreign_reason("Im Wicca-Café traf man sich jeden Donnerstag."))
+
+
 if __name__ == "__main__":
     unittest.main()

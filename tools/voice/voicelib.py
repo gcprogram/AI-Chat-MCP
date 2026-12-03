@@ -246,3 +246,29 @@ def model_metadata(config: dict, lang_code: str) -> dict:
 
 def load_config(path: str | Path) -> dict:
     return json.loads(Path(path).read_text(encoding="utf-8"))
+
+
+_STRONG = re.compile("[þðæœøåǫő]", re.I)
+_ACCENTS = re.compile("[áàíìóòúùýâêîôûñ]", re.I)  # é bleibt erlaubt (Café)
+_GERMAN = set(
+    "der die das den dem des ein eine einer einen einem und oder aber ist war sind waren ich du er sie es wir ihr nicht mit von zu auf in im an "
+    "aus für als wie wenn dass so auch noch nur schon sich mir mich dir dich ihm ihn bei nach zum zur hat hatte".split()
+)
+_ENGLISH = set(
+    "the and of you was with that this have not but for are what your they there would could from his her she he were been will into".split()
+)
+
+
+def foreign_reason(text: str) -> str | None:
+    """Grund, warum ein Satz fremdsprachig wirkt (Isländisch, Englisch …), sonst None. Gleiche Regeln wie `ForeignText` in der Android-App."""
+    words = re.findall(r"[^\W\d_]+", text.lower())
+    de = sum(w in _GERMAN for w in words)
+    en = sum(w in _ENGLISH for w in words)
+    m = _STRONG.search(text)
+    if m:
+        return f"enthält Buchstaben, die es im Deutschen nicht gibt ({m.group(0)})"
+    if len(words) >= 3 and _ACCENTS.search(text) and de == 0:
+        return "wirkt fremdsprachig (Akzentbuchstaben, keine deutschen Wörter)"
+    if en >= 3 and en > de:
+        return "wirkt englisch"
+    return None

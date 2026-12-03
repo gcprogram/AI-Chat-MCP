@@ -138,8 +138,10 @@ class StudioProjectTest {
         assertEquals(listOf("Fünf sechs sieben acht.", "Neun zehn elf zwölf."), p.pending())
         assertEquals("0001.wav|Eins zwei drei vier.\n", File(p.dir, "metadata.csv").readText()) // gleiches Format wie das Python-Werkzeug
         assertEquals(0, p.addSentences(listOf("Eins zwei drei vier."))) // schon aufgenommen: nicht noch einmal anbieten
-        p.skip("Fünf sechs sieben acht.")
-        assertEquals(listOf("Neun zehn elf zwölf.", "Fünf sechs sieben acht."), p.pending())
+        p.skip("Fünf sechs sieben acht.") // endgültig: nicht ans Ende gelegt, nicht wieder angeboten
+        assertEquals(listOf("Neun zehn elf zwölf."), p.pending())
+        assertEquals(listOf("Fünf sechs sieben acht."), p.skipped())
+        assertEquals(0, p.addSentences(listOf("Fünf sechs sieben acht.")))
         record(p, "Neun zehn elf zwölf.")
         assertEquals("0002.wav", p.recordings().last().name)
         p.delete("0001.wav") // Satz kommt vorn zurück, Nummern werden nicht neu vergeben
@@ -222,5 +224,18 @@ class StudioProjectTest {
         assertEquals(listOf("Meine_Stimme"), store.list())
         assertEquals("stimme", StudioStore.safe("../.."))
         assertTrue(abs(1.0) > 0)
+    }
+}
+
+class ForeignTextTest {
+    @Test
+    fun icelandicAndEnglishAreFlaggedGermanIsNot() {
+        assertTrue(ForeignText.reason("Súkona var þar í byggð, er Þorbjörg hét.") != null)
+        assertTrue(ForeignText.reason("Hon var Spákona …") != null)
+        assertTrue(ForeignText.reason("Mara musterte væri, góðri, LÆKNAMIÐILL, und es gab kaum Hinweise.") != null)
+        assertTrue(ForeignText.reason("This is what you have been told by the old man.") != null)
+        assertEquals(null, ForeignText.reason("Denn etwas weiter unten war tatsächlich von einer Spákona die Rede."))
+        assertEquals(null, ForeignText.reason("Im Wicca-Café traf man sich jeden Donnerstag."))
+        assertEquals(null, ForeignText.reason("Mara lachte laut und lief nach Hause."))
     }
 }

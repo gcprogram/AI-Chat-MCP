@@ -26,6 +26,7 @@ class StudioProject(val dir: File) {
     private val wavDir = File(dir, "wavs")
     private val metaFile = File(dir, "metadata.csv")
     private val pendingFile = File(dir, "sentences.txt")
+    private val skippedFile = File(dir, "skipped.txt") // endgültig übersprungene Sätze: kommen nicht wieder
 
     val name: String get() = dir.name
 
@@ -39,6 +40,9 @@ class StudioProject(val dir: File) {
 
     fun pending(): List<String> =
         if (pendingFile.exists()) pendingFile.readLines(Charsets.UTF_8).map { it.trim() }.filter { it.isNotEmpty() } else emptyList()
+
+    fun skipped(): List<String> =
+        if (skippedFile.exists()) skippedFile.readLines(Charsets.UTF_8).map { it.trim() }.filter { it.isNotEmpty() } else emptyList()
 
     fun wavFile(name: String): File = File(wavDir, name)
 
@@ -54,7 +58,7 @@ class StudioProject(val dir: File) {
 
     /** Hängt neue Sätze an die offene Liste (schon aufgenommene oder vorhandene fallen weg). Liefert die Anzahl der neuen. */
     fun addSentences(sentences: List<String>): Int {
-        val known = HashSet<String>().apply { addAll(pending()); recordings().forEach { add(it.text) } }
+        val known = HashSet<String>().apply { addAll(pending()); addAll(skipped()); recordings().forEach { add(it.text) } }
         val fresh = sentences.map { it.trim() }.filter { it.isNotEmpty() && known.add(it) }
         if (fresh.isNotEmpty()) writePending(pending() + fresh)
         return fresh.size
@@ -62,10 +66,15 @@ class StudioProject(val dir: File) {
 
     fun nextSentence(): String? = pending().firstOrNull()
 
-    /** Legt den aktuellen Satz ans Ende der Liste (überspringen). */
+    /** Überspringt den Satz endgültig (z. B. fremdsprachig): er verschwindet aus der offenen Liste und wird nicht wieder angeboten. */
     fun skip(sentence: String) {
         val list = pending()
-        if (sentence in list) writePending(list - sentence + sentence)
+        if (sentence !in list) return
+        writePending(list - sentence)
+        if (sentence !in skipped()) {
+            dir.mkdirs()
+            skippedFile.appendText(sentence + "\n", Charsets.UTF_8)
+        }
     }
 
     /** Speichert eine Aufnahme zu [sentence] (nimmt den Satz aus der offenen Liste). */
@@ -167,6 +176,7 @@ class StudioProject(val dir: File) {
         for ((name, text) in rows) {
             if (!seen.add(name)) errors += "$name: kommt mehrfach in metadata.csv vor"
             if (text.isEmpty()) errors += "$name: kein Text"
+            ForeignText.reason(text)?.let { notes += "$name: $it: fremdsprachige Sätze besser löschen (Training für eine deutsche Stimme)" }
             val file = File(wavDir, name)
             if (!file.exists()) { errors += "$name: Datei fehlt in wavs/"; continue }
             val data = try { Wav.decode(file.readBytes()) } catch (e: Exception) { errors += "$name: nicht lesbar (${e.message})"; continue }

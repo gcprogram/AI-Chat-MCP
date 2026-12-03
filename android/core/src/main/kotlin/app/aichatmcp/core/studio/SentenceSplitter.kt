@@ -68,3 +68,34 @@ object SentenceSplitter {
 
     private fun wordCount(s: String): Int = s.split(' ', '\t', '\n').count { it.isNotEmpty() }
 }
+
+/**
+ * Erkennt Sätze, die nicht (nur) Deutsch sind, damit sie nicht ins Training für eine deutsche Stimme gelangen: Sprecht man isländische
+ * oder englische Sätze ein, lernt das Modell falsche Zuordnungen von Schrift und Laut. Nur ein Hinweis, kein Beweis.
+ * Dasselbe in `foreign_reason` in `tools/voice/voicelib.py`.
+ */
+object ForeignText {
+    private val strong = Regex("[þðæœøåǫő]", RegexOption.IGNORE_CASE)
+    private val accents = Regex("[áàíìóòúùýâêîôûñ]", RegexOption.IGNORE_CASE) // é bleibt erlaubt (Café)
+    private val words = Regex("\\p{L}+")
+    private val german = setOf(
+        "der", "die", "das", "den", "dem", "des", "ein", "eine", "einer", "einen", "einem", "und", "oder", "aber", "ist", "war", "sind", "waren",
+        "ich", "du", "er", "sie", "es", "wir", "ihr", "nicht", "mit", "von", "zu", "auf", "in", "im", "an", "aus", "für", "als", "wie", "wenn",
+        "dass", "so", "auch", "noch", "nur", "schon", "sich", "mir", "mich", "dir", "dich", "ihm", "ihn", "bei", "nach", "zum", "zur", "hat", "hatte",
+    )
+    private val english = setOf(
+        "the", "and", "of", "you", "was", "with", "that", "this", "have", "not", "but", "for", "are", "what", "your", "they", "there", "would",
+        "could", "from", "his", "her", "she", "he", "were", "been", "will", "into",
+    )
+
+    /** Grund, warum der Satz fremdsprachig wirkt, oder null. */
+    fun reason(text: String): String? {
+        val list = words.findAll(text.lowercase()).map { it.value }.toList()
+        val de = list.count { it in german }
+        val en = list.count { it in english }
+        if (strong.containsMatchIn(text)) return "enthält Buchstaben, die es im Deutschen nicht gibt (${strong.find(text)!!.value})"
+        if (list.size >= 3 && accents.containsMatchIn(text) && de == 0) return "wirkt fremdsprachig (Akzentbuchstaben, keine deutschen Wörter)"
+        if (en >= 3 && en > de) return "wirkt englisch"
+        return null
+    }
+}
