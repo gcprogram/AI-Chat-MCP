@@ -166,6 +166,25 @@ object AudioMath {
         return x.copyOfRange(max(0, range.first - margin), min(x.size, range.last + 1 + margin))
     }
 
+    /**
+     * Hebt eine zu leise Aufnahme per fester Verstärkung an (Faktor für die ganze Aufnahme, die Stimme bleibt unverändert):
+     * Ziel ist der Effektivwert des Sprechteils [targetRmsDb], die Spitze bleibt unter [peakLimit], die Verstärkung unter
+     * [maxGainDb]. Die unbearbeitete Mikrofonquelle liefert meist 15 bis 30 dB weniger Pegel als eine Aufnahme-App mit Lautstärkeregelung.
+     * Es wird auch abgesenkt, damit alle Aufnahmen etwa gleich laut sind (das Prüfwerkzeug rügt schwankende Lautstärke).
+     * Echte Stille (Spitze unter 1e-3) bleibt unverändert.
+     */
+    fun normalize(x: FloatArray, rate: Int, targetRmsDb: Double = -23.0, peakLimit: Double = 0.9, maxGainDb: Double = 40.0): FloatArray {
+        var peak = 0.0
+        for (v in x) peak = max(peak, abs(v).toDouble())
+        if (peak < 1e-3) return x
+        val rmsDb = stats(x, rate).rmsDb
+        var gain = Math.pow(10.0, (targetRmsDb - rmsDb) / 20.0)
+        gain = min(gain, peakLimit / peak)
+        gain = min(gain, Math.pow(10.0, maxGainDb / 20.0))
+        val g = gain.toFloat()
+        return FloatArray(x.size) { x[it] * g }
+    }
+
     fun stats(x: FloatArray, rate: Int): AudioStats {
         val duration = if (rate > 0) x.size.toDouble() / rate else 0.0
         if (x.isEmpty()) return AudioStats(0.0, 0.0, -120.0, 0.0, 0.0, 0.0)

@@ -88,6 +88,29 @@ class AudioTest {
     }
 }
 
+class NormalizeTest {
+    @Test
+    fun quietRecordingIsBoostedToTargetWithoutChangingShape() {
+        val quiet = tone(2.0, amp = 0.02, lead = 0.2, tail = 0.2) // Spitze 0,02: die Meldung "zu leise" kam bei der unbearbeiteten Quelle
+        val loud = AudioMath.normalize(quiet, TARGET_RATE)
+        val s = AudioMath.stats(loud, TARGET_RATE)
+        assertEquals(-23.0, s.rmsDb, 0.5)
+        assertTrue(s.peak in 0.1..0.9, "Spitze ${s.peak}")
+        val factor = loud[5000] / quiet[5000]
+        assertEquals(factor.toDouble(), (loud[9000] / quiet[9000]).toDouble(), 1e-3) // ein fester Faktor: Stimme unverändert
+    }
+
+    @Test
+    fun peakLimitAndSilenceAreRespected() {
+        val spiky = FloatArray(TARGET_RATE) { if (it == 100) 0.5f else 0.001f }
+        assertTrue(AudioMath.stats(AudioMath.normalize(spiky, TARGET_RATE), TARGET_RATE).peak <= 0.9001)
+        val silent = FloatArray(1000)
+        assertTrue(AudioMath.normalize(silent, TARGET_RATE).contentEquals(silent))
+        val loud = tone(1.0, amp = 0.95)
+        assertTrue(AudioMath.stats(AudioMath.normalize(loud, TARGET_RATE), TARGET_RATE).peak <= 0.9001) // zu laute Aufnahmen werden nicht übersteuert
+    }
+}
+
 class StudioProjectTest {
     private fun temp(): File = kotlin.io.path.createTempDirectory("studio").toFile()
 

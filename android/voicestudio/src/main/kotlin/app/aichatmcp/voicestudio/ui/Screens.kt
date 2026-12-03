@@ -270,15 +270,16 @@ private fun RecordScreen(vm: StudioViewModel, onRecordClick: () -> Unit) {
 
 @Composable
 private fun LevelMeter(level: Float) {
-    // Die Spitze springt stark: Wurzel macht leise Sprache sichtbar; rot ab nahe Vollaussteuerung
-    val shown = kotlin.math.sqrt(level.coerceIn(0f, 1f))
+    // Die unbearbeitete Quelle ist leise (Sprache oft nur 0,02 bis 0,1): Anzeige mal 6 und Wurzel; die Aufnahme wird danach verstärkt.
+    // Rot ab nahe Vollaussteuerung (das ist der echte Wert, dort wird übersteuert).
+    val shown = kotlin.math.sqrt((level * 6f).coerceIn(0f, 1f))
     LinearProgressIndicator(
         progress = { shown },
         modifier = Modifier.fillMaxWidth().height(14.dp),
         color = if (level > 0.95f) Color(0xFFB3261E) else MaterialTheme.colorScheme.primary,
     )
     Text(
-        if (level > 0.95f) "Zu laut: weiter weg oder leiser sprechen" else if (level < 0.03f) "Nichts zu hören … lauter oder näher heran" else "Pegel in Ordnung",
+        if (level > 0.95f) "Zu laut: weiter weg oder leiser sprechen" else if (level < 0.005f) "Nichts zu hören … lauter oder näher heran" else "Pegel in Ordnung",
         style = MaterialTheme.typography.bodySmall,
     )
 }

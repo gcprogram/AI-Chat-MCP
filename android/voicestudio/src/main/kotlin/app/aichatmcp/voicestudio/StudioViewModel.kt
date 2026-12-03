@@ -208,14 +208,17 @@ class StudioViewModel(app: Application) : AndroidViewModel(app) {
             val result = withContext(Dispatchers.IO) {
                 val cap = recorder.stop() ?: return@withContext null
                 val trimmed = AudioMath.trimSilence(AudioMath.resample(AudioMath.toFloat(cap.samples), cap.rate, TARGET_RATE), TARGET_RATE)
-                val stats = AudioMath.stats(trimmed, TARGET_RATE)
+                val raw = AudioMath.stats(trimmed, TARGET_RATE)
+                // Die unbearbeitete Quelle ist viel leiser als eine Aufnahme-App mit Lautstärkeregelung: fest verstärken (Stimme bleibt gleich).
+                // Nur wenn kaum etwas ankam (unter etwa -46 dBFS Spitze), bringt Verstärkung nur Rauschen: dann Hinweis.
+                val boosted = AudioMath.normalize(trimmed, TARGET_RATE)
                 val notes = buildList {
-                    if (stats.duration < 1.0) add("sehr kurz")
-                    if (stats.peak < 0.1) add("zu leise: näher ans Mikrofon")
-                    if (stats.clip > 0.0005) add("übersteuert: leiser sprechen oder weiter weg")
+                    if (raw.duration < 1.0) add("sehr kurz")
+                    if (raw.peak < 0.005) add("zu leise: näher ans Mikrofon")
+                    if (raw.clip > 0.0005) add("übersteuert: leiser sprechen oder weiter weg")
                     if (cap.limitReached) add("die Aufnahme wurde nach ${Recorder.MAX_SECONDS} s abgebrochen")
                 }
-                Triple(AudioMath.toShort(trimmed), stats.duration.toFloat(), notes)
+                Triple(AudioMath.toShort(boosted), raw.duration.toFloat(), notes)
             }
             processing = false
             if (result == null) { phase = Phase.READY; return@launch }
