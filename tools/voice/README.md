@@ -7,7 +7,7 @@ diese Skripte erledigen die Handarbeit davor und danach.
 
 ```
 Aufnehmen  ──►  Prüfen  ──►  Trainieren (Piper)  ──►  Exportieren  ──►  Verpacken  ──►  Handy
-record.py       check_dataset.py   piper.train fit        export_onnx       package_voice.py
+record.py       check_dataset.py   piper_tts.train fit    export_onnx       package_voice.py
 ```
 
 ## Einrichten (Windows, einmalig)
@@ -71,7 +71,7 @@ Quelle: `docs/TRAINING.md` im Repository `OHF-Voice/piper1-gpl`. Dort steht der 
 Ein Grafikkarten-Speicher von 8 GB reicht laut Anleitung (Referenz: 24 bis 48 GB).
 
 ```bash
-sudo apt-get install build-essential cmake ninja-build espeak-ng
+sudo apt-get install build-essential cmake ninja-build espeak-ng git python3-dev
 git clone https://github.com/OHF-voice/piper1-gpl.git && cd piper1-gpl
 python3 -m venv .venv && source .venv/bin/activate
 python3 -m pip install -e '.[train]'
@@ -82,7 +82,7 @@ Als Ausgangspunkt eine vorhandene Stimme feinabstimmen, am besten **medium** in 
 <https://huggingface.co/datasets/rhasspy/piper-checkpoints> (z. B. unter `de/de_DE/…/medium/`). Dann:
 
 ```bash
-python3 -m piper.train fit \
+python3 -m piper_tts.train fit \
   --data.voice_name "meine-stimme" \
   --data.csv_path /pfad/zu/meine-stimme/metadata.csv \
   --data.audio_dir /pfad/zu/meine-stimme/wavs/ \
@@ -91,20 +91,21 @@ python3 -m piper.train fit \
   --data.cache_dir /pfad/zum/cache/ \
   --data.config_path /pfad/zu/meine-stimme.onnx.json \
   --data.batch_size 32 \
-  --ckpt_path /pfad/zum/checkpoint.ckpt \
+  --model.warmstart_ckpt /pfad/zum/checkpoint.ckpt \
   --trainer.max_epochs 2000
 ```
 
 - `--data.espeak_voice`: `de` für Deutsch, `en-us` oder `en-gb` für Englisch, `fr`, `es`, `it` …
-- Bei weniger als etwa 5 Stunden Audio nennt die Anleitung **2000 Epochen** (die Zahl muss die schon im Checkpoint enthaltenen Epochen mitzählen).
-  Eine Epoche ist ein Durchlauf durch alle Aufnahmen; bei 1 Stunde Audio dauert das Training je nach Karte Stunden bis einen Tag.
+- Bei weniger als etwa 5 Stunden Audio nennt die Anleitung **2000 Epochen**. Mit `--model.warmstart_ckpt` beginnt der Lauf bei Epoche 0 (Gewichte der Ausgangsstimme, frischer Lernplan, der über `--trainer.max_epochs` ausläuft); `--ckpt_path` dient nur zum Fortsetzen eines eigenen Laufs.
+  Eine Epoche ist ein Durchlauf durch alle Aufnahmen. Richtwert der Anleitung: auf einer 3090 etwa 25 s je Stunde Audio und Epoche. Auf einer T4 (Kaggle/Colab) ist es deutlich länger, 2000 Epochen sind dort kaum zu schaffen: Zeit je Epoche ablesen und die Epochenzahl passend wählen.
+- Vor dem ersten Training das Modul für die Aussprache bauen: `python3 setup.py build_ext --inplace` (sonst `ImportError: cannot import name 'espeakbridge'`).
 - Zwischenstände (`.ckpt`) werden regelmäßig gespeichert. Mit einem Zwischenstand exportieren und anhören; oft klingt es schon nach einem Bruchteil der Epochen brauchbar.
 - Nur die Stufe **medium** (22.050 Hz) ist ohne weitere Anpassungen unterstützt; sie läuft auch auf älteren Handys flüssig.
 
 Exportieren:
 
 ```bash
-python3 -m piper.train.export_onnx --checkpoint /pfad/zum/checkpoint.ckpt --output-file /pfad/zu/meine-stimme.onnx
+python3 -m piper_tts.train.export_onnx --checkpoint /pfad/zum/checkpoint.ckpt --output-file /pfad/zu/meine-stimme.onnx
 ```
 
 Die Konfiguration `meine-stimme.onnx.json` (aus `--data.config_path`) gehört zum Modell, beide Dateien brauchst du im nächsten Schritt.
@@ -120,8 +121,7 @@ Wer keine NVIDIA-GPU hat, trainiert auf einer gemieteten oder kostenlosen: Das N
 4. Zellen von oben nach unten ausführen; nur Zelle 1 hat Einstellungen (Name, Sprache, Ausgangsstimme, Epochen, Zeitgrenze).
 5. Das ZIP mit dem fertigen Stimmenordner herunterladen und wie in Schritt 5 aufs Handy bringen.
 
-Wichtig: **Deine Aufnahmen gehen zum Anbieter.** Die Ausgangsstimme (Thorsten medium, ca. 850 MB) wird aus dem Piper-Checkpoint-Archiv geladen; sie steht bei Epoche 3135, das Notebook rechnet
-`max_epochs` deshalb als Epoche des Checkpoints plus `EXTRA_EPOCHS` (Piper-Anleitung: der Zähler wird fortgesetzt). Die Trainings-, Export- und Download-Zellen konnten **nicht auf einer GPU getestet** werden;
+Wichtig: **Deine Aufnahmen gehen zum Anbieter.** Die Ausgangsstimme (Thorsten medium, ca. 850 MB) wird aus dem Piper-Checkpoint-Archiv geladen; sie steht bei Epoche 666; das Notebook startet mit `--model.warmstart_ckpt` bei Epoche 0 (Einstellung `EPOCHS`). Die Trainings-, Export- und Download-Zellen konnten **nicht auf einer GPU getestet** werden;
 geprüft sind JSON, Syntax und die Hilfsfunktionen (Datensatzprüfung, Verpacken gegen das offizielle sherpa-Paket, Testsatz).
 
 ## 4. Verpacken: `package_voice.py`
