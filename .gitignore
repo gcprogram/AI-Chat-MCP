@@ -42,3 +42,4 @@ de_DE-meine-stimme*
 espeak-ng-data.tar.bz2
 stimme-fertig/
 kaggle*.log
+*.ckpt
