@@ -36,3 +36,9 @@ android/report.properties
 books/
 meine-stimme*.zip
 sentences_mara.txt
+
+# Selbst trainierte Stimme und Trainingsprotokolle: persoenlich, nicht im Repo
+de_DE-meine-stimme*
+espeak-ng-data.tar.bz2
+stimme-fertig/
+kaggle*.log

@@ -206,6 +206,8 @@ class PiperConfigTest(unittest.TestCase):
 
     def test_tokens_like_official_script(self):
         self.assertEqual(v.tokens_from_config(self.CONFIG), "_ 0\n^ 1\n$ 2\n  3\na 14\n")
+        doppel = {"phoneme_id_map": {"_": [0], "a": [14], "aɪ": [161], "oʊ": [165]}}  # sherpa-onnx verträgt nur Einzelzeichen
+        self.assertEqual(v.tokens_from_config(doppel), "_ 0\na 14\n")
 
     def test_metadata_like_official_script(self):
         meta = v.model_metadata(self.CONFIG, "de_DE")

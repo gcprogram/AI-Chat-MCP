@@ -216,6 +216,8 @@ def tokens_from_config(config: dict) -> str:
     for symbol, ident in config["phoneme_id_map"].items():
         if symbol == "\n":
             continue
+        if len(symbol) != 1:
+            continue  # sherpa-onnx liest nur Einzelzeichen; Piper 1.5 führt Doppellaute (aɪ, aʊ, …) aus der englischen Liste mit
         if isinstance(ident, list):
             ident = ident[0]
         lines.append(f"{symbol} {ident}")
