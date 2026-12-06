@@ -263,5 +263,44 @@ class ForeignReasonTest(unittest.TestCase):
         self.assertIsNone(voicelib.foreign_reason("Im Wicca-Café traf man sich jeden Donnerstag."))
 
 
+class SherpaPhonemesTest(unittest.TestCase):
+    """Aussprachebestimmung wie in der App (tools/voice/sherpa_phonemes.py)."""
+
+    def test_parse_output_collects_codepoints_per_sentence(self):
+        import sherpa_phonemes as sp
+        msg = "x.cc:PiperPhonemesToIdsVits:172 Skip unknown phonemes. Unicode codepoint: \\U+%04x.\n"
+        out = ("@@TEXT@@\n" + msg % 0x62 + msg % 0x27e + "@@TEXT@@\n" + "@@TEXT@@\n" + msg % 0x63 + msg % 0x327 + "@@TEXT@@\n")
+        # Satz 1: b ɾ, Satz 2: leer, Satz 3: c + Cedille (bleibt zerlegt, NFD)
+        self.assertEqual(sp.parse_output(out, 3), ["b\u027e", "", "c\u0327"])
+        with self.assertRaises(RuntimeError):
+            sp.parse_output(out, 4)  # falsche Zahl: Format geändert
+
+    def test_real_sherpa_matches_the_app_not_piper(self):
+        """Nur mit sherpa-onnx, onnx und einem espeak-ng-data-Ordner (Umgebungsvariable AICHAT_ESPEAK_DIR)."""
+        import os
+        try:
+            import onnx  # noqa: F401
+            import sherpa_onnx  # noqa: F401
+        except ImportError:
+            self.skipTest("sherpa-onnx/onnx nicht installiert")
+        espeak = os.environ.get("AICHAT_ESPEAK_DIR", "")
+        if not espeak or not Path(espeak, "phontab").is_file():
+            self.skipTest("AICHAT_ESPEAK_DIR zeigt nicht auf einen espeak-ng-data-Ordner")
+        import sherpa_phonemes as sp
+        brucke, nach_wort, leer = sp.phonemize(["Brücke", "Rose", ""], espeak, "de")
+        self.assertTrue(brucke.startswith("b\u027e"), brucke)  # die App sagt b ɾ, Piper beim Training b r
+        self.assertTrue(nach_wort.startswith("r"), nach_wort)
+        self.assertEqual(leer, "")
+
+    def test_notebook_embeds_the_same_phonemizer_and_trains_with_text_phonemes(self):
+        src = (ROOT / "tools" / "voice" / "sherpa_phonemes.py").read_bytes().decode("utf-8").replace(chr(13) + chr(10), chr(10))
+        cell = next(c for c in CloudNotebookTest.codes if "SHERPA_PHONEMES_SRC" in c)
+        self.assertIn(src, cell)  # Notebook und Werkzeug dürfen nicht auseinanderlaufen
+        training = next(c for c in CloudNotebookTest.codes if "--trainer.max_time" in c)
+        self.assertIn("CSV_PATH", training)
+        self.assertIn("TRAIN_EXTRA", training)
+        self.assertIn('"--data.phoneme_type", "text"', cell)
+
+
 if __name__ == "__main__":
     unittest.main()

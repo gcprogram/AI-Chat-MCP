@@ -62,7 +62,21 @@ Ablauf:
 Zum Probehören am PC vor dem Kopieren: `pip install sherpa-onnx`, dann
 `sherpa-onnx-offline-tts --vits-model=… --vits-tokens=tokens.txt --vits-data-dir=espeak-ng-data --output-filename=test.wav "Hallo"`.
 
-## 3. Wichtig
+## 3. Aussprache wie in der App (wichtig fuer das Training)
+
+Piper (Training) und die App (sherpa-onnx) bestimmen die Laute eines Satzes mit verschiedenen Fassungen von espeak-ng. Beispiel "Bruecke":
+Training `b r`, App `b ɾ` (Zungenschlag-R). Ein Modell, das nur `r` gehoert hat, spricht in der App "Blluecke". Darum bestimmt das Notebook
+`tools/voice/train_voice.ipynb` (Einstellung `PHONEMES = "app"`, Standard) die Laute mit **sherpa-onnx** (`tools/voice/sherpa_phonemes.py`) und
+uebergibt sie dem Training als Text (`--data.phoneme_type text`). Dann hoert die Stimme beim Training genau das, was die App spaeter schickt.
+
+- Das gilt auch fuer **Nachtraining** und weitere Stimmen: gleiche Einstellung, gleiches Ergebnis. Zum Weitertrainieren eines eigenen Standes
+  `START_CKPT` auf die `.ckpt` setzen (bei Kaggle als privaten Datensatz hochladen); sonst startet die Feinabstimmung von `BASE`.
+- Ein Stand, der mit `PHONEMES = "espeak"` trainiert wurde, passt nicht zu den neuen Lauten; fuer ihn hilft nur eine Neuabstimmung (oder
+  vorerst in `tokens.txt` die Zeile von `ɾ` auf die Kennung von `r` zu setzen: das behebt das R, aber nichts anderes).
+- Das Werkzeug allein: `python tools/voice/sherpa_phonemes.py <espeak-ng-data> de saetze.txt laute.txt` (braucht `pip install sherpa-onnx onnx`).
+- Nicht geprueft: ein ganzes Training mit `PHONEMES = "app"` auf der GPU.
+
+## 4. Wichtig
 
 - **Nur deine eigene Stimme** oder die einer Person, die ausdrücklich zugestimmt hat. Die Aufnahmen und das Modell bleiben bei dir; die App
   lädt nichts hoch.
