@@ -1,0 +1,207 @@
+# Gezielte Übungssätze (Deutsch) für feine Unterschiede in der Aussprache. Eine Zeile = ein Satz, Zeilen mit # werden ignoriert.
+# Aufbau: Jede Gruppe übt eine Lautkombination, die in Alltagssätzen selten vorkommt und die ein Sprachmodell deshalb schwach lernt
+# (z. B. "dr" in "drei" oder der ach-Laut in "noch"). Die Sätze sind selbst geschrieben und frei verwendbar.
+# Lies natürlich, in normalem Tempo, ohne zu übertreiben: Das Modell soll deine Alltagsstimme lernen, keine Bühnenaussprache.
+# Reihenfolge mischen ist erlaubt (Gruppen nicht am Stück aufnehmen, sonst wird die Stimme eintönig).
+
+# --- Zungenspitzen-R nach b, d, g, k, p, t (br, dr, gr, kr, pr, tr) ---
+Drei Brote liegen drüben auf dem Tisch.
+Der Drache drehte drohend seine Runden über dem Dorf.
+Brigitte brachte braune Brötchen und bunte Blumen mit.
+Die Brücke über dem Bach brach im Frühling zusammen.
+Wir fuhren durch Dresden und tranken dort Tee mit Brot.
+Grüne Gräser wachsen am Graben, wo die Gänse grasen.
+Greta grub tief im Garten und fand einen großen Stein.
+Der Krieg dauerte viel zu lang, und kaum einer wollte ihn.
+Kristina kroch unter den Tisch und kratzte am Kasten.
+Prima, das Programm läuft, und der Preis ist fair.
+Er prüfte prompt jede Probe, bevor er die Praxis verließ.
+Tritt ruhig ein, und trink erst einmal einen Tee.
+Trotz des Trubels trafen sich Tina und Tobias pünktlich.
+Das Treppenhaus roch nach Tabak, Trauben und Terpentin.
+Drüben im Trockenraum trocknen drei dicke Decken.
+Ein breiter Pfad führt bergab zum Dorf und zur Brauerei.
+Die Gruppe brauchte drei Stunden, bis sie den Gipfel erreichte.
+Das Gras ist grün, der Himmel grau, und der Wind drückt dagegen.
+Pro Person gibt es drei Brezeln und ein großes Getränk.
+Der Trainer trommelte auf den Tisch und rief zur Ruhe.
+
+# --- schr, str, spr, schn, schm, schl, schw (Anlaut mit sch) ---
+Schreib mir bitte kurz, wann der Schrank geliefert wird.
+Der Schreiner schraubte das Schild an die Tür.
+Die Straße führt am Strand entlang bis zur Stadt.
+Strahlend steht die Sonne über dem Strom.
+Sprich bitte langsam, damit ich dich gut verstehe.
+Die Sprache der Sterne ist schwer zu lernen.
+Im Winter schneit es oft, und der Schnee liegt lange.
+Schmeckt dir der Schinken, oder schmeckt er dir nicht?
+Die Schlange schlich langsam durch das hohe Gras.
+Schwarze Schwäne schwimmen schweigend auf dem See.
+Der Schüler stand still im Flur und schwieg.
+Sie strickte einen Schal und streute Zucker auf den Teller.
+Ein Spaziergang am Strand macht den Kopf frei.
+Wir spielten Schach, bis es Abend wurde und es schneite.
+Der Spiegel im Flur ist schmal, aber sehr schön.
+
+# --- bl, fl, gl, kl, pl, fr, pf, zw, kn, gn, qu ---
+Die Blumen blühen blau und blass im Blumenbeet.
+Fliegen fliegen in die Küche, wenn die Fenster offen stehen.
+Das Glas fiel vom Regal, und alle blickten glücklich auf.
+Klara klopfte klar und deutlich an die Klassentür.
+Auf dem Platz steht ein Pavillon, und dort plaudern wir.
+Frau Fischer fragte freundlich nach dem Frühstück.
+Pferde und Pfauen leben auf dem Hof, daneben wachsen Pflaumen.
+Zwölf Zwerge zwinkerten zwei Zwillingen zu.
+Knapp zwei Knöpfe hingen noch am Mantel.
+Er knackte die Nuss und knetete den Teig mit Knoblauch.
+Die Gnade des Königs gilt nur für den, der ehrlich ist.
+Quark, Quitten und Quellwasser standen auf dem Tisch.
+Eine Qualle trieb quer durch die Bucht.
+Der Plan platzte, weil der Pfarrer plötzlich krank wurde.
+
+# --- ach-Laut nach a, o, u, au (noch, Buch, Dach, auch) ---
+Noch ist nicht alles verloren, auch wenn es spät ist.
+Doch, das Buch liegt noch auf dem Dach.
+Ich mache nachher Kuchen, und danach koche ich noch Tee.
+Nach acht Wochen hatte das Dach noch immer ein Loch.
+Auch ich hoch oben auf dem Dach höre noch das Lachen.
+Er suchte das Tuch und fluchte, weil er es nicht fand.
+Das Wochenende war noch lang, doch das Wetter wurde schlecht.
+Nachts wachte sie auf, weil jemand laut gelacht hatte.
+Du brauchst noch ein Fach für das Buch und den Becher.
+Sie sprach noch lange von der Nacht auf dem Dach.
+Noch nie roch ein Kuchen so gut wie dieser, doch er war leer.
+Das Rauchen im Haus ist nicht erlaubt, auch nicht auf dem Bauch.
+Wir rochen den Rauch und machten uns auf die Suche.
+Er kochte noch einmal, weil das Essen nicht reichte.
+Sie versprach, doch noch ein Buch zu schreiben.
+
+# --- ich-Laut nach vorderen Vokalen und l, n, r (ich, Milch, Bücher, Küche) ---
+Ich möchte Milch in meinen Tee, bitte nicht zu viel.
+Die Bücher liegen in der Küche, und das Licht ist an.
+Welche Kirche meinst du, die am Bach oder die im Dorf?
+Manche Mönche mögen Käse, manche lieber Gemüse.
+Das Mädchen lächelte und zeigte ihr Lieblingsbuch.
+Der Löwe brüllt, und die Hühnchen flüchten schleunigst.
+Durch den Nebel sah ich nur ein schwaches Licht.
+Mich wundert nur, dass dich das nicht ärgert.
+Ein Teppich, ein Stuhlkissen und ein Bettchen standen im Zimmer.
+Jeder Mensch wünscht sich Frieden, Liebe und ein wenig Ruhe.
+China, Chemie und Chicorée beginnen alle mit ch, klingen aber verschieden.
+Das Kätzchen schlich leise durch die Küche und holte ein Würstchen.
+Im Mai fliegen Schmetterlinge durch unseren Garten.
+Möchtest du lieber Milch oder doch einen kleinen Tee?
+Es ist wirklich ziemlich ärgerlich, dass es regnet.
+
+# --- gesprochenes und vokalisiertes R am Wortende und vor Konsonanten (Uhr, Ohr, vier, Garten) ---
+Ich höre mit dem rechten Ohr nur noch leise.
+Der Lehrer kam um vier Uhr und brachte ein Paar Schuhe.
+Mein Vater lernt gerade, wie man Wasser sparen kann.
+Der Mörder war ein Bruder, der Garten ein Tatort.
+Im Herbst fahren wir nach Bern, und im Winter nach Wien.
+Der Berg ist hoch, der Weg dorthin ist weit und hart.
+Eine Tür stand offen, und der Wind wehte durch das Haus.
+Wir wohnen bei der Mutter, nicht weit vom Fluss.
+Die Torte war lecker, aber ein bisschen zu süß.
+Immer wieder erzählt der Opa von früher, vom Dorf und vom Meer.
+Gestern war er noch hier, heute ist er schon fort.
+Der Computer, der Fernseher und der Kühlschrank laufen den ganzen Tag.
+Wir haben Hunger, Durst und eine Menge Arbeit vor uns.
+Ihr Wort gilt, auch wenn sie es nie aufgeschrieben hat.
+
+# --- Zungenspitzen-R im Wort (Rose, Ratte, Rad, Lehrerin, Frau, Freund) ---
+Rosa Rosen rochen rund um das Rathaus nach Regen.
+Die Ratte rannte rasch rund um den Raum.
+Frau Reuter fährt mit dem Rad zur Arbeit und lacht dabei.
+Meine Freundin Ruth reist gern, vor allem in warme Länder.
+Vor dem Fenster fährt ein roter Wagen im Rückwärtsgang.
+Reden ist Silber, und Schweigen ist Gold, sagt man.
+Der Rabe krächzte, und das Rotkehlchen schwieg.
+Er rief laut, rannte los und rutschte auf dem nassen Rasen aus.
+
+# --- Vokallänge: kurz gegen lang (Staat/Stadt, Miete/Mitte, Bett/Beet, Ofen/offen, Höhle/Hölle) ---
+Der Staat hat seinen Sitz in der Stadt.
+Die Miete ist hoch, doch wir wohnen mitten in der Stadt.
+Das Beet liegt neben dem Bett, und beide sind frisch gemacht.
+Der Ofen ist offen, und die Luft ist heiß.
+In der Höhle war es kühl, in der Hölle sicher nicht.
+Bei der Wahl hatte er keinen Wall im Rücken.
+Der Hahn kräht früh, doch die Henne schläft noch.
+Sie biss in den Apfel, bog um die Ecke und bot ihm ein Stück an.
+Er bat sie um Rat und nahm das Rad mit.
+Ich fühle mich fit, doch der Fuß tut mir noch immer weh.
+Der Kamm liegt auf dem Kahn, und der Hut hängt am Haken.
+Mit Mut und mit Mühe schaffte er den Weg zur Mühle.
+Das Schiff fuhr schief durch die Bucht, und die Schicht endete.
+
+# --- Umlaute und Doppellaute (ö, ü, ä, ei, eu, äu, au) ---
+Die Köchin möchte süße Brötchen für fünf Gäste backen.
+Müde Männer gönnen sich gern ein kühles Bier am Abend.
+Über den Bäumen kreisen Eulen, und im Gebäude brennt Licht.
+Ein neuer Freund zeigte mir heute drei Läuse im Haus.
+Das Laub raschelt, die Mäuse raunen, und der Baum rauscht.
+Sieben Eier, zwei Eimer und ein Seil lagen im Keller.
+Heute scheint die Sonne, und die Leute freuen sich auf Eis.
+Täglich träumt er von Räumen voller Äpfel und Äste.
+Frühling, Frühstück und Früchte gehören für mich zusammen.
+Über Nacht fielen Schnee und Hagel auf die Häuser.
+
+# --- Auslautverhärtung und Endungen (Tag/Tage, Rad/Rat, Hund/Hunde, -ig, -lich, -ung) ---
+Am Tag sind die Tage lang, und der Weg ist weit.
+Das Rad lag neben dem Rat, und beide waren gemeint.
+Der Hund bellt, und die Hunde jagen durch den Wald.
+Er ist ehrlich, fleißig und freundlich, aber manchmal ungeduldig.
+Wirklich wichtig ist, dass die Zeitung rechtzeitig kommt.
+Die Wohnung ist günstig, und die Lage ist ruhig.
+Der König aß Honig, und der Vogel saß im Käfig.
+Er verbrachte ein Jahr, einen Monat und zwei Wochen im Ausland.
+
+# --- s, ß, z, x, ks, chs, tsch, pf ---
+Sechs Sachsen saßen sicher im Sessel und sahen zu.
+Er aß Salat, saß still und sagte, es sei sehr süß.
+Der Fuchs wuchs im Wachs, und sechs Füchse wechselten die Wachsfarbe.
+Zwei Zebras zogen zehn Zelte zum Zeltplatz.
+Die Axt, das Taxi und der Mixer liegen im Keller.
+Tschüss, sagte der Tscheche, und er lief zum Bus.
+Pfeffer, Pfirsich und Pfannkuchen standen auf dem Pfeiler.
+Der Spaß am Spiel war größer als der Streit um den Preis.
+Mit dem Fuß stieß er den Stoß Steine ins Wasser.
+Sie aß Reis, Salz und ein Stück Fleisch zu Mittag.
+
+# --- Hauchlaut, Stimmabsatz, ng, nk, ph ---
+Hans hat heute Hunger, hält Haus und hofft auf Hilfe.
+Er ahnt es schon: Am Abend arbeitet er allein im Atelier.
+Der Anfang ist immer ein Anlass, ein Ende zu planen.
+Die Frage klingt klein, doch sie ist enorm.
+Sie sang ein langes Lied und trank dazu Wein.
+Ein Junge trank Sprudel und dankte dem Wirt.
+Philipp telefoniert gern, fotografiert viel und liebt Physik.
+Im Zoo wohnen Elefanten, Affen und ein alter Alligator.
+Beim Anruf ging sie an den Apparat und aß noch einen Apfel.
+
+# --- Wörter mit vielen unbetonten Silben (-en, -el, -em, -er) ---
+Die Kinder haben den Kuchen gegessen, den Mutter gebacken hat.
+Wir wollen morgen wandern, wenn es nicht regnet und nicht zu kalt wird.
+Er öffnete den Schlüsselkasten und holte den zweiten Schlüssel heraus.
+Der Bäcker backt jeden Morgen frisches Brot für die Leute im Dorf.
+Meine Schwester arbeitet in einem kleinen Laden am Marktplatz.
+Eine Tasse Kaffee und ein Stück Kuchen sind alles, was ich brauche.
+Sie lernten die Wörter, die Regeln und die Sätze auswendig.
+
+# --- Fragen, Ausrufe und Pausen (Satzmelodie) ---
+Wo warst du gestern Abend, und warum hast du nicht angerufen?
+Kommst du morgen mit, oder bleibst du lieber zu Hause?
+Was kostet das, und wie lange dauert es bis dahin?
+Das darf doch nicht wahr sein, ich habe den Zug verpasst!
+Halt, stopp, das gehört mir, gib es sofort zurück!
+Na gut, dann eben nicht, aber erzähl mir wenigstens, warum.
+Wirklich, das hast du tatsächlich getan, ohne vorher zu fragen?
+Ach so, jetzt verstehe ich, was du mir sagen wolltest.
+Ja, nein, vielleicht, ich weiß es wirklich noch nicht.
+Bitte, danke, gern geschehen, und einen schönen Tag noch.
+
+# --- Zungenbrecher-artige Kontraste (kurz, zum Lockerwerden) ---
+Blaukraut bleibt Blaukraut, und Brautkleid bleibt Brautkleid.
+Fischers Fritz fischt frische Fische, frische Fische fischt Fischers Fritz.
+Zwischen zwei Zweigen zwitschern zwei Schwalben.
+Der dritte Drache drehte drei Runden um den Turm.

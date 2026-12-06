@@ -35,6 +35,30 @@ python tools/voice/record.py --sentences tools/voice/sentences_de.txt --out mein
 - Menge: **mindestens 30 Minuten**, besser 1 bis 2 Stunden (das sind etwa 500 bis 2.000 Sätze). 126 Sätze sind nur der Anfang (etwa 7 Minuten), nicht das Ziel:
   mit weiteren Listen oder eigenen Texten (Buchseiten, Nachrichten, Dialoge in der Art, wie der Companion sprechen soll) auffüllen.
 
+### Gezielte Sätze: Lautkombinationen, die noch fehlen
+
+Ein Modell lernt Laute im Zusammenhang. Seltene Kombinationen ("dr" in *drei*, der ach-Laut in *noch*, "schr", "str" …) kommen in Alltagssätzen kaum
+vor und werden schwach gesprochen. Zwei Hilfen:
+
+- `sentences_artikulation.txt`: selbst geschriebene Übungssätze, nach Lautgruppen geordnet (R-Cluster, ach/ich-Laut, vokalisiertes R, Vokallänge,
+  Umlaute, Auslautverhärtung, Fragen/Ausrufe …). Frei verwendbar; die Gruppen beim Aufnehmen mischen.
+- `pick_sentences.py`: wählt aus vielen Kandidatensätzen die, die gegenüber deinen bisherigen Aufnahmen die meisten **neuen oder seltenen Lautpaare
+  und -dreier** bringen (gleiche Lautbestimmung wie die App, `sherpa_phonemes.py`). Kandidaten können eigene Listen oder gemeinfreie Sammlungen sein,
+  z. B. die deutschen Sätze des Projekts Mozilla Common Voice (CC0: `github.com/common-voice/common-voice`, `server/data/de/sentence-collector.txt`
+  und `jf99.txt`, zusammen etwa 2,2 MB; nach `tools/voice/corpus/` legen, der Ordner ist nicht im Git).
+
+```bash
+pip install sherpa-onnx onnx
+python tools/voice/pick_sentences.py --espeak <espeak-ng-data> --recorded meine-stimme-bereinigt.zip     --candidates tools/voice/corpus/sentence-collector.txt tools/voice/corpus/jf99.txt tools/voice/sentences_artikulation.txt     --count 300 --focus dɾ,ɔx --out sentences_auswahl.txt
+python tools/voice/record.py --sentences sentences_auswahl.txt --out meine-stimme
+```
+
+- `--recorded` nimmt `metadata.csv`, die ZIP des Stimmen-Studios oder Satzlisten. Ohne Angabe zählt es bei Null (erste Aufnahme einer neuen Stimme).
+- `--focus` hebt bestimmte Laute (ohne Leerzeichen und Betonungszeichen) hervor. Die App schreibt `ɾ` (Zungenschlag-R) nach b/d/g/k/p/t und `r` sonst.
+- Aussortiert werden Sätze mit Ziffern, Abkürzungen, Fremdwörtern, seltenen Eigennamen und Wortungetümen (`--min-word-freq`), zu lange und fremdsprachige.
+- Das Werkzeug meldet am Ende, wie viele Lautpaare und -dreier die Aufnahmen vorher und nachher abdecken. Gilt für jede Sprecherin und jeden Sprecher.
+- Diese Sätze ergänzen die Aufnahmen; die Lautbestimmung des **Trainings** muss zur App passen (`PHONEMES = "app"` im Notebook, siehe `docs/EIGENE_STIMME.md`).
+
 ### Mehr Aufnahmen: neue Sätze, nicht dieselben noch einmal
 
 Die mitgelieferten 126 Sätze ergeben nur etwa **7 Minuten** (im Schnitt 3,4 s je Satz). Für 30 Minuten brauchst du rund 500 Sätze, für 60 Minuten rund 1000. Für mehr brauchst du **neuen Text**: Dieselben Sätze noch einmal zu sprechen bringt dem Modell

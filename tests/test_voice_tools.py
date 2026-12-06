@@ -63,7 +63,7 @@ class AudioHelpersTest(unittest.TestCase):
 
 class SentencesTest(unittest.TestCase):
     def test_shipped_sentence_lists_are_clean(self):
-        for name in ("sentences_de.txt", "sentences_en.txt"):
+        for name in ("sentences_de.txt", "sentences_en.txt", "sentences_artikulation.txt"):
             lines = v.load_sentences(ROOT / "tools" / "voice" / name)
             self.assertGreater(len(lines), 100, name)
             self.assertEqual(len(lines), len(set(lines)), f"{name}: doppelte Sätze")
@@ -300,6 +300,59 @@ class SherpaPhonemesTest(unittest.TestCase):
         self.assertIn("CSV_PATH", training)
         self.assertIn("TRAIN_EXTRA", training)
         self.assertIn('"--data.phoneme_type", "text"', cell)
+
+
+class PickSentencesTest(unittest.TestCase):
+    """Satzauswahl nach neuen Lautkombinationen (tools/voice/pick_sentences.py); ohne sherpa-onnx mit vorgegebenen Lauten."""
+
+    def test_tokens_keep_stress_length_and_boundaries(self):
+        import pick_sentences as ps
+        self.assertEqual(ps.tokens("dɾˈaɪ, nɔx."), ["d", "ɾ", "ˈa", "ɪ", "|", "n", "ɔ", "x"])
+        self.assertEqual(ps.tokens("bˈuːx fˈoːɐ"), ["b", "ˈuː", "x", "_", "f", "ˈoː", "ɐ"])
+
+    def test_clean_candidates_drops_unreadable_and_known_sentences(self):
+        import pick_sentences as ps
+        lines = [
+            "Das ist ein ganz normaler Satz zum Vorlesen.",
+            "Das ist ein ganz normaler Satz zum Vorlesen.",       # doppelt
+            "Im Jahr 1999 war das noch ganz anders gewesen.",      # Ziffer
+            "Der Dr. kam z.B. um acht Uhr zum Frühstück heute.",    # Abkürzungen
+            "Zu kurz.",
+            "ohne Großbuchstaben am Anfang und mit Punkt am Ende.",
+            "Wir hatten auch gestern schon einen sehr schönen Tag.",  # schon aufgenommen
+            "The weather was nice and the people were happy with that.",
+        ]
+        got = ps.clean_candidates(lines, recorded=["Wir hatten auch gestern schon einen sehr schönen Tag."], min_word_freq=1)
+        self.assertEqual(got, ["Das ist ein ganz normaler Satz zum Vorlesen."])
+
+    def test_rare_words_are_dropped_by_frequency(self):
+        import pick_sentences as ps
+        common = "Wir gehen heute noch einmal in den Garten und trinken Tee."
+        odd = "Wir gehen heute noch einmal in den Peptidyltransferase und trinken Tee."
+        got = ps.clean_candidates([common] * 3 + [odd], min_word_freq=3)
+        self.assertEqual(got, [common])
+
+    def test_pick_prefers_missing_combinations_and_does_not_repeat(self):
+        from collections import Counter
+        import pick_sentences as ps
+        recorded = Counter(ps.units("bɾˈoːt"))  # "b ɾ" schon oft aufgenommen
+        recorded.update({k: 50 for k in ps.units("bɾˈoːt")})
+        cands = [("Brot", "bɾˈoːt"), ("Drei", "dɾˈaɪ"), ("Drei zwei", "dɾˈaɪ tsvˈaɪ")]
+        order = [s for s, _ in ps.pick(cands, recorded, 3)]
+        self.assertNotEqual(order[0], "Brot")  # Neues zuerst
+        self.assertEqual(order[-1], "Brot")  # schon Bekanntes zuletzt
+        self.assertEqual(len(set(order)), 3)
+        # nach "Drei" bringt "Drei zwei" nur noch wenig: das Wiederholte zählt weniger
+        first_two = [s for s, _ in ps.pick(cands, recorded, 2)]
+        self.assertEqual(first_two[0], "Drei zwei")
+
+    def test_focus_raises_matching_combinations(self):
+        from collections import Counter
+        import pick_sentences as ps
+        counts = Counter()
+        plain = ps.weight("d ɾ", counts, ())
+        boosted = ps.weight("d ɾ", counts, ("dɾ",))
+        self.assertGreater(boosted, plain * 3)
 
 
 if __name__ == "__main__":
