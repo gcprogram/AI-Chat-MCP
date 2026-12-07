@@ -11,6 +11,8 @@ $exclude = @("torch", "torchaudio", "torchvision", "numpy", "pandas", "sympy", "
              "huggingface_hub", "google", "googleapiclient", "lxml", "bs4", "ebooklib", "fpdf", "IPython", "jinja2")
 $piArgs = @("--noconfirm", "--onefile", "--windowed", "--name", "AI-Chat-MCP")
 foreach ($m in $exclude) { $piArgs += @("--exclude-module", $m) }
+# Die MCP-Server (servers\*.py) laufen in der Exe selbst (main.py: "AI-Chat-MCP.exe servers\x.py"): ihre Standardmodule mitnehmen
+foreach ($m in @("argparse", "html", "html.parser", "urllib.request", "urllib.parse")) { $piArgs += @("--hidden-import", $m) }
 & $python -m PyInstaller @piArgs main.py
 if ($LASTEXITCODE -ne 0) { throw "PyInstaller fehlgeschlagen ($LASTEXITCODE)" }
 # Mitgelieferte Companions nur kopieren, wenn dort noch keine liegen (eigene Aenderungen nicht ueberschreiben)

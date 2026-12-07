@@ -113,6 +113,9 @@ class McpServer(McpClient):
 
     def start(self, timeout: float = 30.0) -> None:
         command = sys.executable if self.command in ("python", "python3") else (shutil.which(self.command) or self.command)
+        if getattr(sys, "frozen", False) and self.command in ("python", "python3") and not (self.args and str(self.args[0]).lower().endswith(".py")):
+            # In der Exe ist sys.executable die Exe: sie führt nur "python skript.py" aus (main.py), alles andere öffnete ein neues Fenster
+            raise McpError(f"Server '{self.name}': in der Exe nur \"python skript.py\" möglich, nicht {self.args}")
         try:
             self.proc = subprocess.Popen(
                 [command, *self.args], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,

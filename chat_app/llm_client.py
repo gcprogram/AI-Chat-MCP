@@ -1,11 +1,13 @@
 """Streaming-Client für OpenAI-kompatible Chat-Endpunkte (LM Studio, OpenAI, OpenRouter, ...)."""
 from __future__ import annotations
 
+import ipaddress
 import json
 import re
 import threading
 from dataclasses import dataclass
 from typing import Iterator
+from urllib.parse import urlparse
 
 import requests
 
@@ -33,6 +35,29 @@ def dialect_for(base_url: str) -> str:
     if "generativelanguage.googleapis.com" in url:
         return "gemini"
     return "standard"
+
+
+def is_local_server(base_url: str) -> bool:
+    """Eigener Server im Heimnetz oder auf dem Rechner (LM Studio, Ollama): nur dort wird das Modell vorab geladen,
+    bei Anbietern im Internet kostete die Anfrage Geld."""
+    host = (urlparse(base_url if "://" in base_url else "http://" + base_url).hostname or "").lower()
+    if not host:
+        return False
+    if host == "localhost" or host.endswith((".local", ".lan", ".localhost", ".home.arpa")) or "." not in host:
+        return True
+    try:
+        address = ipaddress.ip_address(host)
+    except ValueError:
+        return False
+    return address.is_private or address.is_loopback or address.is_link_local
+
+
+def warm_up_messages(messages: list[dict]) -> list[dict]:
+    """Nachrichten für das Vorladen: der echte Anfang (System-Prompt, Verlauf), damit der Server ihn zwischenspeichert, plus eine
+    kurze Nutzerzeile, falls der Verlauf nicht mit einer endet (manche Chat-Vorlagen verlangen eine Nutzernachricht)."""
+    if messages and messages[-1].get("role") == "user":
+        return list(messages)
+    return [*messages, {"role": "user", "content": "Hallo"}]
 
 
 def is_openai_reasoning(model: str) -> bool:
@@ -95,6 +120,22 @@ class ChatClient:
         except (ValueError, KeyError, TypeError) as exc:
             raise LLMError(f"Unerwartetes Antwortformat: {response.text[:200]}") from exc
         return [i for i in ids if "embed" not in i.lower()]
+
+    def warm_up(self, model: str, messages: list[dict], *, temperature: float, stop: list[str] | None = None,
+                extra: dict | None = None, tools: list[dict] | None = None) -> bool:
+        """Lädt das Modell auf dem Server (LM Studio lädt bei der ersten Anfrage) und lässt den Prompt-Anfang berechnen:
+        eine Anfrage mit einem Token Antwort. Fehler werden verschluckt, die erste echte Anfrage meldet sie."""
+        try:
+            stream = self.stream_chat(model, warm_up_messages(messages), temperature=temperature, max_tokens=1, stop=stop,
+                                      extra=extra, tools=tools)
+            try:
+                for _event in stream:
+                    pass
+            finally:
+                stream.close()
+            return True
+        except (LLMError, requests.RequestException):
+            return False
 
     def stream_chat(self, model: str, messages: list[dict], *, temperature: float, max_tokens: int,
                     stop: list[str] | None = None, cancel: threading.Event | None = None,

@@ -55,6 +55,8 @@ import app.aichatmcp.core.Documents
 import app.aichatmcp.core.ChatSession
 import app.aichatmcp.core.Config
 import app.aichatmcp.core.Providers
+import app.aichatmcp.core.isLocalServer
+import app.aichatmcp.core.warmUpMessages
 import app.aichatmcp.core.CompanionImport
 import app.aichatmcp.calendar.DeviceCalendar
 import app.aichatmcp.clock.DeviceClock
@@ -2866,6 +2868,31 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /**
+     * Wie [warmUp], aber für einen eigenen Server im Heimnetz (LM Studio lädt das Modell erst bei der ersten Anfrage): sobald ein
+     * Companion offen ist, eine Anfrage mit einem Token Antwort. Das lädt das Modell und lässt den Prompt-Anfang zwischenspeichern.
+     * Nur bei [isLocalServer], bei Anbietern im Internet kostete es Geld. Fehler zeigt erst die erste echte Anfrage.
+     */
+    private fun warmUpServer() {
+        if (warming || streaming || config.model.isEmpty() || !isLocalServer(config.baseUrl)) return
+        val cfg = config
+        val messages = warmUpMessages(session.requestMessages())
+        val stop = session.stopSequences
+        warming = true
+        viewModelScope.launch {
+            try {
+                withContext(Dispatchers.IO) {
+                    Providers.client(cfg.baseUrl, cfg.apiKey).streamChat(cfg.model, messages, cfg.temperature, 1, stop, CancelToken(), cfg.samplingParams()).collect { }
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Throwable) {
+            } finally {
+                warming = false
+            }
+        }
+    }
+
     /** Hinweis, solange eine Antwort auf das Laden des lokalen Modells warten muss (mit der gemessenen Dauer des letzten Ladens). */
     var modelNotice by mutableStateOf<String?>(null)
         private set
@@ -2940,7 +2967,8 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
      * eben gewähltes Modell): dann zählt der System-Prompt mit den Werkzeugen, der den größten Teil der Wartezeit ausmacht.
      */
     private fun warmUp() {
-        if (warming || streaming || config.backend != BACKEND_LOCAL || config.localModel.isEmpty()) return
+        if (config.backend != BACKEND_LOCAL) return warmUpServer()
+        if (warming || streaming || config.localModel.isEmpty()) return
         // Stürzt der native Code beim Laden ab (zu großes Modell, Speicher voll), beendet Android den ganzen Prozess. Die Marke zählt, wie oft das
         // Vorwärmen in Folge nicht zu Ende kam (auch ein App-Update oder Wegwischen beendet es): ab dem zweiten Mal wird dieses Modell nicht mehr
         // vorab geladen, sonst käme man nie mehr in die App, um ein anderes zu wählen.

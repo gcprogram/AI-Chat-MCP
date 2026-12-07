@@ -34,6 +34,27 @@ sealed interface StreamEvent {
 /** Eine Nachricht, wie sie an die Chat-API geht. */
 data class WireMessage(val role: String, val content: String)
 
+/** Eigener Server im Heimnetz oder auf dem Rechner (LM Studio, Ollama): nur dort wird das Modell vorab geladen, bei Anbietern im Internet
+ *  kostete die Anfrage Geld. Ohne Namensauflösung (Hostname ohne Punkt, .local/.lan gelten als Heimnetz). */
+fun isLocalServer(baseUrl: String): Boolean {
+    val url = baseUrl.trim()
+    if (url.isEmpty()) return false
+    val host = runCatching { java.net.URI(if ("://" in url) url else "http://$url").host }.getOrNull()?.lowercase()?.removeSurrounding("[", "]") ?: return false
+    if (host.isEmpty()) return false
+    if (host == "localhost" || listOf(".local", ".lan", ".localhost", ".home.arpa").any { host.endsWith(it) }) return true
+    if (':' in host) return host == "::1" || host.startsWith("fc") || host.startsWith("fd") || host.startsWith("fe80")
+    val parts = host.split('.')
+    if (parts.size == 1) return true
+    val n = parts.map { it.toIntOrNull() ?: return false }
+    if (n.size != 4 || n.any { it !in 0..255 }) return false
+    return n[0] == 10 || n[0] == 127 || (n[0] == 192 && n[1] == 168) || (n[0] == 172 && n[1] in 16..31) || (n[0] == 169 && n[1] == 254)
+}
+
+/** Nachrichten für das Vorladen: der echte Anfang (System-Prompt, Verlauf), damit der Server ihn zwischenspeichert, plus eine kurze
+ *  Nutzerzeile, falls der Verlauf nicht mit einer endet (manche Chat-Vorlagen verlangen eine Nutzernachricht). */
+fun warmUpMessages(messages: List<WireMessage>): List<WireMessage> =
+    if (messages.lastOrNull()?.role == "user") messages else messages + WireMessage("user", "Hallo")
+
 /**
  * Abbruch von außen: unterbricht die laufende Verbindung (auch beim Warten aufs erste Token).
  * cancel() ist der Stopp-Knopf des Nutzers, stop() das stille Beenden durch die Engine (Schleife, Werkzeugaufruf).

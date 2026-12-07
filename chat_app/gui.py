@@ -17,7 +17,7 @@ from .avatar import AvatarView
 from .config import CHATS_DIR, CONFIG_PATH, MCP_CONFIG_PATH, Config
 from .default_tools import merge_new_defaults
 from .context import TOOL_RESULT, TOOL_SHOWN, Message
-from .llm_client import ChatClient, LLMError, StreamEvent
+from .llm_client import ChatClient, LLMError, StreamEvent, is_local_server
 from .persona import PERSONAS_DIR, list_personas, load_persona
 from .persona_editor import PersonaEditor
 from .reply import Reply, StreamGuard, finalize_reply
@@ -42,6 +42,7 @@ class ChatApp:
         self.events: queue.Queue = queue.Queue()
         self.cancel = threading.Event()
         self.streaming = False
+        self.warming = False  # Modell wird gerade vorab geladen (warm_up)
         self.block: str | None = None  # gerade ausgegebener Block: "assistant" | "reasoning"
         self.last_usage: dict | None = None
         self.sent_messages: list[dict] = []
@@ -68,6 +69,8 @@ class ChatApp:
         if registry is None and MCP_CONFIG_PATH.exists():  # MCP-Server im Hintergrund starten
             self.status.set("Werkzeuge werden gestartet…")
             threading.Thread(target=self._load_tools, daemon=True).start()
+        elif registry is None:
+            self.warm_up()
 
     # --- Aufbau ------------------------------------------------------------------------------
 
@@ -436,6 +439,25 @@ class ChatApp:
         else:
             self.status.set(f"Werkzeuge bereit: {', '.join(self.registry.available()) or 'keine'}")
         self._update_context_label()
+        self.warm_up()  # erst jetzt: die Werkzeugbeschreibungen gehören zum Prompt-Anfang
+
+    def warm_up(self) -> None:
+        """Modell vorab laden, sobald ein Companion offen ist (Start, Wechsel, neuer Chat): die erste Antwort kommt dann ohne die
+        Ladezeit von LM Studio und ohne die Berechnung des System-Prompts. Nur bei eigenem Server im Heimnetz."""
+        config = self.config
+        if self.streaming or self.warming or not config.model or not is_local_server(config.base_url):
+            return
+        self.warming = True
+        messages, stop, tools = self.session.request_messages(), self.session.stop_sequences, self.session.native_tools or None
+        snapshot = dataclasses.replace(config)
+
+        def work() -> None:
+            try:
+                ChatClient(snapshot.base_url, snapshot.api_key).warm_up(
+                    snapshot.model, messages, temperature=snapshot.temperature, stop=stop, extra=snapshot.sampling_params(), tools=tools)
+            finally:
+                self.warming = False
+        threading.Thread(target=work, daemon=True).start()
 
     # --- Chats und Companions ----------------------------------------------------------------
 
@@ -445,6 +467,7 @@ class ChatApp:
         self.session.reset()
         self._render_history()
         self.status.set("Bereit")
+        self.warm_up()
 
     def _switch_persona(self, persona_id: str) -> None:
         self.config.persona = persona_id
@@ -452,6 +475,7 @@ class ChatApp:
         self.session.persona = load_persona(persona_id, self.personas_dir)
         self.persona_combo.set(persona_id)
         self.avatar.show(self.session.persona, self.personas_dir)
+        self.warm_up()
 
     def _persona_changed(self) -> None:
         name = self.persona_combo.get()
