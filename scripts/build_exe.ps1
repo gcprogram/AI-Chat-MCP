@@ -15,4 +15,11 @@ foreach ($m in $exclude) { $piArgs += @("--exclude-module", $m) }
 if ($LASTEXITCODE -ne 0) { throw "PyInstaller fehlgeschlagen ($LASTEXITCODE)" }
 # Mitgelieferte Companions nur kopieren, wenn dort noch keine liegen (eigene Aenderungen nicht ueberschreiben)
 if (-not (Test-Path "dist\companions")) { Copy-Item -Recurse companions "dist\companions" }
+# Eigene Werkzeug-Konfiguration und die Python-Server (Wetter, Websuche; brauchen ein installiertes Python) mitnehmen, falls dort noch keine liegt.
+# Ohne mcp_servers.json legt die Exe beim Start eine mit den Standard-Werkzeugen an (nur Dateizugriff).
+if ((Test-Path "mcp_servers.json") -and -not (Test-Path "dist\mcp_servers.json")) { Copy-Item "mcp_servers.json" "dist\mcp_servers.json" }
+if (-not (Test-Path "dist\servers")) {
+    New-Item -ItemType Directory "dist\servers" | Out-Null
+    Copy-Item "servers\*.py" "dist\servers\"
+}
 Write-Host "Fertig: dist\AI-Chat-MCP.exe"

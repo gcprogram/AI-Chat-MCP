@@ -696,6 +696,33 @@ class GuiToolsTest(unittest.TestCase):
         self.assertIn("404", error.call_args[0][1])
         self.assertEqual(str(editor.url_btn.cget("state")), "normal")
 
+        # Sammel-Import (mehrere Treffer der Chub-Liste): keine Fehlerfenster je Figur, eine Zusammenfassung am Ende
+        result: list = []
+        with mock.patch("chat_app.persona_editor.messagebox.showinfo") as info, \
+                mock.patch("chat_app.persona_editor.messagebox.showerror") as error:
+            editor.import_cards_from([f"{base}/linus.png", f"{base}/fehlt.png"], on_done=result.append)
+            deadline = time.time() + 10
+            while not result and time.time() < deadline:
+                editor.update()
+                time.sleep(0.01)
+        self.assertEqual([["linus_2"]], result)
+        self.assertEqual(0, error.call_count)
+        summary = info.call_args[0][1]
+        self.assertIn("1 von 2 importiert", summary)
+        self.assertIn("fehlt.png", summary)
+
+    def test_editor_has_scrollable_tabs(self):
+        from chat_app.persona_editor import PersonaEditor, ScrollFrame
+
+        editor = PersonaEditor(self.app, select="mia")
+        self.addCleanup(editor.destroy)
+        tabs = [editor.notebook.tab(t, "text") for t in editor.notebook.tabs()]
+        self.assertEqual(["Companion", "Werkzeuge (MCP)"], tabs)
+        pages = [editor.nametowidget(t) for t in editor.notebook.tabs()]
+        self.assertTrue(all(isinstance(p, ScrollFrame) for p in pages))
+        self.assertTrue(str(editor.name).startswith(str(pages[0])))  # Felder im ersten Reiter
+        self.assertTrue(str(editor.tools_frame).startswith(str(pages[1])))  # Werkzeuge im zweiten
+
     def test_chub_search_window_and_credentials_dialog(self):
         from chat_app import credentials
         from chat_app.chub_search import ChubSearchWindow, CredentialsDialog
@@ -735,6 +762,30 @@ class GuiToolsTest(unittest.TestCase):
         with mock.patch.object(editor, "import_card_from") as imported:
             window.import_selected()
         imported.assert_called_once_with("https://chub.ai/characters/p/knight")
+        window.tree.selection_set(("0", "1"))  # Mehrfachauswahl
+        window.update()
+        self.assertEqual("2 importieren", window.import_btn.cget("text"))
+        with mock.patch.object(editor, "import_cards_from") as many:
+            window.import_selected()
+        many.assert_called_once_with(["https://chub.ai/characters/p/knight", "https://chub.ai/characters/p/spicy"])
+        self.assertTrue(str(window.tree.cget("yscrollcommand")))  # Scrollleiste angebunden
+
+        # Bildvorschau: Avatar wird geladen (hier vorab im Speicher) und als kleines Fenster gezeigt
+        import io as _io
+
+        from PIL import Image
+        buffer = _io.BytesIO()
+        Image.new("RGB", (300, 400), (1, 2, 3)).save(buffer, "PNG")
+        photo = window._photo(buffer.getvalue())
+        self.assertEqual((150, 200), (photo.width(), photo.height()))
+        self.assertIsNone(window._photo(b"kein Bild"))
+        window.hits[0].avatar_url = "https://avatars.example/k.webp"
+        window.images["https://avatars.example/k.webp"] = photo
+        window.hover_row = "0"
+        window._show_preview("0", 10, 10)
+        self.assertTrue(window.preview.winfo_exists())
+        window._hide_preview()
+        self.assertIsNone(window.preview)
 
         if credentials.available():
             path = Path(self.tmp.name) / "credentials.bin"

@@ -35,6 +35,9 @@ powershell -File scripts/build_exe.ps1 [-Clean]                  # dist\AI-Chat-
 ```
 Exe: Daten (config.json, mcp_servers.json, companions\, chats\, credentials.bin) liegen neben der Exe (`config.APP_DIR` nutzt bei `sys.frozen` den Ordner der Exe).
 Gebaut und gestartet 07.12. (Fenster öffnet, `mcp_servers.json` entsteht neben der Exe); Chat mit Modell und Charakterkarten in der Exe nicht von Hand geprüft.
+Das Skript kopiert `mcp_servers.json` (eigene Werkzeuge, z. B. BT-Remote `remote`) und `servers\*.py` nach `dist`, wenn dort keine liegen; ohne baut die Exe eine
+mit nur „files“. Wetter/Websuche starten `python servers/…` (nur Standardbibliothek, braucht ein installiertes Python). Nie mit `-Clean` bauen, wenn in `dist`
+schon `config.json`/`credentials.bin` des Benutzers liegen.
 
 Modellvergleich fuer Sekretariatsaufgaben gegen LM Studio: `set PYTHONPATH=. && python tools/model_eval.py [-m Modell ...] [--repeat 3] [--report x.md]` (21 feste Saetze: Todo/Wetter-Marker mit Argumenten und Chatfaelle ohne Marker; echter Prompt der App, nur Text, keine Ausfuehrung; Test `tests/test_model_eval.py` mit Schein-Server). Gemessen (Marker-Modus, 22 Faelle je Durchgang, Nov 2026): `thedrummer_gemmasutra-small-4b-v1` 6/22 (Ø 11,7 s), `silicon-maid-7b` 9/22 (Ø 13,9 s) - beides Rollenspiel-Feinabstimmungen, die den Marker kaum schreiben und Chatfaelle mit erfundenen Aufrufen beantworten; `qwen3-8b-hivemind…` brach in LM Studio ab (`Engine protocol predict request failed`). Instruct-Modelle: `qwen3-4b-instruct-2507` (Q4) **17/22 (Ø 2,8 s, GPU)** - Fehler: erfundenes Jahr (`2023-11-25`), geratene Nummer bei todo-done, zweimal "Erledigt" behauptet ohne Marker; `gemma-3-4b-it` (Q4_K_M, lmstudio-community, ueber `llama-server.exe` von LM Studio auf der CPU, Ø 21,6 s nicht vergleichbar) **13/22** - schreibt den Marker oft nicht, beantwortet Todo-Saetze frei und kopiert das Beispiel aus dem Prompt (`Call the dentist`). Empfehlung fuer Werkzeuge: Qwen3-4B-Instruct-2507; Gemma haette den besseren Ton, taugt aber ohne nativen Modus kaum fuer Marker. LM Studio erkannte die von Hand geladene Gemma-Datei nicht (`lms get`/`lms import` hingen), deshalb der eigene Server.
 
@@ -118,7 +121,12 @@ Modellvergleich fuer Sekretariatsaufgaben gegen LM Studio: `set PYTHONPATH=. && 
 - **Zugangsdaten verschlüsselt:** PC `chat_app/credentials.py` (DPAPI über ctypes, Entropie "AI-Chat-MCP credentials v1", `credentials.bin` neben config.json, gitignored;
   außerhalb von Windows wird Speichern abgelehnt), Dialog `CredentialsDialog`. App `CredentialStore.kt` (Keystore AES-256/GCM, Alias `aichatmcp_credentials`,
   `filesDir/credentials.bin`, IV + Chiffrat). Bisher nur `chub_api_key`; geht als Header `CH-API-KEY` **nur** an `api.chub.ai` (`make_fetch`, `CardSources.OkHttp(chubKey)`).
-  **Header-Name nicht offiziell belegt** (Chub-Doku/Swagger nicht abrufbar): mit dem Schlüssel des Benutzers prüfen. Keystore-Ablage nur kompiliert, nicht auf dem Gerät geprüft.
+  **Mit dem echten Schlüssel des Benutzers geprüft (07.12.): `api.chub.ai/api/characters/…?full=true` bleibt 403**, egal ob `CH-API-KEY`, `samwise` oder
+  `Authorization: Bearer` – der Endpunkt sperrt Programme offenbar grundsätzlich. Der Schlüssel bringt derzeit nichts; Import läuft über die PNG vom Bildserver,
+  Suche ohne Anmeldung. Nicht weiter probieren (wirkt wie Umgehen einer Sperre). Keystore-Ablage nur kompiliert, nicht auf dem Gerät geprüft.
+- **Editor (Tk)**: zwei Reiter „Companion“ und „Werkzeuge (MCP)“ (`ttk.Notebook`, je `ScrollFrame` mit Scrollleiste/Mausrad), Speichern/Schließen unten fest.
+  Chub-Suche: Scrollleiste, Mehrfachauswahl (Strg/Umschalt, Knopf „n importieren“ → `PersonaEditor.import_cards_from`: nacheinander, ohne Rückfrage je Figur,
+  Zusammenfassung mit Fehlern und zu langen Figuren), Bildvorschau beim Darüberfahren (`avatar_url` nach 250 ms laden, 200 px, Zwischenspeicher je Adresse).
 - Tests mit Tk: Variablen des Editors vorher im Hauptthread per `gc.collect` freigeben (sonst `Tcl_AsyncDelete`-Abbruch,
   wenn ein Streaming-Thread die GC auslöst).
 

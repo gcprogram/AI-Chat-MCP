@@ -5,12 +5,13 @@ Die Suche läuft ohne Anmeldung; der Inhaltsfilter ist standardmäßig an (keine
 """
 from __future__ import annotations
 
+import io
 import threading
 import tkinter as tk
 from tkinter import messagebox, ttk
 
 from . import credentials
-from .card_sources import CHUB_SORTS, ChubHit, chub_search, make_fetch
+from .card_sources import CHUB_SORTS, ChubHit, chub_search, http_get, make_fetch
 from .character_card import CardError
 
 
@@ -24,8 +25,11 @@ class ChubSearchWindow(tk.Toplevel):
         super().__init__(editor)
         self.editor = editor
         self.title("Chub durchsuchen")
-        self.geometry("760x480")
+        self.geometry("780x500")
         self.hits: list[ChubHit] = []
+        self.images: dict[str, object] = {}  # Avatar-Adresse -> PhotoImage (oder None, wenn nicht ladbar)
+        self.hover_row = ""
+        self.preview: tk.Toplevel | None = None
         self.page = 1
         self.count = 0
         self.busy = False
@@ -44,12 +48,20 @@ class ChubSearchWindow(tk.Toplevel):
         self.search_btn.pack(side=tk.LEFT)
 
         columns = ("name", "tagline", "stars", "chats", "tokens")
-        self.tree = ttk.Treeview(self, columns=columns, show="headings", selectmode="browse")
+        table = ttk.Frame(self)
+        table.pack(fill=tk.BOTH, expand=True, padx=10)
+        self.tree = ttk.Treeview(table, columns=columns, show="headings", selectmode="extended")  # Strg/Umschalt: mehrere wählen
+        scroll = ttk.Scrollbar(table, orient=tk.VERTICAL, command=self.tree.yview)
+        self.tree.configure(yscrollcommand=scroll.set)
+        scroll.pack(side=tk.RIGHT, fill=tk.Y)
         for column, title, width in zip(columns, ("Name", "Kurzbeschreibung", "Sterne", "Chats", "Token"), (150, 380, 60, 70, 60)):
             self.tree.heading(column, text=title)
             self.tree.column(column, width=width, stretch=column == "tagline", anchor="w" if column in ("name", "tagline") else "e")
-        self.tree.pack(fill=tk.BOTH, expand=True, padx=10)
+        self.tree.pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
         self.tree.bind("<Double-1>", lambda _e: self.import_selected())
+        self.tree.bind("<Motion>", self._hover)
+        self.tree.bind("<Leave>", lambda _e: self._hide_preview())
+        self.tree.bind("<<TreeviewSelect>>", lambda _e: self._update_import_label())
 
         bottom = ttk.Frame(self)
         bottom.pack(fill=tk.X, padx=10, pady=8)
@@ -105,6 +117,7 @@ class ChubSearchWindow(tk.Toplevel):
 
     def _show(self, hits: list[ChubHit], count: int, page: int) -> None:
         self.hits, self.count, self.page = hits, count, page
+        self._hide_preview()
         self.tree.delete(*self.tree.get_children())
         for i, hit in enumerate(hits):
             self.tree.insert("", tk.END, iid=str(i), values=(hit.name, hit.tagline, hit.stars, hit.chats, hit.tokens))
@@ -112,13 +125,92 @@ class ChubSearchWindow(tk.Toplevel):
         self.next_btn.configure(state=tk.NORMAL if page * 24 < count else tk.DISABLED)
         hidden = "" if not self.filter.get() else " (Inhaltsfilter an)"
         self.status.configure(text=f"Seite {page}, {count} Treffer{hidden}" if hits else f"Keine Treffer{hidden}")
+        self._update_import_label()
+
+    def _update_import_label(self) -> None:
+        n = len(self.tree.selection())
+        self.import_btn.configure(text=f"{n} importieren" if n > 1 else "Importieren")
 
     def import_selected(self) -> None:
         selected = self.tree.selection()
         if not selected:
-            messagebox.showinfo("Chub durchsuchen", "Bitte einen Treffer wählen.", parent=self)
+            messagebox.showinfo("Chub durchsuchen", "Bitte einen oder mehrere Treffer wählen (Strg/Umschalt für mehrere).", parent=self)
             return
-        self.editor.import_card_from(self.hits[int(selected[0])].url)
+        urls = [self.hits[int(i)].url for i in selected]
+        if len(urls) == 1:
+            self.editor.import_card_from(urls[0])
+        else:
+            self.editor.import_cards_from(urls)
+
+    # --- Bildvorschau beim Darüberfahren -------------------------------------------------------------
+
+    def _hover(self, event) -> None:
+        row = self.tree.identify_row(event.y)
+        if row == self.hover_row:
+            if self.preview is not None:
+                self.preview.geometry(f"+{event.x_root + 24}+{event.y_root + 12}")
+            return
+        self.hover_row = row
+        self._hide_preview()
+        if not row:
+            return
+        hit = self.hits[int(row)]
+        x, y = event.x_root + 24, event.y_root + 12
+        if hit.avatar_url in self.images:
+            self._show_preview(row, x, y)
+        elif hit.avatar_url:
+            self.after(250, lambda: self._load_preview(row, hit.avatar_url, x, y))  # nur, wenn die Maus kurz verweilt
+
+    def _load_preview(self, row: str, url: str, x: int, y: int) -> None:
+        if row != self.hover_row or not self.winfo_exists():
+            return
+        outcome: list = []
+
+        def work() -> None:
+            try:
+                outcome.append(http_get(url))  # Bildserver von Chub, ohne Schlüssel
+            except Exception:  # noqa: BLE001 - kein Bild ist kein Fehler
+                outcome.append(None)
+
+        def poll() -> None:
+            if not self.winfo_exists():
+                return
+            if not outcome:
+                self.after(80, poll)
+                return
+            self.images[url] = self._photo(outcome[0])
+            if row == self.hover_row:
+                self._show_preview(row, x, y)
+
+        threading.Thread(target=work, daemon=True).start()
+        self.after(80, poll)
+
+    @staticmethod
+    def _photo(data: bytes | None, side: int = 200):
+        if not data:
+            return None
+        try:
+            from PIL import Image, ImageOps, ImageTk
+            with Image.open(io.BytesIO(data)) as img:
+                return ImageTk.PhotoImage(ImageOps.contain(img.convert("RGB"), (side, side)))
+        except Exception:  # noqa: BLE001 - kaputtes oder unbekanntes Bild: keine Vorschau
+            return None
+
+    def _show_preview(self, row: str, x: int, y: int) -> None:
+        photo = self.images.get(self.hits[int(row)].avatar_url)
+        if photo is None:
+            return
+        self._hide_preview()
+        self.preview = tk.Toplevel(self)
+        self.preview.overrideredirect(True)
+        self.preview.attributes("-topmost", True)
+        tk.Label(self.preview, image=photo, borderwidth=1, relief=tk.SOLID).pack()
+        self.preview.geometry(f"+{x}+{y}")
+
+    def _hide_preview(self) -> None:
+        if self.preview is not None and self.preview.winfo_exists():
+            self.preview.destroy()
+        self.preview = None
 
 
 class CredentialsDialog(tk.Toplevel):

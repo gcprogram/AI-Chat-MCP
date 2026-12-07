@@ -26,12 +26,40 @@ LANGUAGES = ["Deutsch", "English", "English (UK)", "Français", "Español", "Ita
 MODE_LABELS = {"marker": "Textmarker (für kleine Modelle)", "native": "Nativ (tools-Parameter der API)"}
 
 
+class ScrollFrame(ttk.Frame):
+    """Rahmen mit senkrechter Scrollleiste: Inhalt kommt in .inner. Das Mausrad scrollt, solange die Maus darüber ist
+    (nicht über einem Textfeld, das scrollt selbst)."""
+
+    def __init__(self, master):
+        super().__init__(master)
+        self.canvas = tk.Canvas(self, highlightthickness=0, borderwidth=0)
+        bar = ttk.Scrollbar(self, orient=tk.VERTICAL, command=self.canvas.yview)
+        self.canvas.configure(yscrollcommand=bar.set)
+        bar.pack(side=tk.RIGHT, fill=tk.Y)
+        self.canvas.pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
+        self.inner = ttk.Frame(self.canvas)
+        window = self.canvas.create_window((0, 0), window=self.inner, anchor="nw")
+        self.inner.bind("<Configure>", lambda _e: self.canvas.configure(scrollregion=self.canvas.bbox("all")))
+        self.canvas.bind("<Configure>", lambda e: self.canvas.itemconfigure(window, width=e.width))
+        self.bind("<Enter>", lambda _e: self.bind_all("<MouseWheel>", self._wheel))
+        self.bind("<Leave>", lambda _e: self.unbind_all("<MouseWheel>"))
+
+    def _wheel(self, event) -> None:
+        if isinstance(event.widget, (tk.Text, tk.Listbox)) or str(event.widget).find(str(self)) != 0:
+            return
+        if self.inner.winfo_height() > self.canvas.winfo_height():
+            self.canvas.yview_scroll(-1 if event.delta > 0 else 1, "units")
+
+
 class PersonaEditor(tk.Toplevel):
     def __init__(self, app, select: str | None = None):
         super().__init__(app.root)
         self.app = app
         self.title("Companions")
-        self.columnconfigure(1, weight=1)
+        self.geometry("860x780")
+        self.minsize(640, 420)
+        self.columnconfigure(0, weight=1)
+        self.rowconfigure(1, weight=1)
         self.current_id = ""  # leer = neuer, noch nicht gespeicherter Companion
         self.avatar_new: Path | None = None  # frisch gewähltes Bild (wird beim Speichern kopiert)
         self.avatar_saved = ""  # bereits gespeicherter relativer Pfad (älteres Format)
@@ -42,6 +70,7 @@ class PersonaEditor(tk.Toplevel):
         self.hidden_approved: list[str] = []
         self.choice_vars: dict[str, tk.StringVar] = {}  # Tastensatz-Werkzeug -> erlaubte Tasten (kommagetrennt, leer = alle)
         self.hidden_choices: dict[str, list[str]] = {}
+        self.last_card_error = ""  # letzter Fehler beim Sammel-Import
         self.card_saved: dict = {}  # übrige Felder einer importierten Charakterkarte (gehen beim PNG-Export wieder mit)
         self.optimizing = False
 
@@ -66,9 +95,20 @@ class PersonaEditor(tk.Toplevel):
         ttk.Button(cards, text="Als PNG exportieren…", command=self.export_card).pack(side=tk.LEFT, padx=(0, 5))
         ttk.Button(cards, text="Zugangsdaten…", command=lambda: CredentialsDialog(self)).pack(side=tk.LEFT)
 
+        # Zwei Reiter: die Figur selbst und ihre Werkzeuge (MCP); beide scrollen, Speichern bleibt unten stehen
+        self.notebook = ttk.Notebook(self)
+        self.notebook.grid(row=1, column=0, sticky="nsew", padx=10)
+        form_page, tools_page = ScrollFrame(self.notebook), ScrollFrame(self.notebook)
+        self.notebook.add(form_page, text="Companion")
+        self.notebook.add(tools_page, text="Werkzeuge (MCP)")
+        self.form = form_page.inner
+        self.form.columnconfigure(1, weight=1)
+        tools = tools_page.inner
+        tools.columnconfigure(1, weight=1)
+
         self.name = self._entry("Name:", 1)
         self.description = self._text("Beschreibung:", 2, 5)
-        length = ttk.Frame(self)
+        length = ttk.Frame(self.form)
         length.grid(row=3, column=1, sticky="w", padx=10)
         self.length_label = ttk.Label(length, foreground="#666666")
         self.length_label.pack(side=tk.LEFT)
@@ -78,8 +118,8 @@ class PersonaEditor(tk.Toplevel):
         self.improve_btn.pack(side=tk.LEFT)
         self.personality = self._text("Wesen:", 4, 2)
         self.scenario = self._text("Ausgangslage:", 5, 2)
-        ttk.Label(self, text="Sprache:").grid(row=6, column=0, sticky="nw", padx=10, pady=5)
-        self.language = ttk.Combobox(self, state="readonly", width=24, values=LANGUAGES)
+        ttk.Label(self.form, text="Sprache:").grid(row=6, column=0, sticky="nw", padx=10, pady=5)
+        self.language = ttk.Combobox(self.form, state="readonly", width=24, values=LANGUAGES)
         self.language.grid(row=6, column=1, sticky="w", padx=10, pady=5)
         self.greeting = self._text("Begrüßung:", 7, 3)
         self.examples = self._text("Beispieldialoge:", 8, 3)
@@ -87,35 +127,37 @@ class PersonaEditor(tk.Toplevel):
         for widget in (self.description, self.personality, self.scenario, self.greeting, self.examples):
             widget.bind("<KeyRelease>", lambda _e: self._update_length())
 
-        ttk.Label(self, text="Avatar:").grid(row=10, column=0, sticky="nw", padx=10, pady=5)
-        avatar = ttk.Frame(self)
+        ttk.Label(self.form, text="Avatar:").grid(row=10, column=0, sticky="nw", padx=10, pady=5)
+        avatar = ttk.Frame(self.form)
         avatar.grid(row=10, column=1, sticky="w", padx=10, pady=5)
         self.avatar_view = AvatarView(avatar)
         self.avatar_view.pack(side=tk.LEFT)
         ttk.Button(avatar, text="Bild wählen…", command=self.choose_avatar).pack(side=tk.LEFT, padx=8)
         ttk.Button(avatar, text="Entfernen", command=self.clear_avatar).pack(side=tk.LEFT)
 
-        ttk.Label(self, text="Werkzeuge:").grid(row=11, column=0, sticky="nw", padx=10, pady=5)
-        tools_box = ttk.Frame(self)
-        tools_box.grid(row=11, column=1, sticky="w", padx=10, pady=5)
+        ttk.Label(tools, text="Werkzeug-Modus:").grid(row=0, column=0, sticky="nw", padx=10, pady=5)
+        mode = ttk.Frame(tools)
+        mode.grid(row=0, column=1, sticky="w", padx=10, pady=5)
+        self.mode = ttk.Combobox(mode, state="readonly", width=34, values=list(MODE_LABELS.values()))
+        self.mode.pack(side=tk.LEFT)
+        ttk.Label(mode, foreground="#666666", text="  Nativ nur für Modelle mit Tool-Unterstützung.").pack(side=tk.LEFT)
+        ttk.Label(tools, foreground="#666666", wraplength=640, justify=tk.LEFT,
+                  text="Jedes freigeschaltete Werkzeug kostet Kontext (seine Beschreibung geht bei jeder Anfrage mit). "
+                       "Neue und importierte Companions haben keine Werkzeuge.").grid(row=1, column=0, columnspan=2, sticky="w", padx=10)
+        ttk.Label(tools, text="Werkzeuge:").grid(row=2, column=0, sticky="nw", padx=10, pady=5)
+        tools_box = ttk.Frame(tools)
+        tools_box.grid(row=2, column=1, sticky="w", padx=10, pady=5)
         tool_actions = ttk.Frame(tools_box)
         tool_actions.pack(anchor="w", pady=(0, 4))
         ttk.Button(tool_actions, text="Cleanup", command=self.cleanup_tools).pack(side=tk.LEFT)
         ttk.Button(tool_actions, text="Reload MCPs", command=self.reload_mcps).pack(side=tk.LEFT, padx=6)
-        ttk.Label(tool_actions, foreground="#666666",
-                  text="Cleanup wählt alle Werkzeuge ab. Reload MCPs liest die Server neu; Neues bleibt abgewählt.").pack(side=tk.LEFT)
+        ttk.Label(tools_box, foreground="#666666",
+                  text="Cleanup wählt alle Werkzeuge ab. Reload MCPs liest die Server neu; Neues bleibt abgewählt.").pack(anchor="w", pady=(0, 4))
         self.tools_frame = ttk.Frame(tools_box)
         self.tools_frame.pack(anchor="w")
 
-        ttk.Label(self, text="Werkzeug-Modus:").grid(row=12, column=0, sticky="nw", padx=10, pady=5)
-        mode = ttk.Frame(self)
-        mode.grid(row=12, column=1, sticky="w", padx=10, pady=5)
-        self.mode = ttk.Combobox(mode, state="readonly", width=34, values=list(MODE_LABELS.values()))
-        self.mode.pack(side=tk.LEFT)
-        ttk.Label(mode, foreground="#666666", text="  Nativ nur für Modelle mit Tool-Unterstützung.").pack(side=tk.LEFT)
-
         buttons = ttk.Frame(self)
-        buttons.grid(row=13, column=0, columnspan=2, pady=12)
+        buttons.grid(row=2, column=0, pady=10)
         ttk.Button(buttons, text="Speichern", command=self.save).pack(side=tk.LEFT, padx=5)
         ttk.Button(buttons, text="Schließen", command=self.destroy).pack(side=tk.LEFT, padx=5)
 
@@ -131,14 +173,14 @@ class PersonaEditor(tk.Toplevel):
     # --- Aufbau ----------------------------------------------------------------------------------
 
     def _entry(self, label: str, row: int) -> ttk.Entry:
-        ttk.Label(self, text=label).grid(row=row, column=0, sticky="nw", padx=10, pady=5)
-        entry = ttk.Entry(self, width=56)
+        ttk.Label(self.form, text=label).grid(row=row, column=0, sticky="nw", padx=10, pady=5)
+        entry = ttk.Entry(self.form, width=56)
         entry.grid(row=row, column=1, sticky="we", padx=10, pady=5)
         return entry
 
     def _text(self, label: str, row: int, height: int) -> tk.Text:
-        ttk.Label(self, text=label).grid(row=row, column=0, sticky="nw", padx=10, pady=5)
-        text = tk.Text(self, width=56, height=height, wrap=tk.WORD)
+        ttk.Label(self.form, text=label).grid(row=row, column=0, sticky="nw", padx=10, pady=5)
+        text = tk.Text(self.form, width=56, height=height, wrap=tk.WORD)
         text.grid(row=row, column=1, sticky="we", padx=10, pady=5)
         return text
 
@@ -375,8 +417,38 @@ class PersonaEditor(tk.Toplevel):
         if url and url.strip():
             self.import_card_from(url.strip())
 
-    def import_card_from(self, url: str, ask: bool = True, on_done=None) -> None:
-        """Lädt die Karte im Hintergrund und legt danach den Companion an (wie beim Datei-Import). on_done(Kennung oder None) für Tests."""
+    def import_cards_from(self, urls: list[str], on_done=None) -> None:
+        """Importiert mehrere Karten nacheinander (ohne Rückfragen je Figur) und fasst am Ende zusammen. on_done(Kennungen) für Tests."""
+        imported: list[str] = []
+        failed: list[str] = []
+
+        def step(index: int) -> None:
+            if index >= len(urls):
+                lines = [f"{len(imported)} von {len(urls)} importiert."]
+                if failed:
+                    lines += ["", "Nicht importiert:"] + failed
+                long = [pid for pid in imported if too_long(load_persona(pid, self.app.personas_dir), self.app.config.context_tokens)]
+                if long:
+                    lines += ["", "Sehr lang (Kürzen empfohlen): " + ", ".join(long)]
+                messagebox.showinfo("Charakterkarten importieren", "\n".join(lines), parent=self)
+                if on_done is not None:
+                    on_done(imported)
+                return
+
+            def done(persona_id: str | None) -> None:
+                if persona_id:
+                    imported.append(persona_id)
+                else:
+                    failed.append(f"{urls[index]}: {self.last_card_error}")
+                step(index + 1)
+
+            self.import_card_from(urls[index], ask=False, on_done=done, report=False)
+
+        step(0)
+
+    def import_card_from(self, url: str, ask: bool = True, on_done=None, report: bool = True) -> None:
+        """Lädt die Karte im Hintergrund und legt danach den Companion an (wie beim Datei-Import). on_done(Kennung oder None) für Tests.
+        report=False: Fehler nicht anzeigen, sondern in last_card_error ablegen (Sammel-Import)."""
         self.url_btn.configure(state=tk.DISABLED)
         self.length_label.configure(text="Lade die Karte …", foreground="#666666")
         outcome: list = []
@@ -398,7 +470,10 @@ class PersonaEditor(tk.Toplevel):
             result, persona_id = outcome[0], None
             if isinstance(result, Exception):
                 self._update_length()
-                messagebox.showerror("Karte von Adresse importieren", str(result) if isinstance(result, CardError) else f"Fehler: {result}", parent=self)
+                self.last_card_error = str(result).splitlines()[0] if isinstance(result, CardError) else f"Fehler: {result}"
+                if report:
+                    messagebox.showerror("Karte von Adresse importieren", str(result) if isinstance(result, CardError) else f"Fehler: {result}",
+                                         parent=self)
             else:
                 persona_id = self._add_card(*result, ask)
             if on_done is not None:
