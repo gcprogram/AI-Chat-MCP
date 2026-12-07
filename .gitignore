@@ -15,6 +15,7 @@ chats/
 build/
 dist/
 main.spec
+AI-Chat-MCP.spec
 
 .gradle/
 android/local.properties
