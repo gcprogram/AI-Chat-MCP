@@ -1,13 +1,20 @@
 """Fenster zum Anlegen, Bearbeiten und Löschen von Companions (companions/*.char) inkl. Avatar und Werkzeug-Auswahl."""
 from __future__ import annotations
 
+import base64
+import io
 import re
+import threading
 import tkinter as tk
+from dataclasses import replace
 from pathlib import Path
 from tkinter import filedialog, messagebox, ttk
 
 from .avatar import FILE_TYPES, AvatarError, AvatarView, encode_avatar, load_photo
+from .character_card import (IMPROVE, SHORTEN, CardError, apply_optimized, card_to_persona, card_tokens, optimize_messages,
+                             parse_optimized, persona_to_card, read_card, too_long, write_png)
 from .config import MCP_CONFIG_PATH
+from .llm_client import ChatClient, LLMError
 from .persona import (Persona, delete_persona, list_personas, load_persona, remove_avatar_file, save_persona,
                       unique_id)
 
@@ -33,6 +40,8 @@ class PersonaEditor(tk.Toplevel):
         self.hidden_approved: list[str] = []
         self.choice_vars: dict[str, tk.StringVar] = {}  # Tastensatz-Werkzeug -> erlaubte Tasten (kommagetrennt, leer = alle)
         self.hidden_choices: dict[str, list[str]] = {}
+        self.card_saved: dict = {}  # übrige Felder einer importierten Charakterkarte (gehen beim PNG-Export wieder mit)
+        self.optimizing = False
 
         top = ttk.Frame(self)
         top.grid(row=0, column=0, columnspan=2, sticky="we", padx=10, pady=8)
@@ -43,26 +52,41 @@ class PersonaEditor(tk.Toplevel):
         ttk.Button(top, text="Neu", command=self.new).pack(side=tk.LEFT, padx=5)
         self.delete_btn = ttk.Button(top, text="Löschen", command=self.delete)
         self.delete_btn.pack(side=tk.LEFT)
+        ttk.Button(top, text="Karte importieren…", command=self.import_card).pack(side=tk.LEFT, padx=(15, 5))
+        ttk.Button(top, text="Als PNG-Karte exportieren…", command=self.export_card).pack(side=tk.LEFT)
 
         self.name = self._entry("Name:", 1)
         self.description = self._text("Beschreibung:", 2, 5)
-        ttk.Label(self, text="Sprache:").grid(row=3, column=0, sticky="nw", padx=10, pady=5)
+        length = ttk.Frame(self)
+        length.grid(row=3, column=1, sticky="w", padx=10)
+        self.length_label = ttk.Label(length, foreground="#666666")
+        self.length_label.pack(side=tk.LEFT)
+        self.shorten_btn = ttk.Button(length, text="Kürzen (KI)", command=lambda: self.optimize(SHORTEN))
+        self.shorten_btn.pack(side=tk.LEFT, padx=(10, 4))
+        self.improve_btn = ttk.Button(length, text="Verbessern (KI)", command=lambda: self.optimize(IMPROVE))
+        self.improve_btn.pack(side=tk.LEFT)
+        self.personality = self._text("Wesen:", 4, 2)
+        self.scenario = self._text("Ausgangslage:", 5, 2)
+        ttk.Label(self, text="Sprache:").grid(row=6, column=0, sticky="nw", padx=10, pady=5)
         self.language = ttk.Combobox(self, state="readonly", width=24, values=LANGUAGES)
-        self.language.grid(row=3, column=1, sticky="w", padx=10, pady=5)
-        self.greeting = self._text("Begrüßung:", 4, 3)
-        self.rules = self._text("Regeln (eine pro Zeile):", 5, 4)
+        self.language.grid(row=6, column=1, sticky="w", padx=10, pady=5)
+        self.greeting = self._text("Begrüßung:", 7, 3)
+        self.examples = self._text("Beispieldialoge:", 8, 3)
+        self.rules = self._text("Regeln (eine pro Zeile):", 9, 4)
+        for widget in (self.description, self.personality, self.scenario, self.greeting, self.examples):
+            widget.bind("<KeyRelease>", lambda _e: self._update_length())
 
-        ttk.Label(self, text="Avatar:").grid(row=6, column=0, sticky="nw", padx=10, pady=5)
+        ttk.Label(self, text="Avatar:").grid(row=10, column=0, sticky="nw", padx=10, pady=5)
         avatar = ttk.Frame(self)
-        avatar.grid(row=6, column=1, sticky="w", padx=10, pady=5)
+        avatar.grid(row=10, column=1, sticky="w", padx=10, pady=5)
         self.avatar_view = AvatarView(avatar)
         self.avatar_view.pack(side=tk.LEFT)
         ttk.Button(avatar, text="Bild wählen…", command=self.choose_avatar).pack(side=tk.LEFT, padx=8)
         ttk.Button(avatar, text="Entfernen", command=self.clear_avatar).pack(side=tk.LEFT)
 
-        ttk.Label(self, text="Werkzeuge:").grid(row=7, column=0, sticky="nw", padx=10, pady=5)
+        ttk.Label(self, text="Werkzeuge:").grid(row=11, column=0, sticky="nw", padx=10, pady=5)
         tools_box = ttk.Frame(self)
-        tools_box.grid(row=7, column=1, sticky="w", padx=10, pady=5)
+        tools_box.grid(row=11, column=1, sticky="w", padx=10, pady=5)
         tool_actions = ttk.Frame(tools_box)
         tool_actions.pack(anchor="w", pady=(0, 4))
         ttk.Button(tool_actions, text="Cleanup", command=self.cleanup_tools).pack(side=tk.LEFT)
@@ -72,15 +96,15 @@ class PersonaEditor(tk.Toplevel):
         self.tools_frame = ttk.Frame(tools_box)
         self.tools_frame.pack(anchor="w")
 
-        ttk.Label(self, text="Werkzeug-Modus:").grid(row=8, column=0, sticky="nw", padx=10, pady=5)
+        ttk.Label(self, text="Werkzeug-Modus:").grid(row=12, column=0, sticky="nw", padx=10, pady=5)
         mode = ttk.Frame(self)
-        mode.grid(row=8, column=1, sticky="w", padx=10, pady=5)
+        mode.grid(row=12, column=1, sticky="w", padx=10, pady=5)
         self.mode = ttk.Combobox(mode, state="readonly", width=34, values=list(MODE_LABELS.values()))
         self.mode.pack(side=tk.LEFT)
         ttk.Label(mode, foreground="#666666", text="  Nativ nur für Modelle mit Tool-Unterstützung.").pack(side=tk.LEFT)
 
         buttons = ttk.Frame(self)
-        buttons.grid(row=9, column=0, columnspan=2, pady=12)
+        buttons.grid(row=13, column=0, columnspan=2, pady=12)
         ttk.Button(buttons, text="Speichern", command=self.save).pack(side=tk.LEFT, padx=5)
         ttk.Button(buttons, text="Schließen", command=self.destroy).pack(side=tk.LEFT, padx=5)
 
@@ -159,18 +183,35 @@ class PersonaEditor(tk.Toplevel):
         # ein bereits gespeicherter freier Wert (z. B. "Plattdeutsch") bleibt auswählbar
         self.language.configure(values=LANGUAGES + ([persona.language] if persona.language not in LANGUAGES else []))
         self.language.set(persona.language)
-        for widget, value in ((self.description, persona.description), (self.greeting, persona.greeting),
-                              (self.rules, "\n".join(persona.rules))):
-            widget.delete("1.0", tk.END)
-            widget.insert("1.0", value)
+        self.card_saved = dict(persona.card)
+        self._set_texts(persona)
         self._build_tool_checks(persona.tools, persona.approved_tools, persona.tool_choices)
         self.mode.set(MODE_LABELS.get(persona.tool_mode, MODE_LABELS["marker"]))
         self.avatar_view.show(persona, self.app.personas_dir)
+
+    def _set_texts(self, persona: Persona) -> None:
+        for widget, value in ((self.description, persona.description), (self.personality, persona.personality),
+                              (self.scenario, persona.scenario), (self.greeting, persona.greeting), (self.examples, persona.examples),
+                              (self.rules, "\n".join(persona.rules))):
+            widget.delete("1.0", tk.END)
+            widget.insert("1.0", value)
+        self._update_length()
+
+    def _update_length(self) -> None:
+        persona = self._collect()
+        tokens, limit = card_tokens(persona), self.app.config.context_tokens // 5
+        warn = too_long(persona, self.app.config.context_tokens)
+        self.length_label.configure(foreground="#b00020" if warn else "#666666",
+                                    text=f"Figur ≈ {tokens} Token" + (f" – mehr als {limit} (ein Fünftel des Kontexts): kürzen empfohlen" if warn else ""))
 
     def _collect(self) -> Persona:
         return Persona(
             name=self.name.get().strip(),
             description=self.description.get("1.0", tk.END).strip(),
+            personality=self.personality.get("1.0", tk.END).strip(),
+            scenario=self.scenario.get("1.0", tk.END).strip(),
+            examples=self.examples.get("1.0", tk.END).strip(),
+            card=dict(self.card_saved),
             language=self.language.get().strip() or "Deutsch",
             greeting=self.greeting.get("1.0", tk.END).strip(),
             rules=[r.strip() for r in self.rules.get("1.0", tk.END).splitlines() if r.strip()],
@@ -297,6 +338,114 @@ class PersonaEditor(tk.Toplevel):
         self._refresh_list(persona.id)
         self.app.on_personas_changed(saved=persona.id)
         return persona.id
+
+    # --- Charakterkarten (SillyTavern, Chub, aicharactercards.com, …) ----------------------------------------
+
+    def import_card(self) -> None:
+        path = filedialog.askopenfilename(parent=self, title="Charakterkarte importieren",
+                                          filetypes=[("Charakterkarten", "*.png *.json"), ("Alle Dateien", "*.*")])
+        if path:
+            self.import_card_file(Path(path))
+
+    def import_card_file(self, path: Path, ask: bool = True) -> str | None:
+        """Legt aus einer Karte (PNG oder JSON) einen neuen Companion an (Werkzeuge aus) und zeigt ihn. Ist die Figur sehr lang,
+        wird Kürzen mit der KI angeboten (das Ergebnis steht dann ungespeichert im Formular)."""
+        try:
+            data, image = read_card(path.read_bytes())
+            avatar = encode_avatar(image) if image is not None else ""
+        except (OSError, CardError, AvatarError) as exc:
+            messagebox.showerror("Karte importieren", str(exc), parent=self)
+            return None
+        persona = card_to_persona(data, avatar_data=avatar, language="Deutsch")
+        persona.id = unique_id(persona.name, self.app.personas_dir)
+        save_persona(persona, self.app.personas_dir)
+        self._refresh_list(persona.id)
+        self._load(persona.id)
+        self.app.on_personas_changed(saved=persona.id)
+        if ask and too_long(persona, self.app.config.context_tokens) and messagebox.askyesno(
+                "Figur sehr lang", f"„{persona.name}“ braucht etwa {card_tokens(persona)} Token, mehr als ein Fünftel des Kontexts "
+                f"({self.app.config.context_tokens}). Für Regeln, Werkzeuge und den Verlauf bleibt dann wenig Platz.\n\n"
+                "Jetzt mit der KI kürzen? (Das Ergebnis erscheint im Formular und gilt erst nach „Speichern“.)", parent=self):
+            self.optimize(SHORTEN)
+        return persona.id
+
+    def export_card(self) -> None:
+        persona = self._collect()
+        if not persona.name:
+            messagebox.showwarning("Name fehlt", "Bitte dem Companion einen Namen geben.", parent=self)
+            return
+        path = filedialog.asksaveasfilename(parent=self, title="Als PNG-Karte exportieren", defaultextension=".png",
+                                            initialfile=f"{persona.name}.png", filetypes=[("PNG-Charakterkarte", "*.png")])
+        if path:
+            try:
+                Path(path).write_bytes(self.card_png(persona))
+            except (OSError, AvatarError) as exc:
+                messagebox.showerror("Exportieren", str(exc), parent=self)
+
+    def card_png(self, persona: Persona) -> bytes:
+        """PNG mit Karte (wie SillyTavern): das Avatar-Bild (frisch gewählt oder eingebettet), sonst eine einfarbige Fläche."""
+        from PIL import Image
+        if self.avatar_new is not None:
+            source = Image.open(self.avatar_new)
+        elif persona.avatar_data or self.avatar_data_saved:
+            source = Image.open(io.BytesIO(base64.b64decode(persona.avatar_data or self.avatar_data_saved)))
+        elif persona.avatar and (self.app.personas_dir / persona.avatar).is_file():
+            source = Image.open(self.app.personas_dir / persona.avatar)
+        else:
+            source = Image.new("RGB", (512, 512), (90, 110, 140))
+        buffer = io.BytesIO()
+        with source:
+            source.convert("RGB").save(buffer, "PNG")
+        return write_png(buffer.getvalue(), persona_to_card(persona))
+
+    def optimize(self, mode: str) -> None:
+        """Lässt das eingestellte Chat-Modell die Figur kürzen bzw. verbessern; das Ergebnis kommt ungespeichert ins Formular."""
+        if self.optimizing:
+            return
+        persona = self._collect()
+        if not persona.description:
+            messagebox.showinfo("Optimieren", "Die Beschreibung ist leer.", parent=self)
+            return
+        config = self.app.config
+        self.optimizing = True
+        for button in (self.shorten_btn, self.improve_btn):
+            button.configure(state=tk.DISABLED)
+        self.length_label.configure(text="Das Modell schreibt die Figur um …", foreground="#666666")
+
+        outcome: list[tuple[dict, str]] = []  # Tk darf nur der Hauptthread anfassen: er fragt das Ergebnis ab
+
+        def work() -> None:
+            try:
+                client = ChatClient(config.base_url, config.api_key)
+                text = "".join(e.text for e in client.stream_chat(config.model, optimize_messages(persona, mode), temperature=0.4,
+                                                                  max_tokens=1200) if e.kind == "content")
+                outcome.append((parse_optimized(text), ""))
+            except Exception as exc:  # noqa: BLE001 - jeder Fehler muss die Knöpfe wieder freigeben
+                outcome.append(({}, str(exc) if isinstance(exc, LLMError) else f"Fehler: {exc}"))
+
+        def poll() -> None:
+            if not self.winfo_exists():
+                return
+            if outcome:
+                self._optimized(persona, *outcome[0])
+            else:
+                self.after(100, poll)
+
+        threading.Thread(target=work, daemon=True).start()
+        self.after(100, poll)
+
+    def _optimized(self, before: Persona, result: dict, error: str) -> None:
+        self.optimizing = False
+        for button in (self.shorten_btn, self.improve_btn):
+            button.configure(state=tk.NORMAL)
+        if error or not result.get("description"):
+            self._update_length()
+            messagebox.showerror("Optimieren", error or "Das Modell hat keine brauchbare Beschreibung geliefert.", parent=self)
+            return
+        after = apply_optimized(before, result)
+        self._set_texts(replace(after, rules=self._collect().rules))
+        messagebox.showinfo("Optimieren", f"Vorher etwa {card_tokens(before)} Token, jetzt {card_tokens(after)}.\n"
+                            "Noch nicht gespeichert: „Speichern“ übernimmt das Ergebnis, den Companion neu wählen verwirft es.", parent=self)
 
     def delete(self) -> None:
         if not self.current_id:

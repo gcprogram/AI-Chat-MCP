@@ -582,6 +582,69 @@ class GuiToolsTest(unittest.TestCase):
         self.assertEqual(self.app.session.persona.id, "mia")  # aktiver Companion gelöscht -> Wechsel
         self.assertEqual(str(editor.delete_btn.cget("state")), "disabled")  # letzter Companion nicht löschbar
 
+    def test_editor_imports_exports_and_optimizes_character_cards(self):
+        import base64 as b64
+        import io
+        from types import SimpleNamespace
+
+        from PIL import Image
+
+        from chat_app.character_card import read_card, write_png
+        from chat_app.persona_editor import PersonaEditor
+
+        buffer = io.BytesIO()
+        Image.new("RGB", (80, 80), (200, 30, 30)).save(buffer, "PNG")
+        card = {"spec": "chara_card_v2", "data": {"name": "Seraphina", "description": "{{char}} guards {{user}}. " * 400,
+                                                  "personality": "kind", "first_mes": "Hi {{user}}", "tags": ["fantasy"]}}
+        path = Path(self.tmp.name) / "seraphina.png"
+        path.write_bytes(write_png(buffer.getvalue(), card))
+        editor = PersonaEditor(self.app, select="mia")
+        self.addCleanup(editor.destroy)
+        with mock.patch("chat_app.persona_editor.messagebox.askyesno", return_value=False) as ask:
+            self.assertEqual(editor.import_card_file(path), "seraphina")
+        self.assertEqual(ask.call_count, 1)  # zu lang: Kürzen wurde angeboten
+        saved = load_persona("seraphina", self.personas)
+        self.assertEqual((saved.personality, saved.tools, saved.card), ("kind", [], {"tags": ["fantasy"]}))  # Werkzeuge aus
+        self.assertTrue(saved.avatar_data)
+        self.assertIn("kürzen empfohlen", editor.length_label.cget("text"))
+
+        other = Path(self.tmp.name) / "blue.png"
+        make_png(other, color=(40, 40, 200))
+        self.assertTrue(editor.set_avatar(other))  # Bild tauschen, Prompts bleiben
+        self.assertEqual(editor.save(), "seraphina")
+        swapped = load_persona("seraphina", self.personas)
+        self.assertNotEqual(saved.avatar_data, swapped.avatar_data)
+        self.assertEqual((saved.description, saved.card), (swapped.description, swapped.card))
+
+        data, image = read_card(editor.card_png(editor._collect()))
+        self.assertEqual(("Seraphina", "kind", ["fantasy"]), (data["name"], data["personality"], data["tags"]))
+        with Image.open(io.BytesIO(image)) as img:
+            self.assertEqual(img.getpixel((5, 5))[2] > 150, True)  # das neue (blaue) Bild steckt in der Karte
+
+        answer = "DESCRIPTION: {{char}} hütet den Wald.\nGREETING: Hallo {{user}}!"
+
+        class FakeClient:
+            def __init__(self, *_args):
+                pass
+
+            def stream_chat(self, *_args, **_kwargs):
+                yield SimpleNamespace(kind="content", text=answer)
+
+        with mock.patch("chat_app.persona_editor.ChatClient", FakeClient), \
+                mock.patch("chat_app.persona_editor.messagebox.showinfo") as info:
+            editor.optimize("shorten")
+            deadline = time.time() + 5
+            while editor.optimizing and time.time() < deadline:
+                editor.update()
+                time.sleep(0.01)
+        self.assertEqual(info.call_count, 1)
+        self.assertEqual("{{char}} hütet den Wald.", editor.description.get("1.0", "end").strip())
+        self.assertEqual(("", "Hallo {{user}}!"), (editor.personality.get("1.0", "end").strip(), editor.greeting.get("1.0", "end").strip()))
+        self.assertNotIn("empfohlen", editor.length_label.cget("text"))
+        self.assertEqual(load_persona("seraphina", self.personas).personality, "kind")  # erst Speichern übernimmt
+        self.assertEqual(editor.save(), "seraphina")
+        self.assertEqual(load_persona("seraphina", self.personas).description, "{{char}} hütet den Wald.")
+
 
 def setUpModule():
     # Die zyklische GC darf nicht in einem Streaming-Thread laufen: gibt sie dort Tk-Variablen frei, bricht Tcl ab (Tcl_AsyncDelete)

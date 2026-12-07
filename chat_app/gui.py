@@ -180,7 +180,7 @@ class ChatApp:
         persona = self.session.persona
         self._append(f"{persona.name}: ", "name", "assistant")
         if persona.greeting:
-            self._append(f"{persona.greeting}\n\n", "assistant")
+            self._append(f"{persona.fill(persona.greeting, self.config.user_name)}\n\n", "assistant")
         for message in self.session.history:
             self._show_message(message)
         self._update_context_label()

@@ -52,13 +52,17 @@ BUDGET_KB = 100
 def encode_avatar(source: Path | str, budget_kb: int = BUDGET_KB) -> str:
     """Bild für die Companion-Datei: quadratisch zugeschnitten, JPEG in Base64 mit höchstens budget_kb (Standard 100 KB, also 512 bis 768 Pixel
     je nach Bild). Kleine Bilder werden nicht hochgerechnet. Braucht Pillow (steht in requirements.txt)."""
-    source = Path(source)
-    if not source.is_file():
-        raise AvatarError(f"Bild nicht gefunden: {source}")
+    if isinstance(source, bytes):  # Bild aus einer Charakterkarte (PNG im Speicher)
+        opened = io.BytesIO(source)
+    else:
+        source = Path(source)
+        if not source.is_file():
+            raise AvatarError(f"Bild nicht gefunden: {source}")
+        opened = source
     if Image is None:
         raise AvatarError("Zum Einbetten des Bildes wird Pillow gebraucht: pip install pillow")
     try:
-        with Image.open(source) as img:
+        with Image.open(opened) as img:
             rgba = img.convert("RGBA")
     except (OSError, ValueError) as exc:
         raise AvatarError(f"Bild nicht lesbar: {exc}") from exc
