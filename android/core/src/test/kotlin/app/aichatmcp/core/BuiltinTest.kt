@@ -118,6 +118,9 @@ class BuiltinTest {
         assertEquals(3, server.callTool("search", mapOf("query" to "KI Nachrichten", "count" to 3)).first.lines().count { it[0].isDigit() })
         assertEquals(mapOf("q" to "KI Nachrichten", "kl" to "wt-wt"), forms.single())
         assertTrue(server.callTool("search", mapOf("query" to " ")).second)
+        val blocked = WebsearchServer("websearch") { _, _ -> "<div class=\"anomaly-modal\">Unfortunately, bots use DuckDuckGo too.</div>" }
+            .callTool("search", mapOf("query" to "Manga news"))
+        assertTrue(blocked.second && "bot protection" in blocked.first)
         assertTrue(WebsearchServer("w") { _, _ -> "<html></html>" }.callTool("search", mapOf("query" to "x")).second)
     }
 

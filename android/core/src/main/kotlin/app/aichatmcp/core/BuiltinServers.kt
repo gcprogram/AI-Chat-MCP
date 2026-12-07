@@ -305,6 +305,7 @@ class WebsearchServer(name: String, private val fetcher: Fetcher) : LocalServer(
         val limit = arguments["count"]?.toString()?.toDoubleOrNull()?.toInt()?.coerceIn(1, 8) ?: 5
         val page = fetcher.fetch("https://html.duckduckgo.com/html/", mapOf("q" to query, "kl" to "wt-wt"))
         val results = parseResults(page, limit)
+        if (results.isEmpty() && isBlocked(page)) throw ToolError("The search service asked for a human check (bot protection) and returned no results. Tell the user the web search is currently blocked; do not make up results.")
         if (results.isEmpty()) throw ToolError("No results (or the search service rejected the request).")
         return formatResults(results)
     }
@@ -324,6 +325,12 @@ class WebsearchServer(name: String, private val fetcher: Fetcher) : LocalServer(
                     if (code != null) String(Character.toChars(code)) else m.value
                 }
             }
+        }
+
+        /** Bot-Abfrage von DuckDuckGo statt Treffern: wird nicht umgangen, sondern klar gemeldet (sonst erfand das Modell Ergebnisse). */
+        internal fun isBlocked(page: String): Boolean {
+            val lower = page.lowercase()
+            return "anomaly-modal" in lower || "bots use duckduckgo too" in lower || "complete the following challenge" in lower
         }
 
         internal fun clean(fragment: String) =

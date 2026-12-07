@@ -33,6 +33,13 @@ def parse_results(page, limit):
     return results
 
 
+def is_blocked(page):
+    """DuckDuckGo antwortet Programmen manchmal mit einer Bot-Abfrage statt Treffern (Enten-Bilder anklicken). Die wird nicht umgangen,
+    sondern klar gemeldet: sonst kam eine leere Seite zurück und das Modell erfand Ergebnisse."""
+    lower = page.lower()
+    return "anomaly-modal" in lower or "bots use duckduckgo too" in lower or "complete the following challenge" in lower
+
+
 def format_results(results):
     return "\n".join(f"{i}. {title} ({url})\n   {snippet}".rstrip() for i, (title, url, snippet) in enumerate(results, 1))
 
@@ -47,6 +54,8 @@ def search(arguments):
         limit = 5
     page = fetch("https://html.duckduckgo.com/html/", urlencode({"q": query, "kl": "wt-wt"}).encode())
     results = parse_results(page, limit)
+    if not results and is_blocked(page):
+        raise ToolError("The search service asked for a human check (bot protection) and returned no results. Tell the user the web search is currently blocked; do not make up results.")
     if not results:
         raise ToolError("No results (or the search service rejected the request).")
     return format_results(results)

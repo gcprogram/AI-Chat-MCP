@@ -371,6 +371,12 @@ class SearchServerTest(unittest.TestCase):
         self.assertEqual(len(parse_results(self.PAGE, 2)), 2)
         self.assertTrue(format_results(results).startswith("1. Titel A & Co (https://example.org/a?x=1)\n   Auszug"))
 
+    def test_bot_check_is_reported_not_hidden(self):
+        from websearch_server import is_blocked
+
+        self.assertTrue(is_blocked('<div class="anomaly-modal">Unfortunately, bots use DuckDuckGo too.</div>'))
+        self.assertFalse(is_blocked(self.PAGE))
+
 
 def setUpModule():
     # Die zyklische GC darf nicht in einem Streaming-Thread laufen: gibt sie dort Tk-Variablen frei, bricht Tcl ab (Tcl_AsyncDelete)
