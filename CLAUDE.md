@@ -98,6 +98,9 @@ Modellvergleich fuer Sekretariatsaufgaben gegen LM Studio: `set PYTHONPATH=. && 
   Neue Persona-Felder `personality`, `scenario`, `examples`, `card` (Rest der Karte, unverändert zurück beim Export), nur geschrieben, wenn belegt
   (Kotlin `@EncodeDefault(NEVER)`). Prompt: "Dein Wesen:", "Ausgangslage:", "Beispiele für deinen Ton …" nach der Beschreibung; Platzhalter `{{char}}`/`{{user}}`/`<BOT>`/`<USER>`
   werden erst im Prompt und in der angezeigten Begrüßung gefüllt (`fill_placeholders`/`fillPlaceholders`). Der System-Prompt der Karte wird **nicht** benutzt.
+  Die mitgelieferten Companions (`companions/*.char`, Android `default_persona.json`) nutzen ebenfalls `{{char}}`/`{{user}}` (Name nie im Klartext, Test
+  `test_shipped_companions_use_placeholders`); Rollenanreden wie „Master“, „Chef“, „James“ bleiben. Erste Prompt-Zeile `intro()` (Python und Kotlin):
+  „Du bist <Name>.“ vor der Beschreibung, außer sie beginnt schon mit „Du bist/Ich bin/I am/You are <Name>“ (sonst doppelt).
   Export: V2 mit alten Feldern oben plus `ccv3`; Regeln/Sprache unter `data.extensions.ai_chat_mcp` (Re-Import holt sie zurück und entfernt den Block).
   Import: Werkzeuge aus; Länge = Zeichen/3 (Beschreibung, Wesen, Ausgangslage, Beispiele, Begrüßung), > Kontext/5 → Kürzen anbieten. „Kürzen/Verbessern (KI)“:
   `optimize_messages` (englischer Prompt, Abschnitte DESCRIPTION/GREETING/EXAMPLES, Ergebnis in `persona.language`) → `parse_optimized` → `apply_optimized`

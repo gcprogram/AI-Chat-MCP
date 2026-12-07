@@ -68,7 +68,7 @@ class Persona:
         return fill_placeholders(text, self.name, user_name)
 
     def system_prompt(self, user_name: str, tools_section: str = "") -> str:
-        lines = [f"Du bist {self.name}. {self.fill(self.description, user_name)}"]
+        lines = [intro(self.name, self.fill(self.description, user_name))]
         if self.personality:
             lines.append(f"Dein Wesen: {self.fill(self.personality, user_name)}")
         if self.scenario:
@@ -141,6 +141,18 @@ def fill_placeholders(text: str, char_name: str, user_name: str) -> str:
     def name(match: re.Match) -> str:
         return char_name if (match.group(1) or match.group(2)).lower() in ("char", "bot") else user_name
     return _PLACEHOLDERS.sub(name, text)
+
+
+def intro(char_name: str, description: str) -> str:
+    """Erste Zeile des Prompts: "Du bist <Name>." vor der Beschreibung, außer sie nennt den Namen schon am Anfang
+    ("Du bist {{char}}, …", "I am {{char}}, …"): sonst stünde der Satz doppelt da."""
+    head = description.lstrip().lower()
+    name = char_name.strip().lower()
+    for start in ("du bist ", "ich bin ", "i am ", "you are "):
+        rest = head[len(start):] if head.startswith(start) else ""
+        if name and rest.startswith(name) and not rest[len(name):len(name) + 1].isalnum():
+            return description.strip()
+    return f"Du bist {char_name}. {description}"
 
 
 def example_text(examples: str) -> str:

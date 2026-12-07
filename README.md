@@ -39,7 +39,8 @@ verbietet Protokollzeilen, Monologe und Floskeln und wird bei jeder Anfrage mitg
 Daten (Textblock `chara` = Version 2, `ccv3` = Version 3) oder dieselben Daten als JSON (auch V1 und Pygmalion). Das Bild
 wird zum Avatar, Beschreibung, Wesen, Ausgangslage, Begrüßung und Beispieldialoge bekommen eigene Felder; alles andere
 (Autor, Schlagwörter, Lorebook, eigener System-Prompt der Karte …) bleibt in `card` erhalten und geht beim Export wieder mit.
-Platzhalter wie `{{char}}` und `{{user}}` bleiben in der Datei und werden erst im Prompt durch die Namen ersetzt. Werkzeuge
+Platzhalter wie `{{char}}` und `{{user}}` bleiben in der Datei und werden erst im Prompt durch die Namen ersetzt; die
+mitgelieferten Companions nutzen sie auch (z. B. „Guten Tag, {{user}}.“ in der Begrüßung). Werkzeuge
 sind bei importierten Figuren aus (sie kosten Kontext); man schaltet sie im Editor gezielt ein.
 Das Bild lässt sich danach wie bei jedem Companion austauschen, die Texte bleiben dabei unverändert.
 **Von Adresse…** lädt eine Figur direkt: die Seite einer Figur bei Chub, aicharactercards.com, RisuRealm oder Pygmalion,

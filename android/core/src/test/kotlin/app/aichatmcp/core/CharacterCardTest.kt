@@ -126,6 +126,16 @@ class CharacterCardTest {
     }
 
     @Test
+    fun introNotDoubledWhenDescriptionNamesTheCharacter() {
+        val nyx = Persona(name = "Nyx", description = "Du bist {{char}}, eine Eule.", greeting = "Hallo {{user}}!").systemPrompt("Tom")
+        assertTrue(nyx.startsWith("Du bist Nyx, eine Eule.\n"))
+        assertTrue("deiner Begrüßung begonnen: \"Hallo Tom!\"" in nyx)
+        assertTrue(Persona(name = "Mia", description = "I am {{char}}, a cat.").systemPrompt("Tom").startsWith("I am Mia, a cat.\n"))
+        assertTrue(Persona(name = "Mia", description = "Ich bin Miami-Fan.").systemPrompt("Tom").startsWith("Du bist Mia. Ich bin Miami-Fan.\n"))
+        assertTrue(Persona(name = "Mia", description = "I am a cat.").systemPrompt("Tom").startsWith("Du bist Mia. I am a cat.\n"))
+    }
+
+    @Test
     fun pngExportRoundTrip() {
         val persona = CharacterCard.toPersona(CharacterCard.normalize(v2), language = "English").copy(rules = listOf("Never break character."))
         val source = pngWith(mapOf("chara" to """{"spec": "chara_card_v2", "data": {"name": "Old"}}"""))

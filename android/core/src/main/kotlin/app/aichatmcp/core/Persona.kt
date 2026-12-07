@@ -87,7 +87,7 @@ data class Persona(
 
     fun systemPrompt(userName: String, toolsSection: String = ""): String {
         if (promptOverride.isNotEmpty()) return promptOverride.replace("{user}", userName)
-        val lines = mutableListOf("Du bist $name. ${fill(description, userName)}")
+        val lines = mutableListOf(intro(name, fill(description, userName)))
         if (personality.isNotEmpty()) lines += "Dein Wesen: ${fill(personality, userName)}"
         if (scenario.isNotEmpty()) lines += "Ausgangslage: ${fill(scenario, userName)}"
         if (examples.isNotEmpty()) lines += listOf("", "Beispiele für deinen Ton (nicht wörtlich wiederholen):", exampleText(fill(examples, userName)))
@@ -161,6 +161,18 @@ fun fillPlaceholders(text: String, charName: String, userName: String): String =
         val key = m.groupValues[1].ifEmpty { m.groupValues[2] }.lowercase()
         if (key == "char" || key == "bot") charName else userName
     }
+
+/** Erste Zeile des Prompts: "Du bist <Name>." vor der Beschreibung, außer sie nennt den Namen schon am Anfang
+ *  ("Du bist {{char}}, …", "I am {{char}}, …"): sonst stünde der Satz doppelt da. */
+fun intro(charName: String, description: String): String {
+    val head = description.trimStart().lowercase()
+    val name = charName.trim().lowercase()
+    for (start in listOf("du bist ", "ich bin ", "i am ", "you are ")) {
+        val rest = if (head.startsWith(start)) head.substring(start.length) else ""
+        if (name.isNotEmpty() && rest.startsWith(name) && rest.getOrNull(name.length)?.isLetterOrDigit() != true) return description.trim()
+    }
+    return "Du bist $charName. $description"
+}
 
 /** Beispieldialoge ohne die Trenner <START> und ohne Leerzeilen. */
 fun exampleText(examples: String): String =

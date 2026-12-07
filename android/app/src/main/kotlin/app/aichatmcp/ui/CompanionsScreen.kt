@@ -120,7 +120,7 @@ fun CompanionsScreen(
             if (urlError.isNotEmpty() && !askUrl) Text(urlError, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
         } else key(selected) {
             PersonaForm(
-                initial = if (selected.isEmpty()) Persona(name = "", description = "Du bist eine freundliche, neugierige Gesprächspartnerin.", greeting = "Hallo! Schön, dass du da bist.")
+                initial = if (selected.isEmpty()) Persona(name = "", description = "Du bist {{char}}, eine freundliche, neugierige Gesprächspartnerin.", greeting = "Hallo {{user}}! Schön, dass du da bist.")
                 else vm.loadPersona(selected),
                 available = vm.tools.selectable.ifEmpty { vm.tools.available },
                 running = vm.tools.available.toSet(),
@@ -200,6 +200,11 @@ private fun PersonaForm(
     }
     TextSetting("Name", name, { name = it })
     TextSetting("Beschreibung", description, { description = it }, minLines = 3, maxLines = 8)
+    Text(
+        t("{{char}} becomes the companion's name, {{user}} your name (also in the greeting).",
+            "{{char}} wird durch den Namen des Companions ersetzt, {{user}} durch deinen Namen (auch in der Begrüßung)."),
+        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
     // Länge der Figur und Umschreiben mit dem Chat-Modell (Ergebnis kommt ungespeichert ins Formular)
     val figure = initial.copy(name = name.trim(), description = description.trim(), personality = personality.trim(), scenario = scenario.trim(),
         examples = examples.trim(), greeting = greeting.trim(), language = language.trim().ifEmpty { "Deutsch" })

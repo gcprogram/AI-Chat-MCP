@@ -108,6 +108,8 @@ class PersonaEditor(tk.Toplevel):
 
         self.name = self._entry("Name:", 1)
         self.description = self._text("Beschreibung:", 2, 5)
+        ttk.Label(self.form, text="{{char}} = Name,\n{{user}} = du\n(werden ersetzt)", foreground="#666666",
+                  justify=tk.LEFT).grid(row=3, column=0, sticky="nw", padx=10)
         length = ttk.Frame(self.form)
         length.grid(row=3, column=1, sticky="w", padx=10)
         self.length_label = ttk.Label(length, foreground="#666666")

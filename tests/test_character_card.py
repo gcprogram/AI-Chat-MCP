@@ -2,6 +2,7 @@
 import base64
 import io
 import json
+import re
 import tempfile
 import unittest
 from pathlib import Path
@@ -85,6 +86,24 @@ class MappingTest(unittest.TestCase):
         self.assertEqual("Mia mag Tom.", fill_placeholders("{{Char}} mag {{ user }}.", "Mia", "Tom"))
         plain = Persona(name="Mia", description="Du bist nett.").system_prompt("Tom")
         self.assertTrue(plain.startswith("Du bist Mia. Du bist nett.\n\nRollenregeln:"))  # eigene Companions unverändert
+
+    def test_intro_not_doubled_when_description_names_the_character(self):
+        nyx = Persona(name="Nyx", description="Du bist {{char}}, eine Eule.", greeting="Hallo {{user}}!").system_prompt("Tom")
+        self.assertTrue(nyx.startswith("Du bist Nyx, eine Eule.\n"))
+        self.assertIn("deiner Begrüßung begonnen: \"Hallo Tom!\"", nyx)
+        self.assertTrue(Persona(name="Mia", description="I am {{char}}, a cat.").system_prompt("Tom").startswith("I am Mia, a cat.\n"))
+        self.assertTrue(Persona(name="Mia", description="Ich bin Miami-Fan.").system_prompt("Tom").startswith("Du bist Mia. Ich bin Miami-Fan.\n"))
+        self.assertTrue(Persona(name="Mia", description="I am a cat.").system_prompt("Tom").startswith("Du bist Mia. I am a cat.\n"))
+
+    def test_shipped_companions_use_placeholders(self):
+        for path in sorted((Path(__file__).resolve().parent.parent / "companions").glob("*.char")):
+            persona = load_persona(path.stem, path.parent)
+            with self.subTest(path.name):
+                self.assertIn("{{char}}", persona.description)
+                self.assertNotRegex(persona.description + persona.greeting, rf"\b{re.escape(persona.name)}\b")  # Name nur als Platzhalter
+                prompt = persona.system_prompt("Tom")
+                self.assertNotIn("{{", prompt)
+                self.assertEqual(1, len(re.findall(rf"\b{re.escape(persona.name)}\b", prompt.split("\n")[0])))
 
     def test_png_export_round_trip(self):
         persona = card_to_persona(normalize_card(V2), language="English")
