@@ -2,7 +2,11 @@
 
 Unterstützt: Chub (chub.ai, characterhub.org), aicharactercards.com, RisuRealm, Pygmalion und direkte Links auf eine PNG- oder JSON-Karte.
 JanitorAI fehlt bewusst: Der Download dort läuft über eine Cloudflare-geschützte POST-Schnittstelle von Dritten (jannyai.com).
-Geladen wird nur über http/https, mit Zeit- und Größenbegrenzung; Zugangsdaten braucht keiner dieser Abläufe.
+Geladen wird nur über http/https, mit Zeit- und Größenbegrenzung.
+
+Chub: Zuerst wird die fertige PNG-Karte vom Bildserver geladen (avatars.charhub.io/avatars/<Autor>/<Figur>/chara_card_v2.png, ohne Anmeldung);
+nur wenn das scheitert, die API (api.chub.ai, verweigert einzelne Figuren ohne Anmeldung mit 403). Ein API-Schlüssel des Nutzers geht als Header
+CH-API-KEY ausschließlich an api.chub.ai (siehe make_fetch), nie an andere Server. Die Suche (chub_search) braucht keine Anmeldung.
 """
 from __future__ import annotations
 
@@ -12,7 +16,7 @@ import urllib.error
 import urllib.request
 from dataclasses import dataclass
 from typing import Callable
-from urllib.parse import quote, urlparse
+from urllib.parse import quote, urlencode, urlparse
 
 from .character_card import CardError, normalize_card, read_card
 
@@ -20,6 +24,8 @@ TIMEOUT = 20
 MAX_BYTES = 25 * 1024 * 1024
 USER_AGENT = "AI-Chat-MCP"  # allgemeiner Name, keine Kontaktdaten
 
+CHUB_API_HOST = "api.chub.ai"
+CHUB_KEY_HEADER = "CH-API-KEY"  # Name laut Chub-Frontend; am echten Konto zu prüfen
 CHUB_HOSTS = ("chub.ai", "www.chub.ai", "characterhub.org", "www.characterhub.org", "venus.chub.ai")
 _UUID = re.compile(r"[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}", re.I)
 _RISU = re.compile(r"^/character/([a-f0-9-]+)/?$", re.I)
@@ -81,11 +87,17 @@ def download_url(source: Source) -> str:
     return source.id
 
 
-def http_get(url: str) -> bytes:
+def chub_png_url(chub_id: str) -> str:
+    """Fertige PNG-Karte einer Chub-Figur auf dem Bildserver (ohne Anmeldung)."""
+    creator, project = chub_id.split("/", 1)
+    return f"https://avatars.charhub.io/avatars/{quote(creator)}/{quote(project)}/chara_card_v2.png"
+
+
+def http_get(url: str, headers: dict[str, str] | None = None) -> bytes:
     """GET mit Zeit- und Größenbegrenzung, nur http/https. CardError mit verständlichem Text bei Fehlern."""
     if urlparse(url).scheme not in ("http", "https"):
         raise CardError(f"Nur http/https: {url}")
-    request = urllib.request.Request(url, headers={"User-Agent": USER_AGENT, "Accept": "*/*"})
+    request = urllib.request.Request(url, headers={"User-Agent": USER_AGENT, "Accept": "*/*", **(headers or {})})
     try:
         with urllib.request.urlopen(request, timeout=TIMEOUT) as response:  # noqa: S310 - Schema oben geprüft
             data = response.read(MAX_BYTES + 1)
@@ -97,6 +109,14 @@ def http_get(url: str) -> bytes:
     if len(data) > MAX_BYTES:
         raise CardError("Die Datei ist größer als 25 MB.")
     return data
+
+
+def make_fetch(chub_key: str = "") -> Fetch:
+    """Abruf, der den Chub-Schlüssel (falls vorhanden) nur bei api.chub.ai mitschickt."""
+    def fetch(url: str) -> bytes:
+        host = (urlparse(url).hostname or "").lower()
+        return http_get(url, {CHUB_KEY_HEADER: chub_key} if chub_key and host == CHUB_API_HOST else None)
+    return fetch
 
 
 def _json(data: bytes, what: str) -> dict:
@@ -130,12 +150,17 @@ def chub_card(metadata: dict, creator: str) -> dict:
 def fetch_card(url: str, fetch: Fetch = http_get) -> tuple[dict, bytes | None]:
     """Lädt die Karte hinter einer Adresse: (Kartenfelder, Bild oder None). Das Bild kann PNG, JPEG oder WebP sein."""
     source = resolve(url)
+    if source.kind == "chub":
+        try:
+            return read_card(fetch(chub_png_url(source.id)))  # fertige Karte vom Bildserver
+        except CardError:
+            pass  # fehlt oder ohne Kartendaten: über die API
     try:
         first = fetch(download_url(source))
     except CardError as exc:
         if source.kind == "chub" and ("401" in str(exc) or "403" in str(exc)):
-            raise CardError(f"{exc}\nChub gibt diese Figur ohne Anmeldung nicht heraus. Ausweg: auf chub.ai die Karte als PNG herunterladen "
-                            "und mit „Karte importieren…“ als Datei laden.") from None
+            raise CardError(f"{exc}\nChub gibt diese Figur ohne Anmeldung nicht heraus. Abhilfe: den eigenen Chub-API-Schlüssel unter „Zugangsdaten…“ "
+                            "eintragen, oder auf chub.ai die Karte als PNG herunterladen und mit „Karte importieren…“ als Datei laden.") from None
         raise
     if source.kind == "chub":
         metadata = _json(first, "Chub")
@@ -154,6 +179,59 @@ def fetch_card(url: str, fetch: Fetch = http_get) -> tuple[dict, bytes | None]:
             raise CardError("Unter der Adresse liegt eine Webseite, keine Karte. Bitte den Link auf die PNG- oder JSON-Datei nehmen "
                             "(oder die Seite einer Figur bei Chub, aicharactercards.com, RisuRealm oder Pygmalion).") from None
         raise
+
+
+@dataclass
+class ChubHit:
+    """Ein Suchtreffer bei Chub (Felder aus api.chub.ai/search, data.nodes)."""
+    name: str
+    full_path: str
+    tagline: str
+    avatar_url: str
+    stars: int
+    chats: int
+    tokens: int
+    nsfw: bool
+    topics: list[str]
+
+    @property
+    def url(self) -> str:
+        return f"https://chub.ai/characters/{self.full_path}"
+
+
+NSFW_TOPICS = {"nsfw", "nsfl"}
+CHUB_SORTS = {"download_count": "Beliebt", "star_count": "Sterne", "last_activity_at": "Neu"}
+
+
+def chub_search_url(query: str, page: int = 1, nsfw: bool = False, sort: str = "download_count", first: int = 24) -> str:
+    params = {"search": query.strip(), "first": first, "page": max(1, page), "sort": sort if sort in CHUB_SORTS else "download_count",
+              "asc": "false", "nsfw": "true" if nsfw else "false", "nsfl": "false", "include_forks": "false"}
+    return f"https://{CHUB_API_HOST}/search?" + urlencode(params)
+
+
+def parse_chub_search(data: bytes, allow_nsfw: bool = False) -> tuple[list[ChubHit], int]:
+    """Treffer und Gesamtzahl. Mit Inhaltsfilter (allow_nsfw=False) fallen zusätzlich Treffer mit NSFW-Bild oder -Schlagwort weg,
+    denn nicht jeder Autor setzt das Kennzeichen, nach dem der Server filtert."""
+    obj = _json(data, "Chub-Suche")
+    block = obj.get("data") if isinstance(obj.get("data"), dict) else obj
+    hits = []
+    for node in block.get("nodes") or []:
+        if not isinstance(node, dict) or not isinstance(node.get("fullPath"), str):
+            continue
+        topics = [str(t) for t in node.get("topics") or [] if isinstance(t, str)]
+        nsfw = bool(node.get("nsfw_image")) or any(t.lower() in NSFW_TOPICS for t in topics)
+        if nsfw and not allow_nsfw:
+            continue
+        hits.append(ChubHit(name=str(node.get("name") or node["fullPath"]), full_path=node["fullPath"], tagline=str(node.get("tagline") or ""),
+                            avatar_url=str(node.get("avatar_url") or ""), stars=int(node.get("starCount") or 0), chats=int(node.get("nChats") or 0),
+                            tokens=int(node.get("nTokens") or 0), nsfw=nsfw, topics=topics))
+    count = block.get("count")
+    return hits, int(count) if isinstance(count, int) else len(hits)
+
+
+def chub_search(query: str, page: int = 1, allow_nsfw: bool = False, sort: str = "download_count", fetch: Fetch = http_get) -> tuple[list[ChubHit], int]:
+    """Sucht Figuren bei Chub. Standard: Inhaltsfilter an (keine NSFW-Figuren)."""
+    return parse_chub_search(fetch(chub_search_url(query, page, allow_nsfw, sort)), allow_nsfw)
 
 
 def _optional_image(url, fetch: Fetch) -> bytes | None:

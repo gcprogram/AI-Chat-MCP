@@ -43,8 +43,12 @@ Platzhalter wie `{{char}}` und `{{user}}` bleiben in der Datei und werden erst i
 sind bei importierten Figuren aus (sie kosten Kontext); man schaltet sie im Editor gezielt ein.
 Das Bild lässt sich danach wie bei jedem Companion austauschen, die Texte bleiben dabei unverändert.
 **Von Adresse…** lädt eine Figur direkt: die Seite einer Figur bei Chub, aicharactercards.com, RisuRealm oder Pygmalion,
-oder ein Link auf eine PNG-/JSON-Karte (JanitorAI nicht: dort die PNG herunterladen). Chub verweigert manche Figuren ohne Anmeldung (403);
-dann hilft der Umweg über die heruntergeladene PNG.
+oder ein Link auf eine PNG-/JSON-Karte (JanitorAI nicht: dort die PNG herunterladen). Bei Chub wird zuerst die fertige PNG-Karte vom
+Bildserver geladen, das geht ohne Anmeldung.
+**Chub durchsuchen…** sucht Figuren bei Chub (ohne Anmeldung) und importiert den gewählten Treffer. Der **Inhaltsfilter** ist
+standardmäßig an: Er blendet NSFW-Figuren aus (Kennzeichen des Servers plus NSFW-Bild/-Schlagwort); abschalten geht per Häkchen.
+**Zugangsdaten…** speichert den eigenen Chub-API-Schlüssel **verschlüsselt** (PC: Windows-DPAPI, Datei `credentials.bin`, an das
+Windows-Konto gebunden; App: Android Keystore). Er wird nur an `api.chub.ai` geschickt und nie angezeigt.
 **Als PNG-Karte exportieren** schreibt Bild und Figur im Format von SillyTavern (V2 und V3); Regeln und Sprache dieser App
 stehen unter `extensions.ai_chat_mcp` und kommen beim erneuten Import zurück.
 Der Editor zeigt die geschätzte Länge der Figur. Braucht sie mehr als ein Fünftel des Kontexts, bietet der Import an, sie zu kürzen;

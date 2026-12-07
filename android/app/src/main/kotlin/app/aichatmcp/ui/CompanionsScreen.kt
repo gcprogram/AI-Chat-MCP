@@ -45,6 +45,9 @@ fun CompanionsScreen(
     var askUrl by remember { mutableStateOf(false) }
     var cardUrl by remember { mutableStateOf("") }
     var urlError by remember { mutableStateOf("") }
+    var showSearch by remember { mutableStateOf(false) }
+    var askKey by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { vm.refreshCredentials() }
     // Ein Import macht den neuen Companion aktiv (vm.persona): das Formular muss ihn zeigen, sonst bleibt der alte darin stehen
     // (mit seinen Werkzeugen) und ein Speichern würde den alten überschreiben.
     LaunchedEffect(vm.persona.id) { if (vm.persona.id.isNotEmpty()) selected = vm.persona.id }
@@ -58,6 +61,8 @@ fun CompanionsScreen(
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedButton(onClick = onImport) { Text("Datei importieren") }
             OutlinedButton(onClick = { urlError = ""; askUrl = true }, enabled = !vm.cardLoading) { Text(if (vm.cardLoading) "Lädt …" else "Von Adresse…") }
+            OutlinedButton(onClick = { showSearch = !showSearch }) { Text(if (showSearch) "Suche schließen" else "Chub durchsuchen…") }
+            OutlinedButton(onClick = { askKey = true }) { Text("Zugangsdaten…") }
             OutlinedButton(onClick = onImportFolder) { Text("Ordner importieren…") }
             OutlinedButton(onClick = { onExport(selected) }, enabled = selected.isNotEmpty()) { Text("Exportieren") }
             OutlinedButton(onClick = { onExportCard(selected) }, enabled = selected.isNotEmpty()) { Text("Als PNG-Karte") }
@@ -71,6 +76,7 @@ fun CompanionsScreen(
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.outline,
         )
         if (vm.companionNote.isNotEmpty()) Text(vm.companionNote, style = MaterialTheme.typography.bodySmall)
+        if (askKey) CredentialsDialog(vm.hasChubKey, onSave = vm::setChubKey, onClose = { askKey = false })
         if (askUrl) {
             AlertDialog(
                 onDismissRequest = { askUrl = false },
@@ -107,7 +113,12 @@ fun CompanionsScreen(
                 dismissButton = { TextButton(onClick = { vm.shortenOffer = "" }) { Text("Nicht jetzt") } },
             )
         }
-        key(selected) {
+        if (showSearch) {
+            ChubSearchPanel(vm) { hit ->
+                vm.importPersonaUrl(hit.url) { error -> if (error == null) showSearch = false else urlError = error }
+            }
+            if (urlError.isNotEmpty() && !askUrl) Text(urlError, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+        } else key(selected) {
             PersonaForm(
                 initial = if (selected.isEmpty()) Persona(name = "", description = "Du bist eine freundliche, neugierige Gesprächspartnerin.", greeting = "Hallo! Schön, dass du da bist.")
                 else vm.loadPersona(selected),

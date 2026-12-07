@@ -12,6 +12,7 @@ from tkinter import filedialog, messagebox, simpledialog, ttk
 
 from .avatar import FILE_TYPES, AvatarError, AvatarView, encode_avatar, load_photo
 from .card_sources import fetch_card
+from .chub_search import ChubSearchWindow, CredentialsDialog, chub_fetch
 from .character_card import (IMPROVE, SHORTEN, CardError, apply_optimized, card_to_persona, card_tokens, optimize_messages,
                              parse_optimized, persona_to_card, read_card, too_long, write_png)
 from .config import MCP_CONFIG_PATH
@@ -44,8 +45,12 @@ class PersonaEditor(tk.Toplevel):
         self.card_saved: dict = {}  # übrige Felder einer importierten Charakterkarte (gehen beim PNG-Export wieder mit)
         self.optimizing = False
 
-        top = ttk.Frame(self)
-        top.grid(row=0, column=0, columnspan=2, sticky="we", padx=10, pady=8)
+        header = ttk.Frame(self)
+        header.grid(row=0, column=0, columnspan=2, sticky="we", padx=10, pady=8)
+        top = ttk.Frame(header)
+        top.pack(side=tk.TOP, anchor="w")
+        cards = ttk.Frame(header)  # Charakterkarten (SillyTavern & Co.) in einer zweiten Zeile
+        cards.pack(side=tk.TOP, anchor="w", pady=(6, 0))
         ttk.Label(top, text="Companion:").pack(side=tk.LEFT)
         self.combo = ttk.Combobox(top, state="readonly", width=24)
         self.combo.pack(side=tk.LEFT, padx=5)
@@ -53,10 +58,13 @@ class PersonaEditor(tk.Toplevel):
         ttk.Button(top, text="Neu", command=self.new).pack(side=tk.LEFT, padx=5)
         self.delete_btn = ttk.Button(top, text="Löschen", command=self.delete)
         self.delete_btn.pack(side=tk.LEFT)
-        ttk.Button(top, text="Karte importieren…", command=self.import_card).pack(side=tk.LEFT, padx=(15, 5))
-        self.url_btn = ttk.Button(top, text="Von Adresse…", command=self.import_card_url)
+        ttk.Label(cards, text="Charakterkarten:").pack(side=tk.LEFT)
+        ttk.Button(cards, text="Datei…", command=self.import_card).pack(side=tk.LEFT, padx=(5, 5))
+        self.url_btn = ttk.Button(cards, text="Von Adresse…", command=self.import_card_url)
         self.url_btn.pack(side=tk.LEFT, padx=(0, 5))
-        ttk.Button(top, text="Als PNG-Karte exportieren…", command=self.export_card).pack(side=tk.LEFT)
+        ttk.Button(cards, text="Chub durchsuchen…", command=lambda: ChubSearchWindow(self)).pack(side=tk.LEFT, padx=(0, 5))
+        ttk.Button(cards, text="Als PNG exportieren…", command=self.export_card).pack(side=tk.LEFT, padx=(0, 5))
+        ttk.Button(cards, text="Zugangsdaten…", command=lambda: CredentialsDialog(self)).pack(side=tk.LEFT)
 
         self.name = self._entry("Name:", 1)
         self.description = self._text("Beschreibung:", 2, 5)
@@ -372,10 +380,11 @@ class PersonaEditor(tk.Toplevel):
         self.url_btn.configure(state=tk.DISABLED)
         self.length_label.configure(text="Lade die Karte …", foreground="#666666")
         outcome: list = []
+        fetch = chub_fetch()  # mit dem gespeicherten Chub-Schlüssel, falls vorhanden
 
         def work() -> None:
             try:
-                outcome.append(fetch_card(url))
+                outcome.append(fetch_card(url, fetch))
             except Exception as exc:  # noqa: BLE001 - jeder Fehler muss im Fenster ankommen
                 outcome.append(exc)
 

@@ -105,7 +105,17 @@ Modellvergleich fuer Sekretariatsaufgaben gegen LM Studio: `set PYTHONPATH=. && 
   (`server.pygmalion.chat/api/export/character/<uuid>/v2`, Bild aus `data.avatar`) und direkte Links; JanitorAI abgelehnt. Nur http/https, 20 s, 25 MB,
   User-Agent "AI-Chat-MCP". Fehlt das Bild, kommt die Figur ohne Avatar. **Echter Test 07.12.:** Chub-Suche (`api.chub.ai/search`) antwortet,
   `api/characters/…?full=true` aber mit **403** (vermutlich Anmeldung/API-Schlüssel nötig, gehört zu Stufe 3); die Meldung nennt den Umweg über die PNG.
-  Andere Portale nicht echt geprüft. Geplant (Stufe 3): Chub-Suche mit NSFW-Filter (Standard an), Zugangsdaten verschlüsselt.
+  Andere Portale nicht echt geprüft.
+- **Chub ohne Anmeldung:** `max_res_url` = `avatars.charhub.io/avatars/<autor>/<figur>/chara_card_v2.png` ist eine **vollständige PNG-Karte** (geprüft 07.12.);
+  `fetch_card`/`CardSources.fetch` laden sie zuerst (`chub_png_url`/`chubPngUrl`), die API nur als Rückfall. Damit ging die zuvor gesperrte Figur.
+- **Chub-Suche** (`chub_search`/`CardSources.search`, `api.chub.ai/search?search=&first=24&page=&sort=download_count|star_count|last_activity_at&asc=false&nsfw=&nsfl=false&include_forks=false`,
+  Antwort `data.count`, `data.nodes[]` mit `name`, `fullPath`, `tagline`, `starCount`, `nChats`, `nTokens`, `topics`, `nsfw_image`, `avatar_url`), ohne Anmeldung.
+  Inhaltsfilter Standard an: `nsfw=false` **und** clientseitig Treffer mit `nsfw_image` oder Schlagwort NSFW/NSFL weg. PC: `chat_app/chub_search.py` (`ChubSearchWindow`),
+  App: `ui/ChubSearch.kt` (`ChubSearchPanel` auf der Companion-Seite statt des Formulars), `ChatViewModel.searchChub`.
+- **Zugangsdaten verschlüsselt:** PC `chat_app/credentials.py` (DPAPI über ctypes, Entropie "AI-Chat-MCP credentials v1", `credentials.bin` neben config.json, gitignored;
+  außerhalb von Windows wird Speichern abgelehnt), Dialog `CredentialsDialog`. App `CredentialStore.kt` (Keystore AES-256/GCM, Alias `aichatmcp_credentials`,
+  `filesDir/credentials.bin`, IV + Chiffrat). Bisher nur `chub_api_key`; geht als Header `CH-API-KEY` **nur** an `api.chub.ai` (`make_fetch`, `CardSources.OkHttp(chubKey)`).
+  **Header-Name nicht offiziell belegt** (Chub-Doku/Swagger nicht abrufbar): mit dem Schlüssel des Benutzers prüfen. Keystore-Ablage nur kompiliert, nicht auf dem Gerät geprüft.
 - Tests mit Tk: Variablen des Editors vorher im Hauptthread per `gc.collect` freigeben (sonst `Tcl_AsyncDelete`-Abbruch,
   wenn ein Streaming-Thread die GC auslöst).
 

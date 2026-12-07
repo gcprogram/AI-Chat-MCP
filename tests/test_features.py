@@ -696,6 +696,56 @@ class GuiToolsTest(unittest.TestCase):
         self.assertIn("404", error.call_args[0][1])
         self.assertEqual(str(editor.url_btn.cget("state")), "normal")
 
+    def test_chub_search_window_and_credentials_dialog(self):
+        from chat_app import credentials
+        from chat_app.chub_search import ChubSearchWindow, CredentialsDialog
+        from chat_app.persona_editor import PersonaEditor
+
+        nodes = [{"name": "Knight", "fullPath": "p/knight", "tagline": "Tank.", "starCount": 3, "nChats": 4, "nTokens": 5, "topics": []},
+                 {"name": "Spicy", "fullPath": "p/spicy", "topics": ["NSFW"]}]
+        urls = []
+
+        def fetch(url: str) -> bytes:
+            urls.append(url)
+            return json.dumps({"data": {"count": 30, "nodes": nodes}}).encode()
+
+        editor = PersonaEditor(self.app, select="mia")
+        self.addCleanup(editor.destroy)
+        window = ChubSearchWindow(editor)
+        self.assertTrue(window.filter.get())  # Inhaltsfilter standardmäßig an
+        window.query.insert(0, "knight")
+
+        def run() -> None:
+            done: list = []
+            window.search(1, fetch=fetch, on_done=lambda: done.append(1))
+            deadline = time.time() + 5
+            while not done and time.time() < deadline:
+                window.update()
+                time.sleep(0.01)
+
+        run()
+        self.assertIn("nsfw=false", urls[-1])
+        self.assertEqual([("Knight", "Tank.")], [tuple(window.tree.item(i, "values")[:2]) for i in window.tree.get_children()])
+        self.assertEqual(str(window.next_btn.cget("state")), "normal")  # 30 Treffer, 24 je Seite
+        window.filter.set(False)
+        run()
+        self.assertIn("nsfw=true", urls[-1])
+        self.assertEqual(2, len(window.tree.get_children()))
+        window.tree.selection_set("0")
+        with mock.patch.object(editor, "import_card_from") as imported:
+            window.import_selected()
+        imported.assert_called_once_with("https://chub.ai/characters/p/knight")
+
+        if credentials.available():
+            path = Path(self.tmp.name) / "credentials.bin"
+            with mock.patch.object(credentials, "CREDENTIALS_PATH", path):
+                dialog = CredentialsDialog(editor)
+                dialog.chub.insert(0, "abc")
+                self.assertTrue(dialog.save())
+                self.assertEqual("abc", credentials.get(credentials.CHUB_API_KEY))
+                CredentialsDialog(editor).remove()
+                self.assertFalse(path.exists())
+
 
 def setUpModule():
     # Die zyklische GC darf nicht in einem Streaming-Thread laufen: gibt sie dort Tk-Variablen frei, bricht Tcl ab (Tcl_AsyncDelete)

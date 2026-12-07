@@ -83,7 +83,10 @@ class CardSourcesTest {
         )
         assertEquals(JsonArray(listOf(JsonPrimitive("fantasy"))), read.data["tags"])
         assertContentEquals(jpeg, read.png)
-        assertEquals(2, calls.size)
+        assertEquals(
+            listOf("https://avatars.charhub.io/avatars/someone/seraphina/chara_card_v2.png", api, "https://avatars.charhub.io/a/b/chara_card_v2.png"),
+            calls,
+        )
         assertNull(CardSources.fetch("https://chub.ai/characters/someone/seraphina", fake(mapOf(api to chub.toByteArray()))).png)
         val forbidden = assertFailsWith<CardException> {
             CardSources.fetch("https://chub.ai/characters/someone/seraphina") { url -> throw CardException("Der Server meldet 403 (Forbidden) für $url") }
@@ -114,6 +117,66 @@ class CardSourcesTest {
             CardSources.fetch("https://example.org/page", fake(mapOf("https://example.org/page" to "<!DOCTYPE html><html></html>".toByteArray())))
         }
         assertTrue("Webseite" in page.message.orEmpty())
+    }
+
+    @Test
+    fun chubPngFromImageServerNeedsNoApi() {
+        val calls = mutableListOf<String>()
+        val read = CardSources.fetch(
+            "https://chub.ai/characters/someone/bob",
+            fake(mapOf("https://avatars.charhub.io/avatars/someone/bob/chara_card_v2.png" to cardPng("Bob")), calls),
+        )
+        assertEquals("Bob", str(read.data, "name"))
+        assertTrue(CharacterCard.isPng(read.png!!))
+        assertEquals(1, calls.size) // die API (403 ohne Anmeldung) wird gar nicht gefragt
+    }
+
+    private val search = """
+        {"data": {"count": 1134, "nodes": [
+          {"name": "Knight", "fullPath": "planewalker/knight-2460a675", "tagline": "Tank.", "starCount": 261, "nChats": 645, "nTokens": 877,
+           "topics": ["Fantasy", "Male"], "nsfw_image": false, "avatar_url": "https://avatars.charhub.io/avatars/planewalker/knight-2460a675/avatar.webp"},
+          {"name": "Spicy", "fullPath": "a/spicy", "topics": ["NSFW"], "nsfw_image": false},
+          {"name": "Pic", "fullPath": "a/pic", "topics": [], "nsfw_image": true},
+          {"name": "Kaputt"}
+        ]}}
+    """.trimIndent()
+
+    @Test
+    fun searchUrlAndParseWithContentFilter() {
+        val url = CardSources.searchUrl(" Ritter & Co ", page = 2)
+        assertTrue(url.startsWith("https://api.chub.ai/search?"), url)
+        for (part in listOf("search=Ritter+%26+Co", "page=2", "nsfw=false", "nsfl=false", "sort=download_count")) assertTrue(part in url, part)
+        assertTrue("nsfw=true" in CardSources.searchUrl("x", nsfw = true))
+        assertTrue("sort=download_count" in CardSources.searchUrl("x", sort = "kaputt"))
+        val calls = mutableListOf<String>()
+        val http = CardSources.Http { calls += it; search.toByteArray() }
+        val filtered = CardSources.search("knight", http)
+        assertEquals(listOf("Knight") to 1134, filtered.hits.map { it.name } to filtered.count)
+        val knight = filtered.hits[0]
+        assertEquals(
+            listOf<Any>("https://chub.ai/characters/planewalker/knight-2460a675", 261, 645, 877, "Tank."),
+            listOf<Any>(knight.url, knight.stars, knight.chats, knight.tokens, knight.tagline),
+        )
+        assertTrue("nsfw=false" in calls[0])
+        val all = CardSources.search("knight", http, allowNsfw = true)
+        assertEquals(listOf("Knight", "Spicy", "Pic"), all.hits.map { it.name })
+        assertEquals(listOf(false, true, true), all.hits.map { it.nsfw })
+    }
+
+    @Test
+    fun keyGoesOnlyToChubApi() {
+        val server = MockWebServer()
+        repeat(2) { server.enqueue(MockResponse().setBody("x")) }
+        server.start()
+        try {
+            // Der lokale Server ist nicht api.chub.ai: der Schlüssel darf dort nicht ankommen
+            CardSources.OkHttp(chubKey = "geheim").get(server.url("/a").toString())
+            assertNull(server.takeRequest().getHeader(CardSources.CHUB_KEY_HEADER))
+            CardSources.OkHttp().get(server.url("/b").toString())
+            assertNull(server.takeRequest().getHeader(CardSources.CHUB_KEY_HEADER))
+        } finally {
+            server.shutdown()
+        }
     }
 
     @Test

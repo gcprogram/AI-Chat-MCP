@@ -2728,7 +2728,7 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             val result = withContext(Dispatchers.IO) {
                 try {
-                    Result.success(CardSources.fetch(url, CardSources.OkHttp()))
+                    Result.success(CardSources.fetch(url, cardHttp()))
                 } catch (e: Exception) {
                     Result.failure(e)
                 }
@@ -2736,6 +2736,59 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
             cardLoading = false
             result.onSuccess { addCard(it); onDone(null) }
                 .onFailure { onDone(if (it is CardException) it.message else "Fehler: ${it.message}") }
+        }
+    }
+
+    // --- Zugangsdaten und Chub-Suche ---------------------------------------------------------------------------
+
+    private val credentials by lazy { CredentialStore(File(getApplication<Application>().filesDir, "credentials.bin")) }
+
+    /** Ist ein Chub-API-Schlüssel gespeichert? (Der Wert selbst wird nie angezeigt.) */
+    var hasChubKey by mutableStateOf(false)
+        private set
+
+    fun refreshCredentials() {
+        viewModelScope.launch { hasChubKey = withContext(Dispatchers.IO) { credentials.get(CredentialStore.CHUB_API_KEY).isNotEmpty() } }
+    }
+
+    /** Speichert (leer = löscht) den Chub-API-Schlüssel verschlüsselt; er geht nur an api.chub.ai. */
+    fun setChubKey(value: String) {
+        viewModelScope.launch {
+            hasChubKey = withContext(Dispatchers.IO) {
+                credentials.put(CredentialStore.CHUB_API_KEY, value)
+                credentials.get(CredentialStore.CHUB_API_KEY).isNotEmpty()
+            }
+        }
+    }
+
+    /** Abruf für Karten und Suche, mit dem gespeicherten Chub-Schlüssel (nur im Hintergrund aufrufen: Keystore). */
+    private fun cardHttp() = CardSources.OkHttp(chubKey = credentials.get(CredentialStore.CHUB_API_KEY))
+
+    var chubResults by mutableStateOf<CardSources.ChubResults?>(null)
+        private set
+    var chubPage by mutableStateOf(1)
+        private set
+    var chubSearching by mutableStateOf(false)
+        private set
+    var chubError by mutableStateOf("")
+        private set
+
+    /** Sucht bei Chub (Inhaltsfilter: [allowNsfw] = false, Standard). */
+    fun searchChub(query: String, page: Int, allowNsfw: Boolean, sort: String) {
+        if (chubSearching || page < 1) return
+        chubSearching = true
+        chubError = ""
+        viewModelScope.launch {
+            val result = withContext(Dispatchers.IO) {
+                try {
+                    Result.success(CardSources.search(query, cardHttp(), page, allowNsfw, sort))
+                } catch (e: Exception) {
+                    Result.failure(e)
+                }
+            }
+            chubSearching = false
+            result.onSuccess { chubResults = it; chubPage = page }
+                .onFailure { chubError = if (it is CardException) it.message.orEmpty() else "Fehler: ${it.message}" }
         }
     }
 

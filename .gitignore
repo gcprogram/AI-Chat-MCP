@@ -2,6 +2,8 @@
 .venv
 __pycache__
 config.json
+# Zugangsdaten der Portale (verschluesselt, trotzdem nie ins Repo)
+credentials.bin
 mcp_servers.json
 chats/
 *.txt
