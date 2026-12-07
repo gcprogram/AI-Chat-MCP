@@ -3,12 +3,14 @@ from __future__ import annotations
 
 import json
 import logging
+import sys
 from dataclasses import asdict, dataclass, field, fields
 from pathlib import Path
 
 log = logging.getLogger(__name__)
 
-APP_DIR = Path(__file__).resolve().parent.parent
+# Gepackte Exe (PyInstaller): Daten neben der Exe, nicht im temporaeren Entpackordner
+APP_DIR = Path(sys.executable).resolve().parent if getattr(sys, "frozen", False) else Path(__file__).resolve().parent.parent
 CONFIG_PATH = APP_DIR / "config.json"
 MCP_CONFIG_PATH = APP_DIR / "mcp_servers.json"
 CHATS_DIR = APP_DIR / "chats"
