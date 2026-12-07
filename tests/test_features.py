@@ -645,6 +645,57 @@ class GuiToolsTest(unittest.TestCase):
         self.assertEqual(editor.save(), "seraphina")
         self.assertEqual(load_persona("seraphina", self.personas).description, "{{char}} hütet den Wald.")
 
+    def test_editor_imports_card_from_address(self):
+        import io
+
+        from PIL import Image
+
+        from chat_app.character_card import write_png
+        from chat_app.persona_editor import PersonaEditor
+
+        buffer = io.BytesIO()
+        Image.new("RGB", (40, 40), (10, 160, 10)).save(buffer, "PNG")
+        body = write_png(buffer.getvalue(), {"spec": "chara_card_v2", "data": {"name": "Linus", "description": "Ein Leuchtturmwärter."}})
+
+        class Handler(BaseHTTPRequestHandler):
+            def do_GET(self):  # noqa: N802
+                if self.path != "/linus.png":
+                    self.send_error(404)
+                    return
+                self.send_response(200)
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+
+            def log_message(self, *_args):
+                pass
+
+        server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+        base = f"http://127.0.0.1:{server.server_address[1]}"
+        editor = PersonaEditor(self.app, select="mia")
+        self.addCleanup(editor.destroy)
+
+        def run(url: str) -> list:
+            done: list = []
+            editor.import_card_from(url, ask=False, on_done=done.append)
+            deadline = time.time() + 10
+            while not done and time.time() < deadline:
+                editor.update()
+                time.sleep(0.01)
+            return done
+
+        self.assertEqual(["linus"], run(f"{base}/linus.png"))
+        linus = load_persona("linus", self.personas)
+        self.assertEqual(("Linus", "Ein Leuchtturmwärter.", []), (linus.name, linus.description, linus.tools))
+        self.assertTrue(linus.avatar_data)
+        with mock.patch("chat_app.persona_editor.messagebox.showerror") as error:
+            self.assertEqual([None], run(f"{base}/fehlt.png"))
+        self.assertIn("404", error.call_args[0][1])
+        self.assertEqual(str(editor.url_btn.cget("state")), "normal")
+
 
 def setUpModule():
     # Die zyklische GC darf nicht in einem Streaming-Thread laufen: gibt sie dort Tk-Variablen frei, bricht Tcl ab (Tcl_AsyncDelete)

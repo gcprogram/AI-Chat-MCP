@@ -8,9 +8,10 @@ import threading
 import tkinter as tk
 from dataclasses import replace
 from pathlib import Path
-from tkinter import filedialog, messagebox, ttk
+from tkinter import filedialog, messagebox, simpledialog, ttk
 
 from .avatar import FILE_TYPES, AvatarError, AvatarView, encode_avatar, load_photo
+from .card_sources import fetch_card
 from .character_card import (IMPROVE, SHORTEN, CardError, apply_optimized, card_to_persona, card_tokens, optimize_messages,
                              parse_optimized, persona_to_card, read_card, too_long, write_png)
 from .config import MCP_CONFIG_PATH
@@ -53,6 +54,8 @@ class PersonaEditor(tk.Toplevel):
         self.delete_btn = ttk.Button(top, text="Löschen", command=self.delete)
         self.delete_btn.pack(side=tk.LEFT)
         ttk.Button(top, text="Karte importieren…", command=self.import_card).pack(side=tk.LEFT, padx=(15, 5))
+        self.url_btn = ttk.Button(top, text="Von Adresse…", command=self.import_card_url)
+        self.url_btn.pack(side=tk.LEFT, padx=(0, 5))
         ttk.Button(top, text="Als PNG-Karte exportieren…", command=self.export_card).pack(side=tk.LEFT)
 
         self.name = self._entry("Name:", 1)
@@ -352,10 +355,54 @@ class PersonaEditor(tk.Toplevel):
         wird Kürzen mit der KI angeboten (das Ergebnis steht dann ungespeichert im Formular)."""
         try:
             data, image = read_card(path.read_bytes())
-            avatar = encode_avatar(image) if image is not None else ""
-        except (OSError, CardError, AvatarError) as exc:
+        except (OSError, CardError) as exc:
             messagebox.showerror("Karte importieren", str(exc), parent=self)
             return None
+        return self._add_card(data, image, ask)
+
+    def import_card_url(self) -> None:
+        url = simpledialog.askstring(
+            "Karte von Adresse importieren", "Adresse der Figur (Chub, aicharactercards.com, RisuRealm, Pygmalion) oder Link auf eine PNG-/JSON-Karte:",
+            parent=self)
+        if url and url.strip():
+            self.import_card_from(url.strip())
+
+    def import_card_from(self, url: str, ask: bool = True, on_done=None) -> None:
+        """Lädt die Karte im Hintergrund und legt danach den Companion an (wie beim Datei-Import). on_done(Kennung oder None) für Tests."""
+        self.url_btn.configure(state=tk.DISABLED)
+        self.length_label.configure(text="Lade die Karte …", foreground="#666666")
+        outcome: list = []
+
+        def work() -> None:
+            try:
+                outcome.append(fetch_card(url))
+            except Exception as exc:  # noqa: BLE001 - jeder Fehler muss im Fenster ankommen
+                outcome.append(exc)
+
+        def poll() -> None:
+            if not self.winfo_exists():
+                return
+            if not outcome:
+                self.after(100, poll)
+                return
+            self.url_btn.configure(state=tk.NORMAL)
+            result, persona_id = outcome[0], None
+            if isinstance(result, Exception):
+                self._update_length()
+                messagebox.showerror("Karte von Adresse importieren", str(result) if isinstance(result, CardError) else f"Fehler: {result}", parent=self)
+            else:
+                persona_id = self._add_card(*result, ask)
+            if on_done is not None:
+                on_done(persona_id)
+
+        threading.Thread(target=work, daemon=True).start()
+        self.after(100, poll)
+
+    def _add_card(self, data: dict, image: bytes | None, ask: bool) -> str:
+        try:
+            avatar = encode_avatar(image) if image is not None else ""
+        except AvatarError:
+            avatar = ""  # Bild unlesbar: die Figur kommt trotzdem, ein Bild lässt sich später wählen
         persona = card_to_persona(data, avatar_data=avatar, language="Deutsch")
         persona.id = unique_id(persona.name, self.app.personas_dir)
         save_persona(persona, self.app.personas_dir)

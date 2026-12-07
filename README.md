@@ -42,6 +42,9 @@ wird zum Avatar, Beschreibung, Wesen, Ausgangslage, Begrüßung und Beispieldial
 Platzhalter wie `{{char}}` und `{{user}}` bleiben in der Datei und werden erst im Prompt durch die Namen ersetzt. Werkzeuge
 sind bei importierten Figuren aus (sie kosten Kontext); man schaltet sie im Editor gezielt ein.
 Das Bild lässt sich danach wie bei jedem Companion austauschen, die Texte bleiben dabei unverändert.
+**Von Adresse…** lädt eine Figur direkt: die Seite einer Figur bei Chub, aicharactercards.com, RisuRealm oder Pygmalion,
+oder ein Link auf eine PNG-/JSON-Karte (JanitorAI nicht: dort die PNG herunterladen). Chub verweigert manche Figuren ohne Anmeldung (403);
+dann hilft der Umweg über die heruntergeladene PNG.
 **Als PNG-Karte exportieren** schreibt Bild und Figur im Format von SillyTavern (V2 und V3); Regeln und Sprache dieser App
 stehen unter `extensions.ai_chat_mcp` und kommen beim erneuten Import zurück.
 Der Editor zeigt die geschätzte Länge der Figur. Braucht sie mehr als ein Fünftel des Kontexts, bietet der Import an, sie zu kürzen;

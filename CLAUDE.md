@@ -97,8 +97,15 @@ Modellvergleich fuer Sekretariatsaufgaben gegen LM Studio: `set PYTHONPATH=. && 
   `optimize_messages` (englischer Prompt, Abschnitte DESCRIPTION/GREETING/EXAMPLES, Ergebnis in `persona.language`) → `parse_optimized` → `apply_optimized`
   (Wesen/Ausgangslage leer, sind eingeflossen); Ergebnis ungespeichert im Formular. App: `ChatViewModel.importPersonaBytes` (`CharacterCard.isCard`: PNG oder JSON mit
   spec/data/first_mes/…, `.char` nie), `exportCardPng`, `optimizePersona` über `askModel`. **Ungeprüft:** echtes Modell beim Optimieren, App auf einem Gerät
-  (nur kompiliert), echte Karten der Portale (Tests mit selbst gebauten PNGs). Geplant: Import per Adresse (Chub, aicharactercards, RisuRealm), Chub-Suche mit
-  NSFW-Filter (Standard an), Zugangsdaten verschlüsselt.
+  (nur kompiliert), echte Karten der Portale (Tests mit selbst gebauten PNGs).
+- **Karten per Adresse** (`chat_app/card_sources.py`, Kotlin `core/CardSources.kt`, Tests `test_card_sources.py` = `CardSourcesTest`, GUI-Test
+  `test_editor_imports_card_from_address`; Knopf „Von Adresse…“ im Tk-Editor und auf der Companion-Seite der App, `ChatViewModel.importPersonaUrl`):
+  `resolve` erkennt Chub (`api.chub.ai/api/characters/<a>/<b>?full=true`, Felder aus `node.definition` wie SillyTavern, Bild `node.max_res_url`),
+  aicharactercards (`wp-json/pngapi/v1/image/<autor>/<figur>`), RisuRealm (`api/v1/download/png-v3/<uuid>?non_commercial=true`), Pygmalion
+  (`server.pygmalion.chat/api/export/character/<uuid>/v2`, Bild aus `data.avatar`) und direkte Links; JanitorAI abgelehnt. Nur http/https, 20 s, 25 MB,
+  User-Agent "AI-Chat-MCP". Fehlt das Bild, kommt die Figur ohne Avatar. **Echter Test 07.12.:** Chub-Suche (`api.chub.ai/search`) antwortet,
+  `api/characters/…?full=true` aber mit **403** (vermutlich Anmeldung/API-Schlüssel nötig, gehört zu Stufe 3); die Meldung nennt den Umweg über die PNG.
+  Andere Portale nicht echt geprüft. Geplant (Stufe 3): Chub-Suche mit NSFW-Filter (Standard an), Zugangsdaten verschlüsselt.
 - Tests mit Tk: Variablen des Editors vorher im Hauptthread per `gc.collect` freigeben (sonst `Tcl_AsyncDelete`-Abbruch,
   wenn ein Streaming-Thread die GC auslöst).
 

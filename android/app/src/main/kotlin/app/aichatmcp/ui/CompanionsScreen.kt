@@ -42,6 +42,9 @@ fun CompanionsScreen(
 ) {
     var selected by remember { mutableStateOf(vm.persona.id) }
     var shortenNow by remember { mutableStateOf("") } // Kennung, deren Formular gleich Kürzen startet
+    var askUrl by remember { mutableStateOf(false) }
+    var cardUrl by remember { mutableStateOf("") }
+    var urlError by remember { mutableStateOf("") }
     // Ein Import macht den neuen Companion aktiv (vm.persona): das Formular muss ihn zeigen, sonst bleibt der alte darin stehen
     // (mit seinen Werkzeugen) und ein Speichern würde den alten überschreiben.
     LaunchedEffect(vm.persona.id) { if (vm.persona.id.isNotEmpty()) selected = vm.persona.id }
@@ -54,6 +57,7 @@ fun CompanionsScreen(
         )
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedButton(onClick = onImport) { Text("Datei importieren") }
+            OutlinedButton(onClick = { urlError = ""; askUrl = true }, enabled = !vm.cardLoading) { Text(if (vm.cardLoading) "Lädt …" else "Von Adresse…") }
             OutlinedButton(onClick = onImportFolder) { Text("Ordner importieren…") }
             OutlinedButton(onClick = { onExport(selected) }, enabled = selected.isNotEmpty()) { Text("Exportieren") }
             OutlinedButton(onClick = { onExportCard(selected) }, enabled = selected.isNotEmpty()) { Text("Als PNG-Karte") }
@@ -61,11 +65,32 @@ fun CompanionsScreen(
         }
         Text(
             "Datei importieren: ein Companion (.char) oder eine Charakterkarte (PNG/JSON von SillyTavern, Chub, aicharactercards.com, RisuRealm …; " +
-                "Werkzeuge sind danach aus). Als PNG-Karte: Bild plus Figur im Format von SillyTavern. Ordner importieren: alle Companions eines Ordners samt Unterordner avatars (z. B. personas der PC-App). " +
+                "Werkzeuge sind danach aus). Von Adresse: die Seite einer Figur bei Chub, aicharactercards.com, RisuRealm oder Pygmalion, " +
+                "oder ein Link auf eine PNG-/JSON-Karte. Als PNG-Karte: Bild plus Figur im Format von SillyTavern. Ordner importieren: alle Companions eines Ordners samt Unterordner avatars (z. B. personas der PC-App). " +
                 "Nur Avatare: kopiert Bilder, legt keine Companions an.",
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.outline,
         )
         if (vm.companionNote.isNotEmpty()) Text(vm.companionNote, style = MaterialTheme.typography.bodySmall)
+        if (askUrl) {
+            AlertDialog(
+                onDismissRequest = { askUrl = false },
+                title = { Text("Karte von Adresse importieren") },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        TextSetting("Adresse (https://…)", cardUrl, { cardUrl = it; urlError = "" })
+                        if (urlError.isNotEmpty()) Text(urlError, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                    }
+                },
+                confirmButton = {
+                    TextButton(onClick = {
+                        vm.importPersonaUrl(cardUrl.trim()) { error ->
+                            if (error == null) { askUrl = false; cardUrl = "" } else urlError = error
+                        }
+                    }, enabled = cardUrl.isNotBlank() && !vm.cardLoading) { Text(if (vm.cardLoading) "Lädt …" else "Importieren") }
+                },
+                dismissButton = { TextButton(onClick = { askUrl = false }) { Text("Abbrechen") } },
+            )
+        }
         if (vm.shortenOffer.isNotEmpty() && vm.shortenOffer == selected) {
             val offered = vm.loadPersona(vm.shortenOffer)
             AlertDialog(

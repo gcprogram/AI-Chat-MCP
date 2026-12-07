@@ -21,6 +21,8 @@ import app.aichatmcp.core.companionId
 import app.aichatmcp.core.isCompanionFile
 import app.aichatmcp.core.CharacterCard
 import app.aichatmcp.core.CardException
+import app.aichatmcp.core.CardRead
+import app.aichatmcp.core.CardSources
 import app.aichatmcp.core.ChatClient
 import app.aichatmcp.core.ChatEngine
 import app.aichatmcp.core.ChatEvent
@@ -2709,6 +2711,37 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
         } catch (e: CardException) {
             return e.message
         }
+        addCard(card)
+        return null
+    }
+
+    /** Lädt gerade eine Karte von einer Adresse. */
+    var cardLoading by mutableStateOf(false)
+
+    /**
+     * Lädt eine Charakterkarte per Adresse (Chub, aicharactercards.com, RisuRealm, Pygmalion oder Link auf PNG/JSON) und legt den Companion an
+     * (wie beim Datei-Import). [onDone] bekommt null bei Erfolg, sonst den Fehlertext.
+     */
+    fun importPersonaUrl(url: String, onDone: (String?) -> Unit) {
+        if (cardLoading) return
+        cardLoading = true
+        viewModelScope.launch {
+            val result = withContext(Dispatchers.IO) {
+                try {
+                    Result.success(CardSources.fetch(url, CardSources.OkHttp()))
+                } catch (e: Exception) {
+                    Result.failure(e)
+                }
+            }
+            cardLoading = false
+            result.onSuccess { addCard(it); onDone(null) }
+                .onFailure { onDone(if (it is CardException) it.message else "Fehler: ${it.message}") }
+        }
+    }
+
+    /** Legt aus einer gelesenen Karte einen Companion an (Werkzeuge aus), macht ihn aktiv und merkt sich ein Kürzungsangebot. */
+    private fun addCard(card: CardRead) {
+        // Das Bild kann PNG, JPEG oder WebP sein; ist es unlesbar, kommt die Figur ohne Avatar
         val avatar = card.png?.let { runCatching { AvatarEncoder.encode(it) }.getOrNull() }.orEmpty()
         val imported = CharacterCard.toPersona(card.data, avatarData = avatar)
         val id = storage.personas.uniqueId(imported.name)
@@ -2716,7 +2749,6 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
         avatarVersion++
         selectPersona(id)
         if (CharacterCard.tooLong(imported, contextTokens)) shortenOffer = id
-        return null
     }
 
     /** Der Companion als PNG-Charakterkarte (gleiches Format wie SillyTavern und die Portale; Bild = Avatar). */
