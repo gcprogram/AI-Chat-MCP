@@ -26,6 +26,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import app.aichatmcp.ChatViewModel
+import app.aichatmcp.core.CharacterCard
 import app.aichatmcp.core.PIPER_PREFIX
 import app.aichatmcp.core.Persona
 import app.aichatmcp.core.Speech
@@ -37,9 +38,10 @@ private const val NEW_ENTRY = "(Neu)"
 @Composable
 fun CompanionsScreen(
     vm: ChatViewModel, onBack: () -> Unit, onImport: () -> Unit, onImportFolder: () -> Unit, onExport: (String) -> Unit, onImportAvatars: () -> Unit,
-    onPickAvatar: (String) -> Unit,
+    onPickAvatar: (String) -> Unit, onExportCard: (String) -> Unit,
 ) {
     var selected by remember { mutableStateOf(vm.persona.id) }
+    var shortenNow by remember { mutableStateOf("") } // Kennung, deren Formular gleich Kürzen startet
     // Ein Import macht den neuen Companion aktiv (vm.persona): das Formular muss ihn zeigen, sonst bleibt der alte darin stehen
     // (mit seinen Werkzeugen) und ein Speichern würde den alten überschreiben.
     LaunchedEffect(vm.persona.id) { if (vm.persona.id.isNotEmpty()) selected = vm.persona.id }
@@ -54,14 +56,32 @@ fun CompanionsScreen(
             OutlinedButton(onClick = onImport) { Text("Datei importieren") }
             OutlinedButton(onClick = onImportFolder) { Text("Ordner importieren…") }
             OutlinedButton(onClick = { onExport(selected) }, enabled = selected.isNotEmpty()) { Text("Exportieren") }
+            OutlinedButton(onClick = { onExportCard(selected) }, enabled = selected.isNotEmpty()) { Text("Als PNG-Karte") }
             OutlinedButton(onClick = onImportAvatars) { Text("Nur Avatare…") }
         }
         Text(
-            "Datei importieren: ein Companion (.char). Ordner importieren: alle Companions eines Ordners samt Unterordner avatars (z. B. personas der PC-App). " +
+            "Datei importieren: ein Companion (.char) oder eine Charakterkarte (PNG/JSON von SillyTavern, Chub, aicharactercards.com, RisuRealm …; " +
+                "Werkzeuge sind danach aus). Als PNG-Karte: Bild plus Figur im Format von SillyTavern. Ordner importieren: alle Companions eines Ordners samt Unterordner avatars (z. B. personas der PC-App). " +
                 "Nur Avatare: kopiert Bilder, legt keine Companions an.",
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.outline,
         )
         if (vm.companionNote.isNotEmpty()) Text(vm.companionNote, style = MaterialTheme.typography.bodySmall)
+        if (vm.shortenOffer.isNotEmpty() && vm.shortenOffer == selected) {
+            val offered = vm.loadPersona(vm.shortenOffer)
+            AlertDialog(
+                onDismissRequest = { vm.shortenOffer = "" },
+                title = { Text("Figur sehr lang") },
+                text = {
+                    Text(
+                        "„${offered.name}“ braucht etwa ${CharacterCard.tokens(offered)} Token, mehr als ein Fünftel des Kontexts (${vm.contextTokens}). " +
+                            "Für Regeln, Werkzeuge und den Verlauf bleibt dann wenig Platz. Jetzt mit der KI kürzen? Das Ergebnis steht danach im Formular " +
+                            "und gilt erst nach „Speichern“.",
+                    )
+                },
+                confirmButton = { TextButton(onClick = { shortenNow = vm.shortenOffer; vm.shortenOffer = "" }) { Text("Kürzen") } },
+                dismissButton = { TextButton(onClick = { vm.shortenOffer = "" }) { Text("Nicht jetzt") } },
+            )
+        }
         key(selected) {
             PersonaForm(
                 initial = if (selected.isEmpty()) Persona(name = "", description = "Du bist eine freundliche, neugierige Gesprächspartnerin.", greeting = "Hallo! Schön, dass du da bist.")
@@ -81,6 +101,10 @@ fun CompanionsScreen(
                 detect = vm::detectedGender,
                 piperVoices = vm.piperVoices,
                 onTestVoice = vm::testCompanionVoice,
+                contextTokens = vm.contextTokens,
+                onOptimize = vm::optimizePersona,
+                autoShorten = shortenNow == selected && selected.isNotEmpty(),
+                onAutoShortenStarted = { shortenNow = "" },
             )
         }
     }
@@ -92,9 +116,15 @@ private fun PersonaForm(
     onRemoveAvatar: () -> Unit, canDelete: Boolean, onSave: (Persona) -> Unit, onDelete: () -> Unit,
     loadVoices: (String, (List<SpeechOutput.VoiceOption>) -> Unit) -> Unit, onTestVoice: (String, String) -> Unit,
     piperVoices: List<app.aichatmcp.core.PiperVoice>, detect: (Persona) -> String,
+    contextTokens: Int, onOptimize: (Persona, String, (Persona?) -> Unit) -> Unit, autoShorten: Boolean, onAutoShortenStarted: () -> Unit,
 ) {
     var name by remember { mutableStateOf(initial.name) }
     var description by remember { mutableStateOf(initial.description) }
+    var personality by remember { mutableStateOf(initial.personality) }
+    var scenario by remember { mutableStateOf(initial.scenario) }
+    var examples by remember { mutableStateOf(initial.examples) }
+    var optimizing by remember { mutableStateOf(false) }
+    var optimizeNote by remember { mutableStateOf("") }
     var language by remember { mutableStateOf(initial.language) }
     var greeting by remember { mutableStateOf(initial.greeting) }
     var rules by remember { mutableStateOf(initial.rules.joinToString("\n")) }
@@ -134,6 +164,39 @@ private fun PersonaForm(
     }
     TextSetting("Name", name, { name = it })
     TextSetting("Beschreibung", description, { description = it }, minLines = 3, maxLines = 8)
+    // Länge der Figur und Umschreiben mit dem Chat-Modell (Ergebnis kommt ungespeichert ins Formular)
+    val figure = initial.copy(name = name.trim(), description = description.trim(), personality = personality.trim(), scenario = scenario.trim(),
+        examples = examples.trim(), greeting = greeting.trim(), language = language.trim().ifEmpty { "Deutsch" })
+    val figureTokens = CharacterCard.tokens(figure)
+    val tooLong = CharacterCard.tooLong(figure, contextTokens)
+    fun optimize(mode: String) {
+        if (optimizing || figure.description.isEmpty()) return
+        optimizing = true
+        optimizeNote = "Das Modell schreibt die Figur um …"
+        val before = figureTokens
+        onOptimize(figure, mode) { result ->
+            optimizing = false
+            if (result == null) {
+                optimizeNote = "Das Modell hat keine brauchbare Beschreibung geliefert (Modell erreichbar?)."
+            } else {
+                description = result.description; personality = result.personality; scenario = result.scenario
+                greeting = result.greeting; examples = result.examples
+                optimizeNote = "Vorher etwa $before Token, jetzt ${CharacterCard.tokens(result)}. Noch nicht gespeichert: „Speichern“ übernimmt das Ergebnis."
+            }
+        }
+    }
+    LaunchedEffect(autoShorten) { if (autoShorten) { onAutoShortenStarted(); optimize(CharacterCard.SHORTEN) } }
+    Text(
+        "Figur ≈ $figureTokens Token" + if (tooLong) " – mehr als ${contextTokens / 5} (ein Fünftel des Kontexts): kürzen empfohlen" else "",
+        style = MaterialTheme.typography.bodySmall, color = if (tooLong) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.outline,
+    )
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        OutlinedButton(onClick = { optimize(CharacterCard.SHORTEN) }, enabled = !optimizing && description.isNotBlank()) { Text("Kürzen (KI)") }
+        OutlinedButton(onClick = { optimize(CharacterCard.IMPROVE) }, enabled = !optimizing && description.isNotBlank()) { Text("Verbessern (KI)") }
+    }
+    if (optimizeNote.isNotEmpty()) Text(optimizeNote, style = MaterialTheme.typography.bodySmall)
+    TextSetting("Wesen", personality, { personality = it }, minLines = 1, maxLines = 4)
+    TextSetting("Ausgangslage", scenario, { scenario = it }, minLines = 1, maxLines = 4)
     // Bereits gespeicherte freie Werte (z. B. "Plattdeutsch") bleiben als Eintrag erhalten
     val languages = Speech.RESPONSE_LANGUAGES + listOfNotNull(language.takeIf { it.isNotBlank() && it !in Speech.RESPONSE_LANGUAGES })
     DropdownField("Sprache (Antworten, Erkennung, Vorlesen)", languages, language, { language = it })
@@ -173,6 +236,7 @@ private fun PersonaForm(
         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.outline,
     )
     TextSetting("Begrüßung", greeting, { greeting = it }, minLines = 2, maxLines = 5)
+    TextSetting("Beispieldialoge", examples, { examples = it }, minLines = 1, maxLines = 6)
     TextSetting("Regeln (eine pro Zeile)", rules, { rules = it }, minLines = 2, maxLines = 8)
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
@@ -233,6 +297,7 @@ private fun PersonaForm(
             onSave(
                 initial.copy(
                     name = name.trim(), description = description.trim(), language = language.trim().ifEmpty { "Deutsch" },
+                    personality = personality.trim(), scenario = scenario.trim(), examples = examples.trim(),
                     voice = voice, gender = gender, dailyUpdate = dailyUpdate, greeting = greeting.trim(), rules = rules.lines().map { it.trim() }.filter { it.isNotEmpty() },
                     toolChoices = initial.toolChoices.filterKeys { it !in buttons && !dropHidden } + buttons.mapNotNull { (alias, all) ->
                         val wanted = choices[alias].orEmpty().split(',', ';').map { it.trim().lowercase() }.filter { it.isNotEmpty() }.toSet()

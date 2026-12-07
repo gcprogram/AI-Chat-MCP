@@ -103,7 +103,10 @@ private fun RootContent(vm: ChatViewModel) {
         ?.use { if (it.moveToFirst()) it.getString(0) else null } ?: "import"
 
     val importPersona = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
-        uri?.let { u -> read(u)?.let { text -> toast(vm.importPersona(text, nameOf(u)) ?: "Companion importiert") } ?: toast("Datei nicht lesbar") }
+        uri?.let { u ->
+            runCatching { context.contentResolver.openInputStream(u)?.use { it.readBytes() } }.getOrNull()
+                ?.let { bytes -> toast(vm.importPersonaBytes(bytes, nameOf(u)) ?: "Companion importiert") } ?: toast("Datei nicht lesbar")
+        }
     }
     val importMcp = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         uri?.let { u -> read(u)?.let { text -> vm.saveMcpJson(text)?.let(::toast) ?: toast("Werkzeuge werden neu geladen") } ?: toast("Datei nicht lesbar") }
@@ -189,6 +192,12 @@ private fun RootContent(vm: ChatViewModel) {
         uri?.let { u ->
             runCatching { context.contentResolver.openOutputStream(u)?.use { it.write(vm.exportPersona(exportPersonaId).toByteArray(Charsets.UTF_8)) } }
                 .onSuccess { toast("Companion exportiert") }.onFailure { toast("Export fehlgeschlagen: ${it.message}") }
+        }
+    }
+    val exportCard = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("image/png")) { uri ->
+        uri?.let { u ->
+            runCatching { context.contentResolver.openOutputStream(u)?.use { it.write(vm.exportCardPng(exportPersonaId)) } }
+                .onSuccess { toast("Charakterkarte exportiert") }.onFailure { toast("Export fehlgeschlagen: ${it.message}") }
         }
     }
     val exportChat = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri ->
@@ -284,6 +293,7 @@ private fun RootContent(vm: ChatViewModel) {
             vm, onBack = { screen = companionsBack }, onImport = { importPersona.launch("*/*") },
             onImportFolder = { pickPersonaFolder.launch(null) },
             onExport = { id -> exportPersonaId = id; exportPersona.launch("$id.json") },
+            onExportCard = { id -> exportPersonaId = id; exportCard.launch("${vm.personaLabel(id)}.png") },
             onImportAvatars = { avatarFolder.launch(null) },
             onPickAvatar = { id -> avatarTarget = id; avatarPick.launch(arrayOf("image/*")) },
         )

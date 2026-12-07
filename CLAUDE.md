@@ -87,6 +87,18 @@ Modellvergleich fuer Sekretariatsaufgaben gegen LM Studio: `set PYTHONPATH=. && 
 - **Avatar in der Companion-Datei** (`avatar_data` = Base64-JPEG, **hoechstens 100 KB** (Budget `BUDGET_KB`/`EmbeddedAvatar.BUDGET_BYTES`): erst die groesste Kantenlaenge 768, 704, … 256 mit Qualitaet 75…55, nichts wird hochgerechnet -> je nach Bild 512 bis 768 px; Python `avatar.encode_avatar`/`Persona.avatar_path` (packt in eine Cache-Datei im Temp-Ordner aus), Kotlin `EmbeddedAvatar` + `AvatarEncoder` + `AppStorage.avatarFile(persona)` (Cache `avatar-cache/`)):
   hat Vorrang vor dem alten `avatar` (Dateipfad, laedt weiter). Ein im Editor gewaehltes Bild ersetzt das eingebettete; Entfernen leert beide Felder. `Persona.to_dict` schreibt `avatar_data` nur, wenn gesetzt. Export und Import der App tragen das Bild jetzt mit.
   `tools/embed_avatars.py [--auto] [--redo] [--assign Bild=kennung]` bettet vorhandene Bilder ein (Originale bleiben; `--redo` auch bei schon eingebetteten, z. B. nach Aenderung des Budgets). **Vollbild**: Klick auf das Profilbild (Android `AvatarFullscreen` in `Common.kt` als `Dialog`, in Chat-Kopfzeile und Companion-Editor; PC `AvatarView.show_full`, eigenes Fenster bis 768 px, Esc/Klick schliesst). Base64 wird strikt dekodiert (Zeilenumbrueche erlaubt, Muell nicht). Die Dateien in `companions/avatars/` werden von eingebetteten Companions nicht mehr gebraucht. Nyx hat ein selbst gezeichnetes Platzhalterbild (Pillow), kein KI-Bild.
+- **Charakterkarten** (`chat_app/character_card.py`, Kotlin `core/CharacterCard.kt`, Tests `tests/test_character_card.py` = `CharacterCardTest`, GUI-Test
+  `test_editor_imports_exports_and_optimizes_character_cards`): PNG-tEXt `chara` (V2) / `ccv3` (V3, Vorrang beim Lesen), Base64-JSON; JSON V1/V2/V3/Pygmalion.
+  Neue Persona-Felder `personality`, `scenario`, `examples`, `card` (Rest der Karte, unverändert zurück beim Export), nur geschrieben, wenn belegt
+  (Kotlin `@EncodeDefault(NEVER)`). Prompt: "Dein Wesen:", "Ausgangslage:", "Beispiele für deinen Ton …" nach der Beschreibung; Platzhalter `{{char}}`/`{{user}}`/`<BOT>`/`<USER>`
+  werden erst im Prompt und in der angezeigten Begrüßung gefüllt (`fill_placeholders`/`fillPlaceholders`). Der System-Prompt der Karte wird **nicht** benutzt.
+  Export: V2 mit alten Feldern oben plus `ccv3`; Regeln/Sprache unter `data.extensions.ai_chat_mcp` (Re-Import holt sie zurück und entfernt den Block).
+  Import: Werkzeuge aus; Länge = Zeichen/3 (Beschreibung, Wesen, Ausgangslage, Beispiele, Begrüßung), > Kontext/5 → Kürzen anbieten. „Kürzen/Verbessern (KI)“:
+  `optimize_messages` (englischer Prompt, Abschnitte DESCRIPTION/GREETING/EXAMPLES, Ergebnis in `persona.language`) → `parse_optimized` → `apply_optimized`
+  (Wesen/Ausgangslage leer, sind eingeflossen); Ergebnis ungespeichert im Formular. App: `ChatViewModel.importPersonaBytes` (`CharacterCard.isCard`: PNG oder JSON mit
+  spec/data/first_mes/…, `.char` nie), `exportCardPng`, `optimizePersona` über `askModel`. **Ungeprüft:** echtes Modell beim Optimieren, App auf einem Gerät
+  (nur kompiliert), echte Karten der Portale (Tests mit selbst gebauten PNGs). Geplant: Import per Adresse (Chub, aicharactercards, RisuRealm), Chub-Suche mit
+  NSFW-Filter (Standard an), Zugangsdaten verschlüsselt.
 - Tests mit Tk: Variablen des Editors vorher im Hauptthread per `gc.collect` freigeben (sonst `Tcl_AsyncDelete`-Abbruch,
   wenn ein Streaming-Thread die GC auslöst).
 

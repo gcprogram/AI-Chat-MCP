@@ -33,6 +33,21 @@ Oben rechts wird das Bild angezeigt (Klick: größere Ansicht, Esc oder Klick sc
 Aus den Feldern entsteht der System-Prompt (`chat_app/persona.py`): Er legt fest, wer „ich“ und wer „du“ ist,
 verbietet Protokollzeilen, Monologe und Floskeln und wird bei jeder Anfrage mitgesendet, aber nie angezeigt.
 
+### Charakterkarten (SillyTavern, Chub, aicharactercards.com, RisuRealm …)
+
+**Karte importieren…** (PC) bzw. **Datei importieren** (App) liest die üblichen Charakterkarten: ein PNG mit eingebetteten
+Daten (Textblock `chara` = Version 2, `ccv3` = Version 3) oder dieselben Daten als JSON (auch V1 und Pygmalion). Das Bild
+wird zum Avatar, Beschreibung, Wesen, Ausgangslage, Begrüßung und Beispieldialoge bekommen eigene Felder; alles andere
+(Autor, Schlagwörter, Lorebook, eigener System-Prompt der Karte …) bleibt in `card` erhalten und geht beim Export wieder mit.
+Platzhalter wie `{{char}}` und `{{user}}` bleiben in der Datei und werden erst im Prompt durch die Namen ersetzt. Werkzeuge
+sind bei importierten Figuren aus (sie kosten Kontext); man schaltet sie im Editor gezielt ein.
+Das Bild lässt sich danach wie bei jedem Companion austauschen, die Texte bleiben dabei unverändert.
+**Als PNG-Karte exportieren** schreibt Bild und Figur im Format von SillyTavern (V2 und V3); Regeln und Sprache dieser App
+stehen unter `extensions.ai_chat_mcp` und kommen beim erneuten Import zurück.
+Der Editor zeigt die geschätzte Länge der Figur. Braucht sie mehr als ein Fünftel des Kontexts, bietet der Import an, sie zu kürzen;
+**Kürzen (KI)** und **Verbessern (KI)** lassen das eingestellte Chat-Modell die Figur für kleine Modelle umschreiben
+(Ergebnis steht im Formular und gilt erst nach „Speichern“).
+
 ## Wiederholungen bei kleinen Modellen
 
 Kleine Modelle (4B) übernehmen ihre eigenen Formulierungen aus dem Verlauf und hängen jeder Antwort dieselbe

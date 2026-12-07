@@ -19,6 +19,8 @@ import app.aichatmcp.core.AppJson
 import app.aichatmcp.core.COMPANION_EXTENSION
 import app.aichatmcp.core.companionId
 import app.aichatmcp.core.isCompanionFile
+import app.aichatmcp.core.CharacterCard
+import app.aichatmcp.core.CardException
 import app.aichatmcp.core.ChatClient
 import app.aichatmcp.core.ChatEngine
 import app.aichatmcp.core.ChatEvent
@@ -397,7 +399,7 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
         dismissDoc()
         messages.clear()
         live = null
-        if (persona.greeting.isNotEmpty()) messages += UiMessage(UiKind.ASSISTANT, persona.greeting, typed = ++greetingSeq)
+        if (persona.greeting.isNotEmpty()) messages += UiMessage(UiKind.ASSISTANT, persona.fill(persona.greeting, config.userName), typed = ++greetingSeq)
         session.history.forEach { messages += toUi(it) }
         updateContext()
     }
@@ -2688,6 +2690,48 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
     fun removeAvatar(personaId: String) {
         savePersona(storage.personas.load(personaId).copy(avatar = "", avatarData = ""))
         avatarVersion++
+    }
+
+    /** Kennung eines eben importierten Companions, dessen Figur sehr lang ist: die Companion-Seite bietet dann Kürzen an. */
+    var shortenOffer by mutableStateOf("")
+
+    /** Kontextgröße des Chat-Modells (für die Längenwarnung der Figur). */
+    val contextTokens: Int get() = session.config.contextTokens
+
+    /**
+     * Importiert eine Datei: Charakterkarte (PNG/JSON von SillyTavern, Chub, …) oder Companion (.char). Der neue Companion wird aktiv,
+     * seine Werkzeuge sind aus. null bei Erfolg, sonst der Fehlertext (es wird dann nichts angelegt).
+     */
+    fun importPersonaBytes(bytes: ByteArray, fileName: String): String? {
+        if (!CharacterCard.isCard(bytes, fileName)) return importPersona(String(bytes, Charsets.UTF_8), fileName)
+        val card = try {
+            CharacterCard.read(bytes)
+        } catch (e: CardException) {
+            return e.message
+        }
+        val avatar = card.png?.let { runCatching { AvatarEncoder.encode(it) }.getOrNull() }.orEmpty()
+        val imported = CharacterCard.toPersona(card.data, avatarData = avatar)
+        val id = storage.personas.uniqueId(imported.name)
+        savePersona(imported.copy(id = id))
+        avatarVersion++
+        selectPersona(id)
+        if (CharacterCard.tooLong(imported, contextTokens)) shortenOffer = id
+        return null
+    }
+
+    /** Der Companion als PNG-Charakterkarte (gleiches Format wie SillyTavern und die Portale; Bild = Avatar). */
+    fun exportCardPng(id: String): ByteArray {
+        val p = storage.personas.load(id)
+        return CharacterCard.writePng(AvatarEncoder.cardPng(p.avatarData, storage.avatarFile(p)), CharacterCard.fromPersona(p))
+    }
+
+    /** Lässt das Chat-Modell die Figur kürzen bzw. verbessern ([CharacterCard.SHORTEN]/[CharacterCard.IMPROVE]); Ergebnis ungespeichert, null bei Fehler. */
+    fun optimizePersona(p: Persona, mode: String, onResult: (Persona?) -> Unit) {
+        viewModelScope.launch {
+            val answer = askModel(CharacterCard.optimizeMessages(p, mode), maxTokens = 1200, temperature = 0.4)
+            val result = answer?.let(CharacterCard::parseOptimized).orEmpty()
+            onResult(if (result["description"].isNullOrEmpty()) null else CharacterCard.applyOptimized(p, result))
+        }
     }
 
     /** Importiert einen Companion aus einer JSON-Datei und macht ihn zum aktiven Companion; null bei Erfolg, sonst der Fehlertext (es wird dann nichts angelegt). */
