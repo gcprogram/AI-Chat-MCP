@@ -1,9 +1,16 @@
 """MCP-Server Websuche (stdio, nur Standardbibliothek, ohne API-Schlüssel). Beschreibungen und Ausgabe englisch.
 
-search  Sucht über die HTML-Ausgabe von DuckDuckGo und liefert die ersten Treffer mit Titel, Adresse und Auszug.
-Das Seitenformat ist nicht garantiert; ändert es sich, passt man nur parse_results() an."""
+search  Liefert die ersten Treffer mit Titel, Adresse und Auszug. Zuerst über SearXNG (eigene Metasuche, JSON-Schnittstelle),
+        sonst über die HTML-Ausgabe von DuckDuckGo. Das Seitenformat von DuckDuckGo ist nicht garantiert (parse_results()),
+        und DuckDuckGo antwortet Programmen oft mit einer Bot-Abfrage; SearXNG ist dafür gedacht, von Programmen gefragt zu werden.
+
+SearXNG-Adresse: Argument --searxng URL, sonst Umgebungsvariable SEARXNG_URL (in mcp_servers.json: "searxng": "http://..."),
+sonst wird http://127.0.0.1:8888 probiert (tools/searxng/ startet es dort). "off" schaltet SearXNG ab."""
 import html
+import json
+import os
 import re
+import sys
 from urllib.parse import parse_qs, urlencode, urlparse
 
 from mini_mcp import ToolError, fetch, serve, tool
@@ -21,6 +28,50 @@ def real_url(url):
     url = html.unescape(url)
     target = parse_qs(urlparse(url).query).get("uddg")
     return target[0] if target else url
+
+
+SEARXNG_DEFAULT = "http://127.0.0.1:8888"
+
+
+def searxng_setting(argv, environ):
+    """(Adresse, ausdrücklich eingestellt?) Ohne Einstellung wird die lokale Standardadresse still probiert."""
+    value = ""
+    if "--searxng" in argv[:-1]:
+        value = argv[argv.index("--searxng") + 1]
+    value = (value or environ.get("SEARXNG_URL", "")).strip()
+    if value.lower() in ("off", "none", "aus"):
+        return "", True
+    if value:
+        return (value if "://" in value else "http://" + value).rstrip("/"), True
+    return SEARXNG_DEFAULT, False
+
+
+def searxng_url(base, query):
+    return f"{base}/search?" + urlencode({"q": query, "format": "json"})
+
+
+def parse_searxng(data, limit):
+    """Treffer aus der JSON-Antwort von SearXNG: results[] mit title, url, content."""
+    results = []
+    for item in (data.get("results") or []) if isinstance(data, dict) else []:
+        if isinstance(item, dict) and item.get("url"):
+            results.append((clean(str(item.get("title") or item["url"])), str(item["url"]), clean(str(item.get("content") or ""))))
+        if len(results) >= limit:
+            break
+    return results
+
+
+def search_searxng(base, query, limit, get=None):
+    """Treffer von SearXNG oder ToolError mit dem Grund (für den Hinweis, falls auch DuckDuckGo nichts liefert)."""
+    try:
+        page = (get or fetch)(searxng_url(base, query), timeout=10)
+    except ToolError as exc:
+        raise ToolError(f"SearXNG ({base}) not reachable: {exc}") from exc
+    try:
+        data = json.loads(page)
+    except ValueError as exc:
+        raise ToolError(f"SearXNG ({base}) gave no JSON (enable 'json' under search.formats in settings.yml).") from exc
+    return parse_searxng(data, limit)
 
 
 def parse_results(page, limit):
@@ -44,7 +95,7 @@ def format_results(results):
     return "\n".join(f"{i}. {title} ({url})\n   {snippet}".rstrip() for i, (title, url, snippet) in enumerate(results, 1))
 
 
-def search(arguments):
+def search(arguments, setting=None, get=None):
     query = str(arguments.get("query", "")).strip()
     if not query:
         raise ToolError("The search query is missing.")
@@ -52,18 +103,30 @@ def search(arguments):
         limit = max(1, min(8, int(float(str(arguments.get("count", 5))))))
     except ValueError:
         limit = 5
-    page = fetch("https://html.duckduckgo.com/html/", urlencode({"q": query, "kl": "wt-wt"}).encode())
+    base, explicit = setting if setting is not None else SEARXNG
+    note = ""
+    if base:
+        try:
+            results = search_searxng(base, query, limit, get)
+            if results:
+                return format_results(results)
+            note = " SearXNG found nothing either."
+        except ToolError as exc:
+            note = f" {exc}" if explicit else ""  # nicht eingerichtet: lokale Standardadresse still übergehen
+    page = (get or fetch)("https://html.duckduckgo.com/html/", urlencode({"q": query, "kl": "wt-wt"}).encode())
     results = parse_results(page, limit)
     if not results and is_blocked(page):
-        raise ToolError("The search service asked for a human check (bot protection) and returned no results. Tell the user the web search is currently blocked; do not make up results.")
+        raise ToolError("The search service asked for a human check (bot protection) and returned no results. Tell the user the web search is currently blocked; do not make up results." + note)
     if not results:
-        raise ToolError("No results (or the search service rejected the request).")
+        raise ToolError("No results (or the search service rejected the request)." + note)
     return format_results(results)
 
 
 TOOLS = [tool("search", "Searches the web and returns the top results with a short excerpt.",
               {"query": ("string", "What to search for"), "count": ("integer", "Number of results, default 5")},
               ["query"])]
+
+SEARXNG = searxng_setting(sys.argv, os.environ)
 
 if __name__ == "__main__":
     serve("websearch", TOOLS, {"search": search})

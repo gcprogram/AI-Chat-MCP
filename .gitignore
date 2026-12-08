@@ -46,3 +46,4 @@ espeak-ng-data.tar.bz2
 stimme-fertig/
 kaggle*.log
 *.ckpt
+tools/searxng/.env

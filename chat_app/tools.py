@@ -596,8 +596,10 @@ class ToolRegistry:
                 raise ValueError("'headers' muss ein Objekt sein")
             return HttpMcpServer(str(entry["url"]), {str(k): str(v) for k, v in headers.items()},
                                  str(entry["cert"]) if entry.get("cert") else None, name)
-        return McpServer(str(entry["command"]), [str(a) for a in entry.get("args", [])],
-                         {str(k): str(v) for k, v in (entry.get("env") or {}).items()},
+        env = {str(k): str(v) for k, v in (entry.get("env") or {}).items()}
+        if entry.get("searxng"):  # Websuche: Adresse des eigenen SearXNG (wie auf Android im Eintrag)
+            env.setdefault("SEARXNG_URL", str(entry["searxng"]))
+        return McpServer(str(entry["command"]), [str(a) for a in entry.get("args", [])], env,
                          str(entry.get("cwd") or base_dir), name)
 
     def start_from_config(self, path: Path | str = MCP_CONFIG_PATH, base_dir: Path = APP_DIR) -> None:

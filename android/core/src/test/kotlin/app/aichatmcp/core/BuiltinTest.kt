@@ -121,6 +121,26 @@ class BuiltinTest {
         val blocked = WebsearchServer("websearch") { _, _ -> "<div class=\"anomaly-modal\">Unfortunately, bots use DuckDuckGo too.</div>" }
             .callTool("search", mapOf("query" to "Manga news"))
         assertTrue(blocked.second && "bot protection" in blocked.first)
+    }
+
+    @Test
+    fun websearchAsksSearxngFirstThenDuckDuckGo() {
+        var answer: String? = """{"results": [{"title": "Manga <b>News</b>", "url": "https://example.org/m", "content": "Neu &amp; frisch"},
+            {"title": "ohne Adresse"}, {"title": "Zwei", "url": "https://example.org/2"}]}"""
+        val urls = mutableListOf<String>()
+        val fetcher = Fetcher { url, _ ->
+            urls += url
+            if ("duckduckgo" in url) page else answer ?: throw ToolError("refused")
+        }
+        val server = WebsearchServer("websearch", "pc:8888/", fetcher)
+        val text = server.callTool("search", mapOf("query" to "Manga news")).first
+        assertTrue(text.startsWith("1. Manga News (https://example.org/m)\n   Neu & frisch\n2. Zwei"), text)
+        assertEquals(listOf("http://pc:8888/search?q=Manga+news&format=json"), urls)
+        answer = null
+        assertTrue("Titel A" in server.callTool("search", mapOf("query" to "Manga news")).first) // Rückfall auf DuckDuckGo
+        val noJson = WebsearchServer("websearch", "http://pc:8888") { url, _ -> if ("duckduckgo" in url) "<div class=\"anomaly-modal\"></div>" else "<html>403</html>" }
+            .callTool("search", mapOf("query" to "x"))
+        assertTrue(noJson.second && "search.formats" in noJson.first)
         assertTrue(WebsearchServer("w") { _, _ -> "<html></html>" }.callTool("search", mapOf("query" to "x")).second)
     }
 

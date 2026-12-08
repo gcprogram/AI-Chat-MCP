@@ -1,0 +1,16 @@
+# SearXNG für die Websuche von AI-Chat-MCP (eigene Metasuche: fragt Google, Bing, DuckDuckGo, Brave, Wikipedia … und liefert JSON).
+# Start: powershell -File tools\searxng\start_searxng.ps1  (legt beim ersten Mal .env mit einem zufälligen Schlüssel an)
+# Erreichbar unter http://127.0.0.1:8888 (der PC-Websuche-Server probiert diese Adresse von selbst) und im Heimnetz unter
+# http://<IP des PCs>:8888 (für die App: "searxng": "http://<IP>:8888" im Eintrag websearch der mcp_servers.json).
+services:
+  searxng:
+    image: docker.io/searxng/searxng:latest
+    container_name: searxng
+    restart: unless-stopped
+    ports:
+      - "8888:8080"
+    volumes:
+      - ./settings.yml:/etc/searxng/settings.yml:ro
+    environment:
+      - SEARXNG_BASE_URL=http://localhost:8888/
+      - SEARXNG_SECRET=${SEARXNG_SECRET:?SEARXNG_SECRET fehlt: start_searxng.ps1 legt .env an}

@@ -210,8 +210,13 @@ Ein Aufruf ohne Ergebnis (abgebrochen) wird beim nächsten Senden zu normalem Te
   `historical` (Open-Meteo-Archiv). Das Datum darf `yesterday`, `day before yesterday`, `2020-11-25`, `25.11.2020` oder
   `25.11.` heißen (deutsche Wörter wie `gestern` gehen auch) – das rechnet der Server, nicht das kleine Modell. Ein Ort
   wie `Langen` kann mehrdeutig sein: `Langen, Hesse` wählt beim Archiv den passenden Treffer. Ausgabe englisch.
-- `websearch_server.py` (Alias `websearch`): `search` über die HTML-Ausgabe von DuckDuckGo (Titel, Adresse, Auszug). Das Seitenformat
-  ist nicht garantiert; ändert es sich, muss nur `parse_results()` angepasst werden.
+- `websearch_server.py` (Alias `websearch`): `search` liefert Titel, Adresse und Auszug. Zuerst über **SearXNG** (eigene Metasuche,
+  fragt Google, Bing, DuckDuckGo, Brave, Wikipedia …), sonst über die HTML-Ausgabe von DuckDuckGo. DuckDuckGo schickt Programmen
+  inzwischen oft eine Bot-Abfrage statt Treffern; die Websuche meldet das dann, statt eine leere Seite zu liefern.
+  **SearXNG einrichten** (einmalig, braucht Docker Desktop): `powershell -File tools\searxng\start_searxng.ps1`. Danach läuft es unter
+  `http://127.0.0.1:8888`; der PC findet es von selbst. Andere Adresse: `"searxng": "http://…"` im Eintrag `websearch` der
+  `mcp_servers.json` (oder Umgebungsvariable `SEARXNG_URL`, `off` schaltet es ab). **App:** im Eintrag `websearch` der App
+  `"searxng": "http://<IP des PCs>:8888"` eintragen (Handy im selben WLAN, Windows-Firewall muss Port 8888 erlauben).
 - **Dateizugriff** (Standard, Server `files`, Aliase `file-find`, `file-list`, `file-read`, `file-info`): Dateien in freigegebenen Ordnern
   suchen und lesen, **nur lesen**. `file-find` sucht mit Wildcards in allen Unterordnern (`*.pdf`, `Rechnung_2026-??.docx`, `Belege/**/*.pdf`;
   ohne `*`/`?` = Teil des Namens) und listet Pfad, Größe und Datum (Standard 50, höchstens 200 Treffer). `file-read` liest Textdateien

@@ -377,6 +377,40 @@ class SearchServerTest(unittest.TestCase):
         self.assertTrue(is_blocked('<div class="anomaly-modal">Unfortunately, bots use DuckDuckGo too.</div>'))
         self.assertFalse(is_blocked(self.PAGE))
 
+    def test_searxng_first_then_duckduckgo(self):
+        import json
+
+        from mini_mcp import ToolError
+        from websearch_server import search, searxng_setting
+
+        self.assertEqual(("http://127.0.0.1:8888", False), searxng_setting(["x.py"], {}))
+        self.assertEqual(("http://pc:8888", True), searxng_setting(["x.py", "--searxng", "pc:8888/"], {}))
+        self.assertEqual(("http://10.0.0.2:8080", True), searxng_setting(["x.py"], {"SEARXNG_URL": "http://10.0.0.2:8080"}))
+        self.assertEqual(("", True), searxng_setting(["x.py"], {"SEARXNG_URL": "off"}))
+        answer = json.dumps({"results": [{"title": "Manga <b>News</b>", "url": "https://example.org/m", "content": "Neu &amp; frisch"},
+                                         {"title": "ohne Adresse"}, {"title": "Zwei", "url": "https://example.org/2"}]})
+        calls = []
+
+        def get(url, data=None, timeout=15):
+            calls.append(url)
+            if "duckduckgo" in url:
+                return self.PAGE
+            if answer is None:
+                raise ToolError("refused")
+            return answer
+
+        text = search({"query": "Manga news"}, ("http://pc:8888", True), get)
+        self.assertTrue(text.startswith("1. Manga News (https://example.org/m)\n   Neu & frisch\n2. Zwei"), text)
+        self.assertIn("format=json", calls[0])
+        self.assertEqual(1, len(calls))  # DuckDuckGo nicht gefragt
+        answer = None
+        self.assertIn("Titel A", search({"query": "Manga news"}, ("http://pc:8888", True), get))  # Rückfall
+        answer = "<html>403 Forbidden</html>"
+        blocked = '<div class="anomaly-modal">bots use DuckDuckGo too</div>'
+        with self.assertRaises(ToolError) as ctx:
+            search({"query": "x"}, ("http://pc:8888", True), lambda url, data=None, timeout=15: blocked if "duckduckgo" in url else answer)
+        self.assertIn("search.formats", str(ctx.exception))
+
 
 def setUpModule():
     # Die zyklische GC darf nicht in einem Streaming-Thread laufen: gibt sie dort Tk-Variablen frei, bricht Tcl ab (Tcl_AsyncDelete)

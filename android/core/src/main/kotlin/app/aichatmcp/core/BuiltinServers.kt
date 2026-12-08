@@ -289,7 +289,14 @@ class WeatherServer(name: String, private val fetcher: Fetcher, private val toda
 
 // --- Websuche -----------------------------------------------------------------------------------------
 
-class WebsearchServer(name: String, private val fetcher: Fetcher) : LocalServer(name) {
+/**
+ * Websuche: zuerst über SearXNG (eigene Metasuche, JSON-Schnittstelle; Adresse im Eintrag "searxng" der mcp_servers.json, z. B. der PC im
+ * Heimnetz), sonst über die HTML-Ausgabe von DuckDuckGo, die Programmen oft eine Bot-Abfrage schickt. Wie servers/websearch_server.py.
+ */
+class WebsearchServer(name: String, searxng: String? = null, private val fetcher: Fetcher) : LocalServer(name) {
+    private val searxngBase = searxng?.trim()?.takeIf { it.isNotEmpty() && it.lowercase() !in setOf("off", "none", "aus") }
+        ?.let { if ("://" in it) it else "http://$it" }?.trimEnd('/')
+
     override val tools = listOf(
         tool(
             "search", "Searches the web and returns the top results with a short excerpt.",
@@ -303,11 +310,32 @@ class WebsearchServer(name: String, private val fetcher: Fetcher) : LocalServer(
         val query = arguments["query"]?.toString().orEmpty().trim()
         if (query.isEmpty()) throw ToolError("The search query is missing.")
         val limit = arguments["count"]?.toString()?.toDoubleOrNull()?.toInt()?.coerceIn(1, 8) ?: 5
+        var note = ""
+        if (searxngBase != null) {
+            try {
+                val found = searchSearxng(searxngBase, query, limit)
+                if (found.isNotEmpty()) return formatResults(found)
+                note = " SearXNG found nothing either."
+            } catch (e: ToolError) {
+                note = " ${e.message}"
+            }
+        }
         val page = fetcher.fetch("https://html.duckduckgo.com/html/", mapOf("q" to query, "kl" to "wt-wt"))
         val results = parseResults(page, limit)
-        if (results.isEmpty() && isBlocked(page)) throw ToolError("The search service asked for a human check (bot protection) and returned no results. Tell the user the web search is currently blocked; do not make up results.")
-        if (results.isEmpty()) throw ToolError("No results (or the search service rejected the request).")
+        if (results.isEmpty() && isBlocked(page)) throw ToolError("The search service asked for a human check (bot protection) and returned no results. Tell the user the web search is currently blocked; do not make up results." + note)
+        if (results.isEmpty()) throw ToolError("No results (or the search service rejected the request)." + note)
         return formatResults(results)
+    }
+
+    private fun searchSearxng(base: String, query: String, limit: Int): List<Result> {
+        val page = try {
+            fetcher.fetch(searxngUrl(base, query), null)
+        } catch (e: ToolError) {
+            throw ToolError("SearXNG ($base) not reachable: ${e.message}")
+        }
+        val data = runCatching { AppJson.parseToJsonElement(page) as JsonObject }.getOrNull()
+            ?: throw ToolError("SearXNG ($base) gave no JSON (enable 'json' under search.formats in settings.yml).")
+        return parseSearxng(data, limit)
     }
 
     data class Result(val title: String, val url: String, val snippet: String)
@@ -326,6 +354,17 @@ class WebsearchServer(name: String, private val fetcher: Fetcher) : LocalServer(
                 }
             }
         }
+
+        internal fun searxngUrl(base: String, query: String) =
+            "$base/search?q=" + URLEncoder.encode(query, "UTF-8") + "&format=json"
+
+        /** Treffer aus der JSON-Antwort von SearXNG: results[] mit title, url, content. */
+        internal fun parseSearxng(data: JsonObject, limit: Int): List<Result> =
+            (data["results"] as? JsonArray).orEmpty().mapNotNull { item ->
+                val obj = item as? JsonObject ?: return@mapNotNull null
+                val url = obj.string("url")?.takeIf { it.isNotEmpty() } ?: return@mapNotNull null
+                Result(clean(obj.string("title") ?: url), url, clean(obj.string("content").orEmpty()))
+            }.take(limit)
 
         /** Bot-Abfrage von DuckDuckGo statt Treffern: wird nicht umgangen, sondern klar gemeldet (sonst erfand das Modell Ergebnisse). */
         internal fun isBlocked(page: String): Boolean {
@@ -387,7 +426,7 @@ class DefaultServerFactory(
         val builtin = entry.string("builtin") ?: scriptBuiltin(entry)
         when (builtin) {
             "weather" -> return WeatherServer(name, fetcher)
-            "websearch" -> return WebsearchServer(name, fetcher)
+            "websearch" -> return WebsearchServer(name, entry.string("searxng"), fetcher)
             "organizer" -> return OrganizerServer(name, todos ?: throw McpException("Der Server 'organizer' braucht einen Speicher für die Todos."), calendar = calendar, clock = clock)
             "messages" -> return MessagesServer(name, messages ?: throw McpException("Der Server 'messages' ist auf diesem Gerät nicht verfügbar."), messagesState, german)
             "files" -> return FilesServer(name, fileRoots)

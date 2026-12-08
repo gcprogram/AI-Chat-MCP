@@ -186,6 +186,12 @@ Modellvergleich fuer Sekretariatsaufgaben gegen LM Studio: `set PYTHONPATH=. && 
   Bei Backend **Server** (`warmUpServer`, PC: `ChatApp.warm_up` bei Start/Werkzeuge bereit/Companion-Wechsel/neuer Chat) dasselbe als 1-Token-Anfrage an den Server:
   LM Studio lädt das Modell (JIT) und speichert den Prompt-Anfang. Nur bei `isLocalServer`/`is_local_server` (localhost, private IPs, Name ohne Punkt, .local/.lan),
   nie bei Internet-Anbietern (Kosten). Nachrichten enden mit einer Nutzerzeile (`warmUpMessages`). Am echten LM Studio noch nicht gemessen.
+  **Websuche** (`servers/websearch_server.py`, Kotlin `WebsearchServer`): DuckDuckGo-HTML schickt Programmen seit 12/2026 eine Bot-Abfrage
+  („bots use DuckDuckGo too“) – wird **nicht umgangen**, sondern gemeldet (`is_blocked`/`isBlocked`). Zuerst wird SearXNG gefragt
+  (`/search?format=json`, `parse_searxng`/`parseSearxng`): Eintrag `"searxng"` (PC: als `SEARXNG_URL` an den Unterprozess, `tools.py`;
+  Android: `DefaultServerFactory`), PC ohne Eintrag probiert still `http://127.0.0.1:8888`. Einrichtung `tools/searxng/` (Docker Compose,
+  `settings.yml` mit JSON an und Begrenzer aus, `start_searxng.ps1` legt `.env` mit Schlüssel an). Nur mit gespieltem Server getestet,
+  echtes SearXNG lief hier nie (kein Docker auf diesem PC).
   **Dokumente hochladen** (`core/Documents.kt`, `app/PdfText.kt`, `ChatViewModel.loadDocument/docAsInput/docRead/docSummarize`, `DocCard` in `ChatScreen`): TXT/MD (UTF-8, sonst Windows-1252), DOCX
   (Zip + `word/document.xml`, ohne Bibliothek), PDF per `pdfbox-android` (MIME-Filter bewusst `*/*`: Dateimanager melden .md mit unbekanntem Typ; Format am Namen). Die Rückfrage stellt die App, nicht das
   Modell (4B-Modell unzuverlässig, Text soll nicht unnötig in den Kontext). Budget `ChatSession.documentBudgetTokens` = Fenster − Antwort − System-Prompt − 150; `Documents.fit` kürzt an Absatz/Satz.
