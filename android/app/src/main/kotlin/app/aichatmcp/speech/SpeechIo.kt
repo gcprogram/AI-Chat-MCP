@@ -18,6 +18,7 @@ import android.speech.SpeechRecognizer
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
 import app.aichatmcp.core.PiperNames
+import app.aichatmcp.core.PiperPick
 import app.aichatmcp.core.PiperStore
 import app.aichatmcp.core.Role
 import app.aichatmcp.core.Utterance
@@ -213,13 +214,8 @@ class SpeechOutput(private val context: Context) {
      */
     fun piperFor(voiceName: String, languageTag: String?): String? {
         if (!PiperNames.isPiper(voiceName)) return null
-        val name = PiperNames.nameOf(voiceName)
-        val installed = piperStore?.list()?.firstOrNull { it.name == name } ?: return null
-        val wanted = languageTag ?: Locale.getDefault().toLanguageTag()
-        if (installed.language != null && !Speech.voiceFitsLanguage(installed.language!!, wanted)) return null
-        // Mit Sprecher (`#4`, z. B. eine Stimmung) zurückgeben; nur eine vorhandene Nummer, sonst Sprecher 0
-        val sid = PiperNames.speakerOf(voiceName).takeIf { s -> installed.speakers.isEmpty() || installed.speakers.any { it.second == s } } ?: 0
-        return if (voiceName.contains('#')) "$name#$sid" else name
+        val store = piperStore ?: return null
+        return PiperPick.resolve(voiceName, languageTag ?: Locale.getDefault().toLanguageTag(), store.list())
     }
 
     /** Stimmen für männliche und weibliche wörtliche Rede beim Vorlesen (nur Piper; leer = die Stimme des Erzählers). */

@@ -338,3 +338,59 @@ class AudiobookPiperCheck {
         assertEquals(chapters.size, files.size)
     }
 }
+
+class PiperPickTest {
+    private val installed = listOf(
+        PiperVoice("vits-piper-de_DE-thorsten-medium", "de"),
+        PiperVoice("vits-piper-de_DE-thorsten_emotional-medium", "de", listOf("amused" to 0, "angry" to 1, "disgusted" to 2)),
+        PiperVoice("vits-piper-de_DE-eva_k-x_low", "de"),
+        PiperVoice("vits-piper-en_GB-cori-medium", "en"),
+    )
+
+    @Test
+    fun voiceMustBeInstalledAndFitTheLanguage() {
+        assertEquals("vits-piper-de_DE-thorsten-medium", PiperPick.resolve("piper:vits-piper-de_DE-thorsten-medium", "de-DE", installed))
+        assertEquals(null, PiperPick.resolve("piper:vits-piper-de_DE-thorsten-medium", "en-US", installed))
+        assertEquals(null, PiperPick.resolve("piper:vits-piper-de_DE-ramona-low", "de-DE", installed)) // nicht installiert
+        assertEquals(null, PiperPick.resolve("de-de-x-deb-local", "de-DE", installed)) // Systemstimme
+        assertEquals("vits-piper-de_DE-thorsten_emotional-medium#1", PiperPick.resolve("piper:vits-piper-de_DE-thorsten_emotional-medium#1", "de", installed))
+        assertEquals("vits-piper-de_DE-thorsten_emotional-medium#0", PiperPick.resolve("piper:vits-piper-de_DE-thorsten_emotional-medium#9", "de", installed))
+    }
+
+    @Test
+    fun audiobookVoicesPerLanguage() {
+        val config = Config()
+            .withDefaultVoice("de", "narrator", "piper:vits-piper-de_DE-thorsten-medium")
+            .withDefaultVoice("de", "male", "piper:vits-piper-de_DE-thorsten_emotional-medium#1")
+            .withDefaultVoice("de", "female", "piper:vits-piper-de_DE-eva_k-x_low")
+            .withDefaultVoice("en", "narrator", "piper:vits-piper-en_GB-cori-medium")
+        val (de, deDialogue) = PiperPick.audiobook(config, "de-DE", null, installed)
+        assertEquals(AudiobookVoices("vits-piper-de_DE-thorsten-medium", "vits-piper-de_DE-thorsten_emotional-medium#1", "vits-piper-de_DE-eva_k-x_low"), de!!.copy(names = emptyMap()))
+        assertTrue(deDialogue)
+        assertEquals("Erzähler: Thorsten · medium; Männer: Thorsten Emotional · medium – angry; Frauen: Eva K · x low", de.describe(true))
+        // Ich-Erzählerin: Erzählerstimme = Frauenstimme
+        assertEquals("vits-piper-de_DE-eva_k-x_low", PiperPick.audiobook(config, "de-DE", Gender.FEMALE, installed).first!!.narrator)
+        val (en, enDialogue) = PiperPick.audiobook(config, "en-GB", null, installed)
+        assertEquals("vits-piper-en_GB-cori-medium", en!!.narrator)
+        assertFalse(enDialogue) // keine eigenen Rollenstimmen
+        assertEquals(null, PiperPick.audiobook(config, "fr-FR", null, installed).first)
+    }
+}
+
+/** Prüft die Stimmenwahl gegen die Stimmen und die Konfiguration eines Geräts (Ordner `AUDIOBOOK_DEVICE_VOICES`, Datei `AUDIOBOOK_DEVICE_CONFIG`; sonst übersprungen). */
+class DeviceVoicesCheck {
+    @Test
+    fun voicesOfTheDevice() {
+        val dir = System.getenv("AUDIOBOOK_DEVICE_VOICES") ?: return
+        val installed = PiperStore(File(dir)).list()
+        installed.forEach { println("Stimme ${it.name}: Sprache ${it.language}, Sprecher ${it.speakers.map { s -> s.first }}") }
+        val config = Config.fromJson(System.getenv("AUDIOBOOK_DEVICE_CONFIG")?.let { File(it).readText() })
+        println("Standardstimmen: ${config.defaultVoices}")
+        for (tag in listOf("de-DE", "en-GB", "en-US")) {
+            for (g in listOf(null, Gender.FEMALE, Gender.MALE)) {
+                val (v, dialogue) = PiperPick.audiobook(config, tag, g, installed)
+                println("$tag Ich-Erzähler=$g: " + (v?.describe(dialogue) ?: "kein Piper-Erzähler"))
+            }
+        }
+    }
+}

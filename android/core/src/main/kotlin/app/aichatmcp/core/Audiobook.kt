@@ -397,3 +397,37 @@ object SafPaths {
         return rest.split('/').filter { it.isNotEmpty() }
     }
 }
+
+/** Welche Piper-Stimme zu einer gewählten Stimme und Sprache gehört (gleiche Regel fürs Vorlesen und fürs Hörbuch). */
+object PiperPick {
+    /**
+     * Kennung der Piper-Stimme (`ordner` oder `ordner#sid`), mit der [voiceName] in [languageTag] spricht: nur wenn es eine Piper-Stimme ist, sie
+     * installiert ist und zur Sprache passt (ein französischer Text wird nicht mit einer deutschen Stimme gelesen); sonst null = Systemstimme.
+     * Eine Sprechernummer, die die Stimme nicht hat, wird zu 0.
+     */
+    fun resolve(voiceName: String, languageTag: String, installed: List<PiperVoice>): String? {
+        if (!PiperNames.isPiper(voiceName)) return null
+        val name = PiperNames.nameOf(voiceName)
+        val voice = installed.firstOrNull { it.name == name } ?: return null
+        if (voice.language != null && !Speech.voiceFitsLanguage(voice.language, languageTag)) return null
+        val sid = PiperNames.speakerOf(voiceName).takeIf { s -> voice.speakers.isEmpty() || voice.speakers.any { it.second == s } } ?: 0
+        return if (voiceName.contains('#')) "$name#$sid" else name
+    }
+
+    /**
+     * Die Hörbuch-Stimmen aus den Standardstimmen ([Config.defaultVoice]) für [languageTag]: Erzähler (bei einem Ich-Erzähler nach [narratorGender]),
+     * Männer und Frauen (fehlt eine, spricht der Erzähler). Null, wenn es keinen Piper-Erzähler gibt. Zweiter Wert: wörtliche Rede bekommt eigene Stimmen.
+     */
+    fun audiobook(config: Config, languageTag: String, narratorGender: Gender?, installed: List<PiperVoice>): Pair<AudiobookVoices?, Boolean> {
+        val narrator = resolve(config.defaultVoice(languageTag, narratorGender), languageTag, installed) ?: return null to false
+        val male = resolve(config.defaultVoice(languageTag, Gender.MALE), languageTag, installed) ?: narrator
+        val female = resolve(config.defaultVoice(languageTag, Gender.FEMALE), languageTag, installed) ?: narrator
+        val names = listOf(narrator, male, female).associateWith { id ->
+            val title = PiperNames.title(PiperNames.nameOf(id))
+            val speaker = if (id.contains('#')) installed.firstOrNull { it.name == PiperNames.nameOf(id) }?.speakers?.firstOrNull { it.second == PiperNames.speakerOf(id) }?.first else null
+            if (speaker != null) "$title – $speaker" else title
+        }
+        val dialogue = config.dialogueVoices && (male != narrator || female != narrator)
+        return AudiobookVoices(narrator, male, female, names) to dialogue
+    }
+}

@@ -77,6 +77,7 @@ import app.aichatmcp.core.NoticeKind
 import app.aichatmcp.core.Persona
 import app.aichatmcp.core.SpeakerJudge
 import app.aichatmcp.core.PiperNames
+import app.aichatmcp.core.PiperPick
 import app.aichatmcp.core.PiperStore
 import app.aichatmcp.core.PiperVoice
 import app.aichatmcp.core.ENGINE_WHISPER
@@ -899,18 +900,7 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
     private suspend fun audiobookVoices(doc: PendingDoc, source: DocText, tag: String): Pair<AudiobookVoices?, Boolean> {
         val firstPerson = withContext(Dispatchers.Default) { BookCast.firstPerson(source.text) }
         val gender = if (firstPerson) narratorGender(doc, source.text, askName = false).second else null
-        val narrator = speechOut.piperFor(config.defaultVoice(tag, gender), tag) ?: return null to false
-        val male = speechOut.piperFor(config.defaultVoice(tag, Gender.MALE), tag) ?: narrator
-        val female = speechOut.piperFor(config.defaultVoice(tag, Gender.FEMALE), tag) ?: narrator
-        val installed = storage.piper.list()
-        val names = listOf(narrator, male, female).associateWith { id ->
-            val voice = installed.firstOrNull { it.name == PiperNames.nameOf(id) }
-            val title = PiperNames.title(PiperNames.nameOf(id))
-            val speaker = if (id.contains('#')) voice?.speakers?.firstOrNull { it.second == PiperNames.speakerOf(id) }?.first else null
-            if (speaker != null) "$title – $speaker" else title
-        }
-        val dialogue = config.dialogueVoices && (male != narrator || female != narrator)
-        return AudiobookVoices(narrator, male, female, names) to dialogue
+        return PiperPick.audiobook(config, tag, gender, storage.piper.list())
     }
 
     /**
