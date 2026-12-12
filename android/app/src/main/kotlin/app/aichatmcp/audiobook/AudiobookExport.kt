@@ -20,6 +20,8 @@ import app.aichatmcp.core.AudiobookWriter
 import app.aichatmcp.core.FileStore
 import app.aichatmcp.core.PiperStore
 import app.aichatmcp.core.SafPaths
+import app.aichatmcp.core.PiperPick
+import app.aichatmcp.core.VoiceRenderer
 import app.aichatmcp.speech.PiperEngines
 import app.aichatmcp.ui.tNow
 
@@ -71,11 +73,18 @@ class AudiobookExport private constructor(private val app: Application) {
         Thread({
             if (background) Process.setThreadPriority(Process.THREAD_PRIORITY_BACKGROUND)
             val engines = PiperEngines(piper, { if (background) (threads / 2).coerceAtLeast(1) else threads }, { noise })
+            // Systemstimmen nur anlegen, wenn eine gebraucht wird (eigene TextToSpeech-Instanz)
+            val usesSystem = listOf(job.voices.narrator, job.voices.male, job.voices.female).any { PiperPick.isSystem(it) }
+            val system = if (usesSystem) SystemVoiceRenderer(app, job.languageTag ?: java.util.Locale.getDefault().toLanguageTag()) else null
+            val renderer = VoiceRenderer { voice, text, speed ->
+                if (PiperPick.isSystem(voice)) system?.render(voice, text, speed) else engines.render(voice, text, speed)
+            }
             val started = System.currentTimeMillis()
             var lastPost = 0L
             var result: String
             try {
-                val files = AudiobookWriter(engines, out).write(job, { p ->
+                system?.problem()?.let { throw IllegalStateException(it) }
+                val files = AudiobookWriter(renderer, out).write(job, { p ->
                     val now = System.currentTimeMillis()
                     if (now - lastPost >= 700 || p.fraction >= 1f) {
                         lastPost = now
@@ -98,6 +107,7 @@ class AudiobookExport private constructor(private val app: Application) {
                 result = tNow("MP3 export failed: ", "MP3-Export fehlgeschlagen: ") + (e.message ?: e.javaClass.simpleName)
             } finally {
                 engines.release()
+                system?.release()
             }
             main.post {
                 running = false

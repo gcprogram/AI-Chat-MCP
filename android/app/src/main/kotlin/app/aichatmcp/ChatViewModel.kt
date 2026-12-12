@@ -886,8 +886,8 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
         return AudiobookPreview(
             meta, chapters, hours, voices?.describe(dialogue).orEmpty(),
             if (voices == null) tNow(
-                "An MP3 audiobook needs a Piper voice as narrator for ${languageName(tag)} (Setup → Settings → Voices).",
-                "Für ein MP3-Hörbuch braucht es eine Piper-Stimme als Erzähler für ${languageName(tag)} (Setup → Einstellungen → Stimmen).",
+                "No voice for ${languageName(tag)} (Setup → Settings → Voices).",
+                "Keine Stimme für ${languageName(tag)} (Setup → Einstellungen → Stimmen).",
             ) else "",
         )
     }
@@ -919,7 +919,7 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
             val tag = LanguageDetect.detect(source.text)?.tag ?: languageTag() ?: Locale.getDefault().toLanguageTag()
             val (voices, dialogue) = audiobookVoices(doc, source, tag)
             if (voices == null) {
-                status = tNow("An MP3 audiobook needs a Piper voice as narrator (Setup → Settings → Voices).", "Für ein MP3-Hörbuch braucht es eine Piper-Stimme als Erzähler (Setup → Einstellungen → Stimmen).")
+                status = tNow("No voice for the audiobook (Setup → Settings → Voices).", "Keine Stimme für das Hörbuch (Setup → Einstellungen → Stimmen).")
                 return@launch
             }
             if (tree != null) {

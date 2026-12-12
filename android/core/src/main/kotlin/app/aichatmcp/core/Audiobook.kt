@@ -220,7 +220,7 @@ data class AudiobookVoices(
     /** Anzeigenamen je Kennung (z. B. mit dem Namen des Sprechers); fehlt einer, wird er aus dem Ordnernamen gebildet. */
     val names: Map<String, String> = emptyMap(),
 ) {
-    fun label(voice: String): String = names[voice] ?: (PiperNames.title(PiperNames.nameOf(voice)) + voice.substringAfter('#', "").let { if (it.isEmpty()) "" else " #$it" })
+    fun label(voice: String): String = names[voice] ?: if (PiperPick.isSystem(voice)) "System: " + voice.removePrefix(PiperPick.SYSTEM).ifEmpty { "Standard" } else (PiperNames.title(PiperNames.nameOf(voice)) + voice.substringAfter('#', "").let { if (it.isEmpty()) "" else " #$it" })
 
     /** Klartext für den ID3-Tag; Rollenstimmen nur, wenn sie benutzt werden ([dialogue]) und sich vom Erzähler unterscheiden. */
     fun describe(dialogue: Boolean): String = buildString {
@@ -336,7 +336,10 @@ class AudiobookWriter(
             for (segment in segments(job, item)) {
                 if (cancelled()) throw AudiobookCancelled()
                 val (samples, rate) = renderer.render(segment.first, segment.second, job.speed)
-                    ?: throw IllegalStateException("Piper-Stimme '${PiperNames.nameOf(segment.first)}' fehlt.")
+                    ?: throw IllegalStateException(
+                        if (PiperPick.isSystem(segment.first)) "Systemstimme '${segment.first.removePrefix(PiperPick.SYSTEM).ifEmpty { job.languageTag }}' liefert keinen Ton."
+                        else "Piper-Stimme '${PiperNames.nameOf(segment.first)}' fehlt.",
+                    )
                 encoder.write(if (rate == sampleRate) samples else AudioMath.resample(samples, rate, sampleRate))
             }
             if (k == 0 && item.text.length <= HEADING_CHARS) encoder.silence(HEADING_PAUSE) // nach der Kapitelüberschrift kurz absetzen
@@ -414,20 +417,91 @@ object PiperPick {
         return if (voiceName.contains('#')) "$name#$sid" else name
     }
 
+    /** Präfix der Hörbuch-Kennung einer Systemstimme (Android-Sprachausgabe): `system:` + Name der Stimme, leer = Standardstimme der Sprache. */
+    const val SYSTEM = "system:"
+
+    fun isSystem(id: String) = id.startsWith(SYSTEM)
+
+    /**
+     * Hörbuch-Kennung für die gewählte Stimme [voiceName]: Piper-Stimme wie [resolve]; sonst die Systemstimme (`system:Name`). Eine Piper-Stimme,
+     * die fehlt oder nicht zur Sprache passt, wird wie beim Vorlesen zur Standard-Systemstimme der Sprache (`system:`).
+     */
+    fun resolveAny(voiceName: String, languageTag: String, installed: List<PiperVoice>): String =
+        resolve(voiceName, languageTag, installed) ?: (SYSTEM + if (PiperNames.isPiper(voiceName)) "" else voiceName)
+
     /**
      * Die Hörbuch-Stimmen aus den Standardstimmen ([Config.defaultVoice]) für [languageTag]: Erzähler (bei einem Ich-Erzähler nach [narratorGender]),
-     * Männer und Frauen (fehlt eine, spricht der Erzähler). Null, wenn es keinen Piper-Erzähler gibt. Zweiter Wert: wörtliche Rede bekommt eigene Stimmen.
+     * Männer und Frauen (fehlt eine, spricht der Erzähler). Piper- und Systemstimmen dürfen gemischt sein: Beim Schreiben in Dateien lässt sich auch
+     * die Systemstimme für jedes Stück wechseln. Zweiter Wert: wörtliche Rede bekommt eigene Stimmen.
      */
     fun audiobook(config: Config, languageTag: String, narratorGender: Gender?, installed: List<PiperVoice>): Pair<AudiobookVoices?, Boolean> {
-        val narrator = resolve(config.defaultVoice(languageTag, narratorGender), languageTag, installed) ?: return null to false
-        val male = resolve(config.defaultVoice(languageTag, Gender.MALE), languageTag, installed) ?: narrator
-        val female = resolve(config.defaultVoice(languageTag, Gender.FEMALE), languageTag, installed) ?: narrator
+        val narrator = resolveAny(config.defaultVoice(languageTag, narratorGender), languageTag, installed)
+        val male = config.defaultVoice(languageTag, Gender.MALE).let { if (it.isEmpty()) narrator else resolveAny(it, languageTag, installed) }
+        val female = config.defaultVoice(languageTag, Gender.FEMALE).let { if (it.isEmpty()) narrator else resolveAny(it, languageTag, installed) }
         val names = listOf(narrator, male, female).associateWith { id ->
+            if (isSystem(id)) return@associateWith "System: " + id.removePrefix(SYSTEM).ifEmpty { "Standard ($languageTag)" }
             val title = PiperNames.title(PiperNames.nameOf(id))
             val speaker = if (id.contains('#')) installed.firstOrNull { it.name == PiperNames.nameOf(id) }?.speakers?.firstOrNull { it.second == PiperNames.speakerOf(id) }?.first else null
             if (speaker != null) "$title – $speaker" else title
         }
         val dialogue = config.dialogueVoices && (male != narrator || female != narrator)
         return AudiobookVoices(narrator, male, female, names) to dialogue
+    }
+}
+
+/** Liest WAV-Dateien (wie sie die Android-Sprachausgabe mit synthesizeToFile schreibt): PCM 8/16/24/32 Bit oder Float, mehrkanalig wird gemischt. */
+object Wav {
+    /** Samples (−1..1, mono) und Abtastrate, oder null, wenn es keine lesbare WAV-Datei ist. */
+    fun decode(bytes: ByteArray): Pair<FloatArray, Int>? {
+        if (bytes.size < 12 || String(bytes, 0, 4, Charsets.US_ASCII) != "RIFF" || String(bytes, 8, 4, Charsets.US_ASCII) != "WAVE") return null
+        fun u16(i: Int) = (bytes[i].toInt() and 0xFF) or ((bytes[i + 1].toInt() and 0xFF) shl 8)
+        fun i32(i: Int) = u16(i) or (u16(i + 2) shl 16)
+        var format = -1
+        var channels = 1
+        var rate = 0
+        var bits = 16
+        var pos = 12
+        while (pos + 8 <= bytes.size) {
+            val id = String(bytes, pos, 4, Charsets.US_ASCII)
+            val size = i32(pos + 4)
+            val body = pos + 8
+            if (id == "fmt " && body + 16 <= bytes.size) {
+                format = u16(body)
+                channels = u16(body + 2).coerceAtLeast(1)
+                rate = i32(body + 4)
+                bits = u16(body + 14)
+                if (format == 0xFFFE && size >= 26 && body + 26 <= bytes.size) format = u16(body + 24) // WAVE_FORMAT_EXTENSIBLE: Untertyp
+            } else if (id == "data") {
+                if (format < 0 || rate <= 0) return null
+                // Länge 0 oder zu groß (beim Streamen nicht nachgetragen): bis zum Dateiende lesen
+                val end = if (size <= 0 || body + size.toLong() > bytes.size) bytes.size else body + size
+                return samples(bytes, body, end, format, channels, bits)?.let { it to rate }
+            }
+            if (size < 0) return null
+            pos = body + size + (size and 1)
+        }
+        return null
+    }
+
+    private fun samples(b: ByteArray, start: Int, end: Int, format: Int, channels: Int, bits: Int): FloatArray? {
+        val width = bits / 8
+        if (width !in 1..4 || (format != 1 && format != 3) || (format == 3 && width != 4)) return null
+        val frames = (end - start) / (width * channels)
+        val out = FloatArray(frames)
+        for (f in 0 until frames) {
+            var sum = 0f
+            for (c in 0 until channels) {
+                val i = start + (f * channels + c) * width
+                sum += when {
+                    format == 3 -> java.lang.Float.intBitsToFloat((b[i].toInt() and 0xFF) or ((b[i + 1].toInt() and 0xFF) shl 8) or ((b[i + 2].toInt() and 0xFF) shl 16) or (b[i + 3].toInt() shl 24))
+                    width == 1 -> ((b[i].toInt() and 0xFF) - 128) / 128f
+                    width == 2 -> ((b[i].toInt() and 0xFF) or (b[i + 1].toInt() shl 8)) / 32768f
+                    width == 3 -> ((b[i].toInt() and 0xFF) or ((b[i + 1].toInt() and 0xFF) shl 8) or (b[i + 2].toInt() shl 16)) / 8388608f
+                    else -> ((b[i].toInt() and 0xFF) or ((b[i + 1].toInt() and 0xFF) shl 8) or ((b[i + 2].toInt() and 0xFF) shl 16) or (b[i + 3].toInt() shl 24)) / 2147483648f
+                }
+            }
+            out[f] = sum / channels
+        }
+        return out
     }
 }

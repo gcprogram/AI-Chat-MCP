@@ -373,7 +373,49 @@ class PiperPickTest {
         val (en, enDialogue) = PiperPick.audiobook(config, "en-GB", null, installed)
         assertEquals("vits-piper-en_GB-cori-medium", en!!.narrator)
         assertFalse(enDialogue) // keine eigenen Rollenstimmen
-        assertEquals(null, PiperPick.audiobook(config, "fr-FR", null, installed).first)
+        // keine Piper-Stimme für Französisch: Standard-Systemstimme
+        assertEquals(AudiobookVoices("system:", "system:", "system:"), PiperPick.audiobook(config, "fr-FR", null, installed).first!!.copy(names = emptyMap()))
+    }
+
+    @Test
+    fun systemVoicesAndMixedVoices() {
+        val config = Config()
+            .withDefaultVoice("de", "narrator", "de-de-x-deb-local")
+            .withDefaultVoice("de", "male", "piper:vits-piper-de_DE-thorsten-medium")
+            .withDefaultVoice("de", "female", "piper:vits-piper-de_DE-ramona-low") // nicht installiert -> Systemstimme
+        val (v, dialogue) = PiperPick.audiobook(config, "de-DE", null, installed)
+        assertEquals("system:de-de-x-deb-local", v!!.narrator)
+        assertEquals("vits-piper-de_DE-thorsten-medium", v.male)
+        assertEquals("system:", v.female)
+        assertTrue(dialogue)
+        assertEquals("Erzähler: System: de-de-x-deb-local; Männer: Thorsten · medium; Frauen: System: Standard (de-DE)", v.describe(true))
+        // nur ein Erzähler eingestellt: Rollen sprechen wie der Erzähler, kein Wechsel
+        val (only, d2) = PiperPick.audiobook(Config().withDefaultVoice("de", "narrator", "de-de-x-deb-local"), "de-DE", null, installed)
+        assertEquals("system:de-de-x-deb-local", only!!.male)
+        assertFalse(d2)
+    }
+
+    @Test
+    fun wavDecoding() {
+        fun wav(format: Int, channels: Int, rate: Int, bits: Int, data: ByteArray, dataSize: Int = data.size): ByteArray {
+            val b = java.nio.ByteBuffer.allocate(44 + data.size).order(java.nio.ByteOrder.LITTLE_ENDIAN)
+            b.put("RIFF".toByteArray()).putInt(36 + data.size).put("WAVE".toByteArray())
+            b.put("fmt ".toByteArray()).putInt(16).putShort(format.toShort()).putShort(channels.toShort()).putInt(rate)
+                .putInt(rate * channels * bits / 8).putShort((channels * bits / 8).toShort()).putShort(bits.toShort())
+            b.put("data".toByteArray()).putInt(dataSize).put(data)
+            return b.array()
+        }
+        val pcm16 = java.nio.ByteBuffer.allocate(6).order(java.nio.ByteOrder.LITTLE_ENDIAN).putShort(0).putShort(16384).putShort(-32768).array()
+        val (s, r) = Wav.decode(wav(1, 1, 24000, 16, pcm16))!!
+        assertEquals(24000, r)
+        assertEquals(listOf(0f, 0.5f, -1f), s.toList())
+        // Länge nicht nachgetragen (0): bis zum Ende
+        assertEquals(3, Wav.decode(wav(1, 1, 24000, 16, pcm16, dataSize = 0))!!.first.size)
+        // Stereo wird gemischt
+        assertEquals(listOf(0.25f), Wav.decode(wav(1, 2, 16000, 16, pcm16.copyOfRange(0, 4)))!!.first.toList())
+        val f32 = java.nio.ByteBuffer.allocate(8).order(java.nio.ByteOrder.LITTLE_ENDIAN).putFloat(0.25f).putFloat(-0.75f).array()
+        assertEquals(listOf(0.25f, -0.75f), Wav.decode(wav(3, 1, 22050, 32, f32))!!.first.toList())
+        assertEquals(null, Wav.decode("kein wav".toByteArray()))
     }
 }
 
