@@ -10,7 +10,18 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.RadioButton
+import app.aichatmcp.audiobook.AudiobookService
+import app.aichatmcp.core.AudiobookNames
+import app.aichatmcp.core.BookMeta
 import androidx.compose.material3.Card
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.FilledTonalButton
@@ -64,6 +75,7 @@ fun ReadScreen(vm: ChatViewModel, onBack: () -> Unit, onLoad: () -> Unit, onSave
         HeroImage(image, "Vorleser")
         ReadTransport(vm, doc, mark)
         BookSection(vm, doc, mark, onLoad)
+        if (doc != null || vm.audiobook.running || vm.audiobook.message.isNotEmpty()) AudiobookSection(vm, doc)
         if (doc != null) SummarySection(vm, doc, onSaveText)
         TypewriterText(t("Load a book and I will read it to you, with a voice for every role.", "Lade ein Buch, und ich lese es dir vor, mit einer Stimme für jede Rolle."))
         VoiceSection(vm)
@@ -213,6 +225,106 @@ private fun SummaryResult(title: String, text: String, vm: ChatViewModel, fileNa
             }
         }
     }
+}
+
+/**
+ * MP3-Hörbuch: jedes Kapitel als eigene MP3-Datei mit Tags, im Unterordner „Autor - Titel“ neben dem Buch. Entweder nur MP3 (schneller) oder
+ * zugleich vorlesen. Fehlt die Schreibfreigabe für den Ordner des Buches, öffnet sich einmal die Ordnerauswahl.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun AudiobookSection(vm: ChatViewModel, doc: PendingDoc?) {
+    val export = vm.audiobook
+    var dialog by remember { mutableStateOf(false) }
+    val pickFolder = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri -> vm.audiobookFolderPicked(uri) }
+    val request = vm.audiobookFolderRequest
+    LaunchedEffect(request) {
+        if (request != null) runCatching { pickFolder.launch(request.initial) }.onFailure { vm.audiobookFolderPicked(null) }
+    }
+    SectionTitle(t("MP3 audiobook", "MP3-Hörbuch"))
+    if (export.running) {
+        val p = export.progress
+        LinearProgressIndicator(progress = { p?.fraction ?: 0f }, modifier = Modifier.fillMaxWidth())
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                if (p == null) t("Preparing the voices…", "Bereite die Stimmen vor…") else buildString {
+                    append(t("Chapter ${p.chapter} of ${p.chapters}: ${p.chapterTitle}", "Kapitel ${p.chapter} von ${p.chapters}: ${p.chapterTitle}"))
+                    append(" · ${(p.fraction * 100).toInt()} %")
+                    if (export.remainingSeconds >= 0) append(t(" · about ${AudiobookService.duration(export.remainingSeconds)} left", " · noch etwa ${AudiobookService.duration(export.remainingSeconds)}"))
+                    if (export.factor > 0) append(t(" · %.2f s computing per second of audio".format(export.factor), " · %.2f s Rechenzeit je Sekunde Hörzeit".format(export.factor)))
+                },
+                style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f), maxLines = 3, overflow = TextOverflow.Ellipsis,
+            )
+            TextButton(onClick = vm::stopAudiobook) { Text(t("Stop", "Anhalten")) }
+        }
+        Text(t("Folder: ${export.folder}", "Ordner: ${export.folder}"), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.outline)
+    } else if (doc != null) {
+        Button(onClick = { dialog = true }, modifier = Modifier.fillMaxWidth()) { Text(t("Save as MP3…", "Als MP3 speichern…")) }
+    }
+    if (export.message.isNotEmpty() && !export.running) Text(export.message, style = MaterialTheme.typography.bodySmall)
+    if (dialog && doc != null) AudiobookDialog(vm, doc) { dialog = false }
+}
+
+@Composable
+private fun AudiobookDialog(vm: ChatViewModel, doc: PendingDoc, onClose: () -> Unit) {
+    val preview by produceState<ChatViewModel.AudiobookPreview?>(null, doc.name, doc.text.length) { value = vm.audiobookPreview() }
+    var title by remember { mutableStateOf<String?>(null) }
+    var author by remember { mutableStateOf<String?>(null) }
+    var alsoRead by remember { mutableStateOf(false) }
+    val p = preview
+    if (p != null && title == null) {
+        title = p.meta.title
+        author = p.meta.author
+    }
+    AlertDialog(
+        onDismissRequest = onClose,
+        title = { Text(t("Save as MP3", "Als MP3 speichern")) },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (p == null) {
+                    Text(t("Finding the chapters…", "Suche die Kapitel…"))
+                    return@Column
+                }
+                OutlinedTextField(author.orEmpty(), { author = it }, label = { Text(t("Author (artist)", "Autor (Interpret)")) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(title.orEmpty(), { title = it }, label = { Text(t("Book (album)", "Buch (Album)")) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                val folder = AudiobookNames.folder(BookMeta(title.orEmpty().ifBlank { doc.name.substringBeforeLast('.') }, author.orEmpty()))
+                Text(
+                    t("${p.chapters.size} chapters, one MP3 file each, about %.1f hours. Folder “$folder” next to the book.".format(p.hours),
+                        "${p.chapters.size} Kapitel, je eine MP3-Datei, etwa %.1f Stunden. Ordner „$folder“ neben dem Buch.".format(p.hours)),
+                    style = MaterialTheme.typography.bodySmall,
+                )
+                Text(
+                    p.chapters.take(6).joinToString("\n") { "${it.number}. ${it.title}" } + if (p.chapters.size > 6) "\n…" else "",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.outline,
+                )
+                if (p.problem.isNotEmpty()) Text(p.problem, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                else Text(t("Voices: ${p.voices}", "Stimmen: ${p.voices}"), style = MaterialTheme.typography.bodySmall)
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().selectable(!alsoRead) { alsoRead = false }) {
+                    RadioButton(selected = !alsoRead, onClick = { alsoRead = false })
+                    Text(t("Only MP3 (fastest)", "Nur MP3 (am schnellsten)"))
+                }
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().selectable(alsoRead) { alsoRead = true }) {
+                    RadioButton(selected = alsoRead, onClick = { alsoRead = true })
+                    Text(t("MP3 and read aloud at the same time", "MP3 und gleichzeitig vorlesen"))
+                }
+                if (alsoRead) Text(
+                    t("Both use the processor. If reading stutters, stop one of them; the MP3 files continue later where they stopped.",
+                        "Beides braucht den Prozessor. Stockt das Vorlesen, eines davon anhalten; die MP3-Dateien machen später dort weiter."),
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.outline,
+                )
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = {
+                    vm.startAudiobook(BookMeta(title.orEmpty(), author.orEmpty()), alsoRead)
+                    onClose()
+                },
+                enabled = p != null && p.problem.isEmpty() && p.chapters.isNotEmpty(),
+            ) { Text(t("Start", "Starten")) }
+        },
+        dismissButton = { TextButton(onClick = onClose) { Text(t("Cancel", "Abbrechen")) } },
+    )
 }
 
 /** Tempo und Hinweis auf die Stimmen: Die Stimmen selbst (Erzähler, Frau, Mann) stehen unter Einstellungen > Stimmen und gelten überall. */

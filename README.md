@@ -311,6 +311,14 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
   Fortschritt und Stopp, ohne Modell und daher ohne Kontextgrenze) oder **3 · Zusammenfassen** (das Modell fasst zusammen). Das
   Kontextfenster ist klein: Einlesen und Zusammenfassen nehmen nur den Anfang, der hineinpasst (Fenster minus Antwort minus System-Prompt,
   bei 4096 Tokens ca. 2300), und die Karte sagt das. Lange Nutzernachrichten erscheinen im Chat gekürzt, das Modell bekommt den vollen Text.
+- **MP3-Hörbuch** (Bildschirm *Buch vorlesen* → *Als MP3 speichern…*): schreibt das geladene Buch als MP3-Dateien, **ein Kapitel je Datei**, in den
+  Unterordner **„Autor - Buchtitel“ neben dem Buch**. Stimmen wie beim Vorlesen (Erzähler, Männer und Frauen in wörtlicher Rede, nur Piper-Stimmen).
+  Zwei Arten: *Nur MP3* (am schnellsten) oder *MP3 und gleichzeitig vorlesen* (der Export läuft dann mit niedrigerer Priorität daneben). Im Dialog lassen sich
+  Autor und Titel ändern (vorbelegt aus der Datei bzw. dem Dateinamen „Autor - Titel.epub“). Tags (ID3v2.3): Titel = Kapiteltitel, Titelnummer = Kapitel/Anzahl,
+  Album = Buch, Interpret = Autor, Genre „Audiobook“, Kommentar und Feld `VOICES` = die Stimmen. Beim ersten Mal fragt Android einmal nach dem Ordner (die
+  Ordnerauswahl öffnet beim Buch; diesen oder einen Ordner darüber wählen); die Freigabe bleibt, Bücher in diesem Ordner brauchen keine Rückfrage mehr.
+  Der Export läuft im Hintergrund mit Fortschritt in der Benachrichtigung (Anhalten möglich); fertige Kapitel bleiben, ein neuer Start macht beim nächsten
+  weiter. 64 kbit/s Mono, etwa 29 MB je Stunde. MP3-Kodierer: [jump3r](https://github.com/Sciss/jump3r) (Java-Port von LAME, LGPL 2.1+).
 - **Vorlese-Modus** (Karte → *Vorlesen*): Tasten `<<` `<` `■` `▶` `||` `>` `>>`. `<`/`>` springen einen Abschnitt (ca. 25 s Sprechzeit, das
   ist als Schritt klein genug und kostet keine Wartezeit), `<<`/`>>` eine **Seite** (PDF-Seiten, EPUB-Kapitel), ohne echte Seiten (TXT, MD, DOCX,
   HTML) 10 Abschnitte. Pause hält an der Stelle an, Play beginnt den Abschnitt von vorn (Android kann nicht mitten im Abschnitt anhalten).

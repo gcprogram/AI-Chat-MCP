@@ -3,6 +3,14 @@ package app.aichatmcp
 import android.app.Application
 import android.content.Intent
 import android.net.Uri
+import app.aichatmcp.audiobook.AudiobookExport
+import app.aichatmcp.core.AudioChapter
+import app.aichatmcp.core.AudiobookChapters
+import app.aichatmcp.core.AudiobookJob
+import app.aichatmcp.core.AudiobookNames
+import app.aichatmcp.core.AudiobookVoices
+import app.aichatmcp.core.BookMeta
+import app.aichatmcp.core.estimatedAudioSeconds
 import android.os.Handler
 import android.os.Looper
 import android.provider.OpenableColumns
@@ -851,6 +859,109 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
         val tag = LanguageDetect.detect(doc.text)?.tag ?: return persona.language.ifBlank { "Deutsch" }
         return Speech.RESPONSE_LANGUAGES.firstOrNull { Speech.languageTag(it)?.startsWith(tag.substringBefore('-')) == true } ?: persona.language.ifBlank { "Deutsch" }
     }
+
+    // --- Hörbuch: jedes Kapitel als MP3-Datei, neben dem Dokument ------------------------------------------------------
+
+    /** Der Export läuft im Hintergrund weiter, auch wenn die Oberfläche geschlossen wird (eine Instanz je Prozess). */
+    val audiobook: AudiobookExport = AudiobookExport.shared(getApplication())
+
+    /** Ein Hörbuch wartet auf die Freigabe des Ordners: die Oberfläche öffnet die Ordnerauswahl, möglichst beim Dokument ([initial]). */
+    class AudiobookRequest(val meta: BookMeta, val alsoRead: Boolean, val initial: Uri?)
+
+    var audiobookFolderRequest by mutableStateOf<AudiobookRequest?>(null)
+        private set
+
+    /** Vorschau für den Dialog: Titel und Autor aus der Datei, Zahl der Kapitel, ungefähre Hörzeit, Stimmen oder der Grund, warum es nicht geht. */
+    class AudiobookPreview(val meta: BookMeta, val chapters: List<AudioChapter>, val hours: Double, val voices: String, val problem: String)
+
+    suspend fun audiobookPreview(): AudiobookPreview? {
+        val doc = pendingDoc?.takeIf { !it.image } ?: return null
+        val source = doc.doc ?: DocText(doc.name, doc.kind, doc.text)
+        val meta = source.bookMeta
+        val chapters = withContext(Dispatchers.Default) { AudiobookChapters.split(source, meta.title) }
+        val tag = LanguageDetect.detect(source.text)?.tag ?: languageTag() ?: Locale.getDefault().toLanguageTag()
+        val (voices, dialogue) = audiobookVoices(doc, source, tag)
+        val hours = estimatedAudioSeconds(chapters.sumOf { it.chars.toLong() }, config.speechRate.toFloat()) / 3600
+        return AudiobookPreview(
+            meta, chapters, hours, voices?.describe(dialogue).orEmpty(),
+            if (voices == null) tNow(
+                "An MP3 audiobook needs a Piper voice as narrator for ${languageName(tag)} (Setup → Settings → Voices).",
+                "Für ein MP3-Hörbuch braucht es eine Piper-Stimme als Erzähler für ${languageName(tag)} (Setup → Einstellungen → Stimmen).",
+            ) else "",
+        )
+    }
+
+    /**
+     * Die Stimmen fürs Hörbuch, verteilt wie beim Vorlesen: Erzähler (bei einem Ich-Erzähler nach dem Geschlecht der Hauptfigur), Männer und Frauen aus
+     * den Standardstimmen. Nur Piper-Stimmen (die Systemstimme kann nicht mitten im Text wechseln); null, wenn es keinen Piper-Erzähler gibt.
+     * Zweiter Wert: wörtliche Rede bekommt eigene Stimmen.
+     */
+    private suspend fun audiobookVoices(doc: PendingDoc, source: DocText, tag: String): Pair<AudiobookVoices?, Boolean> {
+        val firstPerson = withContext(Dispatchers.Default) { BookCast.firstPerson(source.text) }
+        val gender = if (firstPerson) narratorGender(doc, source.text, askName = false).second else null
+        val narrator = speechOut.piperFor(config.defaultVoice(tag, gender), tag) ?: return null to false
+        val male = speechOut.piperFor(config.defaultVoice(tag, Gender.MALE), tag) ?: narrator
+        val female = speechOut.piperFor(config.defaultVoice(tag, Gender.FEMALE), tag) ?: narrator
+        val installed = storage.piper.list()
+        val names = listOf(narrator, male, female).associateWith { id ->
+            val voice = installed.firstOrNull { it.name == PiperNames.nameOf(id) }
+            val title = PiperNames.title(PiperNames.nameOf(id))
+            val speaker = if (id.contains('#')) voice?.speakers?.firstOrNull { it.second == PiperNames.speakerOf(id) }?.first else null
+            if (speaker != null) "$title – $speaker" else title
+        }
+        val dialogue = config.dialogueVoices && (male != narrator || female != narrator)
+        return AudiobookVoices(narrator, male, female, names) to dialogue
+    }
+
+    /**
+     * Startet das MP3-Hörbuch des geladenen Buches: ein Kapitel je Datei im Unterordner „Autor - Titel“ neben dem Dokument. [alsoRead]: zugleich vorlesen
+     * (der Export läuft dann mit niedrigerer Priorität daneben). [tree]: gerade gewählter Ordner (nach [audiobookFolderRequest]).
+     */
+    fun startAudiobook(meta: BookMeta, alsoRead: Boolean, tree: Uri? = null) {
+        val doc = pendingDoc?.takeIf { !it.image } ?: return
+        if (audiobook.running) {
+            status = tNow("An MP3 export is already running.", "Es läuft schon ein MP3-Export.")
+            return
+        }
+        val app = getApplication<Application>()
+        viewModelScope.launch {
+            val source = doc.doc ?: DocText(doc.name, doc.kind, doc.text)
+            val tag = LanguageDetect.detect(source.text)?.tag ?: languageTag() ?: Locale.getDefault().toLanguageTag()
+            val (voices, dialogue) = audiobookVoices(doc, source, tag)
+            if (voices == null) {
+                status = tNow("An MP3 audiobook needs a Piper voice as narrator (Setup → Settings → Voices).", "Für ein MP3-Hörbuch braucht es eine Piper-Stimme als Erzähler (Setup → Einstellungen → Stimmen).")
+                return@launch
+            }
+            if (tree != null) {
+                runCatching { app.contentResolver.takePersistableUriPermission(tree, Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION) }
+            }
+            val clean = meta.copy(title = meta.title.trim().ifEmpty { doc.name.substringBeforeLast('.') }, author = meta.author.trim())
+            val folder = withContext(Dispatchers.IO) { AudiobookExport.folderFor(app, doc.uri, AudiobookNames.folder(clean), tree) }
+            if (folder == null) {
+                audiobookFolderRequest = AudiobookRequest(clean, alsoRead, doc.uri.takeIf { it.isNotEmpty() }?.let { runCatching { Uri.parse(it) }.getOrNull() })
+                return@launch
+            }
+            val chapters = withContext(Dispatchers.Default) { AudiobookChapters.split(source, clean.title) }
+            val job = AudiobookJob(clean, chapters, voices, tag, dialogue, config.speechRate.toFloat())
+            val noise = config.piperNoise.toFloat() to config.piperNoiseW.toFloat()
+            if (!audiobook.start(job, folder.first, folder.second, storage.piper, config.localThreads, noise, background = alsoRead)) return@launch
+            status = tNow("MP3 audiobook is being written to ${folder.second}.", "MP3-Hörbuch entsteht in ${folder.second}.")
+            if (alsoRead && !docReading) docRead(fromMark = markFor(doc) != null)
+        }
+    }
+
+    /** Antwort der Ordnerauswahl; null = abgebrochen. */
+    fun audiobookFolderPicked(tree: Uri?) {
+        val request = audiobookFolderRequest ?: return
+        audiobookFolderRequest = null
+        if (tree == null) {
+            status = tNow("No folder chosen: no MP3 audiobook.", "Kein Ordner gewählt: kein MP3-Hörbuch.")
+            return
+        }
+        startAudiobook(request.meta, request.alsoRead, tree)
+    }
+
+    fun stopAudiobook() = audiobook.cancel()
 
     // --- Zusammenfassung eines Buches in Stufen -----------------------------------------------------------------------
 

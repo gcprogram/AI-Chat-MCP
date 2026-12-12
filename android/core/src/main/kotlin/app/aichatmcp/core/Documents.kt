@@ -15,7 +15,10 @@ enum class DocKind { TEXT, MARKDOWN, DOCX, PDF, EPUB, HTML, IMAGE }
  * Ein eingelesener Text, bereit für die Rückfrage "Was soll ich damit machen?". [readable] hält bei PDF, EPUB und HTML
  * die Seiten und die Bilder an ihrer Stelle (fürs Vorlesen); sonst ist es null.
  */
-data class DocText(val name: String, val kind: DocKind, val text: String, val readable: ReadableDoc? = null)
+data class DocText(val name: String, val kind: DocKind, val text: String, val readable: ReadableDoc? = null, val meta: BookMeta = BookMeta()) {
+    /** Titel und Autor fürs Hörbuch: aus den Metadaten der Datei, fehlendes aus dem Dateinamen („Autor - Titel.epub“). */
+    val bookMeta: BookMeta get() = BookMeta.guess(name, meta)
+}
 
 /** Ein auf das Kontextfenster gekürzter Text. */
 data class Fitted(val text: String, val truncated: Boolean, val totalChars: Int)
@@ -78,7 +81,27 @@ object Documents {
                 else "Die Datei enthält keinen Text.",
             )
         }
-        return DocText(name, kind, text, readable)
+        val meta = readable?.meta ?: if (kind == DocKind.DOCX) docxMeta(bytes) else BookMeta()
+        return DocText(name, kind, text, readable, meta)
+    }
+
+    /** Titel und Autor aus `docProps/core.xml` einer DOCX-Datei (leer, wenn nicht vorhanden). */
+    fun docxMeta(bytes: ByteArray): BookMeta = try {
+        var xml = ""
+        ZipInputStream(ByteArrayInputStream(bytes)).use { zip ->
+            while (true) {
+                val entry = zip.nextEntry ?: break
+                if (entry.name == "docProps/core.xml") {
+                    xml = zip.readBytes().toString(Charsets.UTF_8)
+                    break
+                }
+            }
+        }
+        fun one(tag: String) = Regex("<dc:$tag\\b[^>]*>(.*?)</dc:$tag\\s*>", RegexOption.DOT_MATCHES_ALL).find(xml)?.groupValues?.get(1)
+            ?.let { Html.decodeEntities(it).trim() }.orEmpty()
+        BookMeta(one("title"), one("creator"))
+    } catch (_: Exception) {
+        BookMeta()
     }
 
     /** Harte Zeilenumbrüche mitten im Satz (PDF) werden zu Leerzeichen; Leerzeilen und Umbrüche nach Satzzeichen bleiben. */

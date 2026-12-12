@@ -41,6 +41,9 @@
         <service android:name=".work.GenerationService" android:exported="false" android:foregroundServiceType="specialUse">
             <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE" android:value="on-device language model inference" />
         </service>
+        <service android:name=".audiobook.AudiobookService" android:exported="false" android:foregroundServiceType="specialUse">
+            <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE" android:value="on-device text-to-speech audiobook export" />
+        </service>
         <service
             android:name=".messages.NotificationCatcher" android:exported="true" android:label="@string/app_name"
             android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">

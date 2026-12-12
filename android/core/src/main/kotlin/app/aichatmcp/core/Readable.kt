@@ -18,9 +18,9 @@ sealed interface Block {
 
 /**
  * Ein Dokument mit Seiten (PDF-Seiten, EPUB-Kapitel) und Bildern an ihrer Stelle im Text. [images] liefert die Bytes zu einem
- * Bild-Schlüssel (null, wenn nicht ladbar).
+ * Bild-Schlüssel (null, wenn nicht ladbar), [meta] Titel und Autor aus der Datei (EPUB).
  */
-class ReadableDoc(val pages: List<List<Block>>, val images: (String) -> ByteArray? = { null }) {
+class ReadableDoc(val pages: List<List<Block>>, val meta: BookMeta = BookMeta(), val images: (String) -> ByteArray? = { null }) {
     /** Der reine Text aller Seiten (für Zusammenfassung und Eingabefeld). */
     val text: String
         get() = pages.flatten().filterIsInstance<Block.Para>().joinToString("\n\n") { it.text }
@@ -233,7 +233,14 @@ object Epub {
             Html.blocks(Documents.decodeText(data)) { src -> if (src.startsWith("data:")) src else resolvePath(dir, src) }.takeIf { it.isNotEmpty() }
         }
         if (pages.isEmpty()) throw DocumentException("Die EPUB-Datei enthält keinen Text.")
-        return ReadableDoc(pages) { ref -> imageBytes(bytes, ref) }
+        return ReadableDoc(pages, meta(opf)) { ref -> imageBytes(bytes, ref) }
+    }
+
+    /** Titel und Autor(en) aus den Dublin-Core-Angaben der Paketdatei (`dc:title`, `dc:creator`; mehrere Autoren mit Komma). */
+    fun meta(opf: String): BookMeta {
+        fun all(tag: String) = Regex("<dc:$tag\\b[^>]*>(.*?)</dc:$tag\\s*>", setOf(RegexOption.DOT_MATCHES_ALL, RegexOption.IGNORE_CASE)).findAll(opf)
+            .map { Html.decodeEntities(it.groupValues[1].replace(Regex("<[^>]+>"), "")).replace(Regex("\\s+"), " ").trim() }.filter { it.isNotEmpty() }.toList()
+        return BookMeta(all("title").firstOrNull().orEmpty(), all("creator").distinct().take(3).joinToString(", "))
     }
 
     private fun isText(name: String): Boolean {
