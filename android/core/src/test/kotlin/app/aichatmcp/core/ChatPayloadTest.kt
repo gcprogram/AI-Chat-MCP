@@ -1,6 +1,7 @@
 package app.aichatmcp.core
 
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.jsonObject
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -18,6 +19,20 @@ class ChatPayloadTest {
         val p = build(Dialect.STANDARD, "qwen3")
         assertTrue(listOf("temperature", "max_tokens", "stream_options", "repeat_penalty", "top_p", "frequency_penalty", "stop").all { it in p })
         assertFalse("max_completion_tokens" in p)
+    }
+
+    @Test
+    fun newQwenModelsGetThinkingSwitchedOffOnOwnServersOnly() {
+        for (model in listOf("OpenVINO/Qwen3.5-9B-int4-ov", "qwen3.5:9b", "Qwen3.6-35B-A3B", "qwen4b")) {
+            assertTrue(ChatPayload.thinkingSwitch(model), model)
+            val p = build(Dialect.STANDARD, model)
+            assertEquals("false", p["chat_template_kwargs"]!!.jsonObject["enable_thinking"].toString(), model)
+            assertFalse("chat_template_kwargs" in build(Dialect.OPENAI, model), model)
+        }
+        for (model in listOf("qwen3", "OpenVINO/Qwen3-8B-int4-ov", "qwen3:8b", "Qwen2.5-Coder-14B", "gpt-oss:20b", "gemma4:12b")) {
+            assertFalse(ChatPayload.thinkingSwitch(model), model)
+            assertFalse("chat_template_kwargs" in build(Dialect.STANDARD, model), model)
+        }
     }
 
     @Test

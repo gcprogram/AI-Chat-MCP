@@ -1,6 +1,6 @@
 import unittest
 
-from chat_app.llm_client import ChatClient, build_payload, dialect_for, is_openai_reasoning
+from chat_app.llm_client import ChatClient, build_payload, dialect_for, is_openai_reasoning, thinking_switch
 
 MESSAGES = [{"role": "user", "content": "hi"}]
 EXTRA = {"top_p": 0.9, "frequency_penalty": 0.3, "presence_penalty": 0.2, "repeat_penalty": 1.1}
@@ -18,6 +18,16 @@ class DialectTest(unittest.TestCase):
         for key in ("temperature", "max_tokens", "stream_options", "repeat_penalty", "stop"):
             self.assertIn(key, p)
         self.assertNotIn("max_completion_tokens", p)
+
+    def test_new_qwen_models_get_thinking_switched_off_on_own_servers_only(self):
+        for model in ("OpenVINO/Qwen3.5-9B-int4-ov", "qwen3.5:9b", "Qwen3.6-35B-A3B", "qwen4b"):
+            self.assertTrue(thinking_switch(model), model)
+            p = build_payload("standard", model, MESSAGES, 0.7, 300, None, EXTRA)
+            self.assertEqual(p["chat_template_kwargs"], {"enable_thinking": False}, model)
+            self.assertNotIn("chat_template_kwargs", build_payload("openai", model, MESSAGES, 0.7, 300, None, EXTRA))
+        for model in ("qwen3", "OpenVINO/Qwen3-8B-int4-ov", "qwen3:8b", "Qwen2.5-Coder-14B", "gpt-oss:20b", "gemma4:12b"):
+            self.assertFalse(thinking_switch(model), model)
+            self.assertNotIn("chat_template_kwargs", build_payload("standard", model, MESSAGES, 0.7, 300, None, EXTRA))
 
     def test_openai_gets_max_completion_tokens_and_no_own_fields(self):
         p = build_payload("openai", "gpt-4o-mini", MESSAGES, 0.7, 300, ["x"], EXTRA)

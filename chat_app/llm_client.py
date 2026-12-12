@@ -66,6 +66,12 @@ def is_openai_reasoning(model: str) -> bool:
     return bool(re.match(r"^(o\d|gpt-5)", m)) and not m.startswith("gpt-5-chat")
 
 
+def thinking_switch(model: str) -> bool:
+    """Qwen3.5 und neuer (auch von OpenVINO Model Server/Ollama hinter dem llm-server): das Nachdenken ist eingeschaltet und
+    lässt sich nicht per Text ("/no_think") abschalten, nur über `chat_template_kwargs`. Im Chat verbraucht es die Antwort-Token."""
+    return bool(re.search(r"qwen-?(3\.\d|[4-9])", model.lower()))
+
+
 def build_payload(dialect: str, model: str, messages: list[dict], temperature: float, max_tokens: int,
                   stop: list[str] | None, extra: dict | None) -> dict:
     """Die Chat-Anfrage, auf das beschränkt, was der Anbieter annimmt (gleiche Regeln wie ChatPayload in der Android-App)."""
@@ -76,6 +82,8 @@ def build_payload(dialect: str, model: str, messages: list[dict], temperature: f
     payload["max_completion_tokens" if dialect == "openai" else "max_tokens"] = max_tokens
     if dialect in ("standard", "openai"):
         payload["stream_options"] = {"include_usage": True}
+    if dialect == "standard" and thinking_switch(model):
+        payload["chat_template_kwargs"] = {"enable_thinking": False}
     allowed = {
         "standard": None,
         "openai": set() if reasoning else {"top_p", "frequency_penalty", "presence_penalty"},

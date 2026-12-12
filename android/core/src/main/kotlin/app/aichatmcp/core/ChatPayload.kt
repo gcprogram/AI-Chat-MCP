@@ -27,6 +27,14 @@ object ChatPayload {
         return Regex("^(o\\d|gpt-5)").containsMatchIn(m) && !m.startsWith("gpt-5-chat")
     }
 
+    private val NEW_QWEN = Regex("qwen-?(3\\.\\d|[4-9])")
+
+    /**
+     * Qwen3.5 und neuer (auch von OpenVINO Model Server/Ollama hinter dem llm-server): das Nachdenken ist eingeschaltet und lässt sich nicht per
+     * Text ("/no_think") abschalten, nur über `chat_template_kwargs`. Im Chat verbraucht es die Antwort-Token.
+     */
+    fun thinkingSwitch(model: String): Boolean = NEW_QWEN.containsMatchIn(model.lowercase())
+
     fun build(
         dialect: Dialect, model: String, messages: List<WireMessage>, temperature: Double, maxTokens: Int,
         stop: List<String>, extra: Map<String, Double>,
@@ -41,6 +49,7 @@ object ChatPayload {
         put(if (dialect == Dialect.OPENAI) "max_completion_tokens" else "max_tokens", maxTokens)
         // Die Verbrauchsangabe dient nur der Kontextanzeige; Gemini und Anthropic kennen das Feld nicht verlässlich.
         if (dialect == Dialect.STANDARD || dialect == Dialect.OPENAI) putJsonObject("stream_options") { put("include_usage", true) }
+        if (dialect == Dialect.STANDARD && thinkingSwitch(model)) putJsonObject("chat_template_kwargs") { put("enable_thinking", false) }
         for ((k, v) in extra) {
             val allowed = when (dialect) {
                 Dialect.STANDARD -> true

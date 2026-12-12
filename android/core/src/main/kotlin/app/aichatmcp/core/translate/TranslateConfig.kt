@@ -28,6 +28,15 @@ data class TranslateConfig(
 ) {
     val isTranslateGemma: Boolean get() = "translategemma" in model.lowercase()
 
+    /**
+     * TranslateGemma über die Chat-Schnittstelle statt mit dem Roh-Prompt: Ollama (Namen mit Tag wie `translategemma:12b` oder `hf.co/...`, auch
+     * hinter dem llm-server) wendet das Template selbst an; LM Studio (`google.translategemma-4b-it`) und Dateinamen auf dem Gerät nicht.
+     */
+    val translateGemmaChat: Boolean get() {
+        val m = model.lowercase()
+        return isTranslateGemma && (":" in m || m.startsWith("hf.co/"))
+    }
+
     fun sanitized(): TranslateConfig = copy(
         langSource = Languages.normalizeCode(langSource).ifEmpty { "en" },
         langTarget = Languages.normalizeCode(langTarget).ifEmpty { "de" },

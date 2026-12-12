@@ -20,6 +20,8 @@ import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
+import kotlinx.serialization.json.putJsonObject
+import app.aichatmcp.core.ChatPayload
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -144,6 +146,8 @@ class LmStudioBackend(
             put("max_tokens", maxTokens)
             put("temperature", temperature)
             put("stream", onDelta != null)
+            // Qwen3.5 und neuer (z. B. über den llm-server): Nachdenken nur über chat_template_kwargs abschaltbar, "/no_think" wird ignoriert.
+            if (ChatPayload.thinkingSwitch(model)) putJsonObject("chat_template_kwargs") { put("enable_thinking", false) }
         }
         return if (onDelta != null) {
             stream("/v1/chat/completions", payload, { it["delta"]?.jsonObject?.get("content")?.jsonPrimitive?.contentOrNull }, onDelta)
