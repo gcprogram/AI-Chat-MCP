@@ -22,6 +22,7 @@ import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonObject
 import app.aichatmcp.core.ChatPayload
+import app.aichatmcp.core.OwnCa
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -77,6 +78,8 @@ class LmStudioBackend(
                         throw TranslationException("Zeitüberschreitung bei ${request.url}", e, transient = true)
                     } catch (e: IOException) {
                         ensureActive()
+                        // Zertifikatsproblem: ein neuer Versuch hilft nicht (transient = false)
+                        OwnCa.explain(e, request.url.toString())?.let { throw TranslationException(it, e) }
                         throw TranslationException("Server nicht erreichbar (${request.url}): ${e.message}", e, transient = true)
                     }
                     response.use {

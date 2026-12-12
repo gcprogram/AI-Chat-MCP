@@ -121,7 +121,8 @@ def main() -> int:
         sys.stdout.reconfigure(encoding="utf-8", errors="replace")
 
     cfg = Config.load()
-    client = ChatClient(args.url or cfg.base_url, args.api_key or os.environ.get("AICHAT_API_KEY") or cfg.api_key)
+    client = ChatClient(args.url or cfg.base_url, args.api_key or os.environ.get("AICHAT_API_KEY") or cfg.api_key,
+                        os.environ.get("AICHAT_CA_CERT") or cfg.ca_cert)
     try:
         models = args.model or client.list_models()
     except LLMError as exc:

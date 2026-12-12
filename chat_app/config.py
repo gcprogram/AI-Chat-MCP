@@ -21,6 +21,9 @@ class Config:
     # Voller Basis-URL inkl. /v1 - dadurch passt auch jeder OpenAI-kompatible Online-Dienst.
     base_url: str = "http://127.0.0.1:1234/v1"
     api_key: str = ""
+    # Eigene Zertifizierungsstelle (PEM-Datei) für einen Server mit selbst ausgestelltem Zertifikat (z. B. llm-server: llm-ca.crt).
+    # Leer = die Zertifikate des Systems. Mit Datei gilt nur diese CA, und nur für diesen Server.
+    ca_cert: str = ""
     model: str = ""
     models: list[str] = field(default_factory=list)
     persona: str = "companion"
@@ -42,6 +45,7 @@ class Config:
 
     def sanitize(self) -> "Config":
         self.base_url = str(self.base_url).strip().rstrip("/") or "http://127.0.0.1:1234/v1"
+        self.ca_cert = str(self.ca_cert or "").strip()
         self.user_name = str(self.user_name).strip() or "Nutzer"
         if not isinstance(self.models, list):
             self.models = []

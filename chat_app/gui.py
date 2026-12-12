@@ -241,7 +241,7 @@ class ChatApp:
         reply: list[str] = []
         guard = StreamGuard(config.user_name, persona_name, tool_names)
         try:
-            client = ChatClient(config.base_url, config.api_key)
+            client = ChatClient(config.base_url, config.api_key, config.ca_cert)
             stream = client.stream_chat(config.model, messages, temperature=config.temperature,
                                         max_tokens=config.max_reply_tokens, stop=stop, cancel=self.cancel,
                                         extra=config.sampling_params(), tools=native_tools or None)
@@ -453,7 +453,7 @@ class ChatApp:
 
         def work() -> None:
             try:
-                ChatClient(snapshot.base_url, snapshot.api_key).warm_up(
+                ChatClient(snapshot.base_url, snapshot.api_key, snapshot.ca_cert).warm_up(
                     snapshot.model, messages, temperature=snapshot.temperature, stop=stop, extra=snapshot.sampling_params(), tools=tools)
             finally:
                 self.warming = False
@@ -604,6 +604,8 @@ class ChatApp:
 
         url = entry("Server-URL (inkl. /v1):", 0, cfg.base_url)
         key = entry("API-Schlüssel:", 1, cfg.api_key, show="*")
+        ca = entry("CA-Zertifikat (llm-ca.crt, nur bei eigenem https-Server):", 14, cfg.ca_cert)
+        ttk.Button(win, text="Datei …", command=lambda: pick_ca()).grid(row=14, column=2, padx=(0, 10))
         ttk.Label(win, text="Modell:").grid(row=2, column=0, sticky="w", padx=10, pady=4)
         model = self.model_combo = ttk.Combobox(win, values=cfg.models)
         model.set(cfg.model)
@@ -621,8 +623,15 @@ class ChatApp:
         ttk.Checkbutton(win, text="Vor jedem Werkzeugaufruf nachfragen", variable=confirm).grid(
             row=12, column=1, sticky="w", padx=10, pady=4)
 
+        def pick_ca() -> None:
+            path = filedialog.askopenfilename(parent=win, title="CA-Zertifikat des Servers",
+                                              filetypes=[("Zertifikat", "*.crt *.pem *.cer"), ("Alle Dateien", "*.*")])
+            if path:
+                ca.delete(0, tk.END)
+                ca.insert(0, path)
+
         def load_models() -> None:
-            client = ChatClient(url.get().strip(), key.get())
+            client = ChatClient(url.get().strip(), key.get(), ca.get().strip())
 
             def work() -> None:
                 try:
@@ -647,6 +656,7 @@ class ChatApp:
                                      parent=win)
                 return
             cfg.base_url, cfg.api_key, cfg.model = url.get(), key.get(), model.get().strip()
+            cfg.ca_cert = ca.get().strip()
             cfg.user_name = user.get()
             cfg.confirm_tools = confirm.get()
             for name, value in values.items():
@@ -656,7 +666,7 @@ class ChatApp:
             win.destroy()
 
         buttons = ttk.Frame(win)
-        buttons.grid(row=13, column=0, columnspan=2, pady=15)
+        buttons.grid(row=15, column=0, columnspan=2, pady=15)
         ttk.Button(buttons, text="Modelle laden", command=load_models).pack(side=tk.LEFT, padx=5)
         ttk.Button(buttons, text="Speichern", command=save).pack(side=tk.LEFT, padx=5)
         ttk.Button(buttons, text="Schließen", command=win.destroy).pack(side=tk.LEFT, padx=5)

@@ -5,6 +5,8 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -12,10 +14,12 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import app.aichatmcp.ChatViewModel
 import app.aichatmcp.core.Config
+import app.aichatmcp.core.OwnCa
 import app.aichatmcp.core.Providers
 import kotlinx.coroutines.launch
 
@@ -24,11 +28,12 @@ class ServerDraft(c: Config) {
     var provider by mutableStateOf(c.provider.ifEmpty { Providers.forUrl(c.baseUrl).id })
     var url by mutableStateOf(c.baseUrl)
     var key by mutableStateOf(c.apiKey)
+    var caPem by mutableStateOf(c.caPem)
     var model by mutableStateOf(c.model)
     var models by mutableStateOf(c.models)
     var status by mutableStateOf("")
 
-    fun apply(c: Config): Config = c.copy(provider = provider, baseUrl = url.trim(), apiKey = key.trim(), model = model, models = models)
+    fun apply(c: Config): Config = c.copy(provider = provider, baseUrl = url.trim(), apiKey = key.trim(), caPem = caPem.trim(), model = model, models = models)
 
     /** Anbieter wechseln: Adresse voreinstellen, den gemerkten Schlüssel des neuen Anbieters laden (der des alten bleibt gemerkt). */
     fun select(vm: ChatViewModel, id: String) {
@@ -73,11 +78,12 @@ fun ServerFields(vm: ChatViewModel, d: ServerDraft) {
             style = MaterialTheme.typography.bodySmall,
         )
     }
+    CaField(d)
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
         OutlinedButton(onClick = {
             d.status = tNow("Loading models…", "Lade Modelle…")
             scope.launch {
-                vm.fetchModels(d.url, d.key).fold(
+                vm.fetchModels(d.url, d.key, d.caPem).fold(
                     onSuccess = { list ->
                         d.models = list
                         if (d.model !in list && list.isNotEmpty()) d.model = list.first()
@@ -90,4 +96,35 @@ fun ServerFields(vm: ChatViewModel, d: ServerDraft) {
         Text(d.status, style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
     }
     DropdownField(t("Model", "Modell"), d.models.ifEmpty { listOfNotNull(d.model.ifEmpty { null }) }, d.model, { d.model = it }, Modifier.fillMaxWidth())
+}
+
+/**
+ * Eigene Zertifizierungsstelle (llm-ca.crt vom llm-server) für einen Server mit selbst ausgestelltem https-Zertifikat. Nur für diesen Server
+ * und nur in dieser App; der Fingerabdruck lässt sich mit der Ausgabe von `./llm.sh cert` vergleichen.
+ */
+@Composable
+private fun CaField(d: ServerDraft) {
+    val context = LocalContext.current
+    val pick = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        val text = runCatching {
+            context.contentResolver.openInputStream(uri)?.use { input -> input.readNBytes(64 * 1024).toString(Charsets.UTF_8) }
+        }.getOrNull().orEmpty()
+        if (OwnCa.parse(text).isEmpty()) {
+            d.status = tNow("That is not a certificate. You need llm-ca.crt from the server (./llm.sh cert).", "Das ist kein Zertifikat. Gebraucht wird llm-ca.crt vom Server (./llm.sh cert).")
+        } else {
+            d.caPem = text.trim()
+            d.status = ""
+        }
+    }
+    val info = OwnCa.describe(d.caPem)
+    Text(
+        if (info == null) t("Certificate authority: none (system certificates). For your own https server choose llm-ca.crt.", "CA-Zertifikat: keins (Zertifikate des Systems). Für einen eigenen https-Server llm-ca.crt wählen.")
+        else t("Certificate authority:\n$info", "CA-Zertifikat:\n$info"),
+        style = MaterialTheme.typography.bodySmall,
+    )
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        OutlinedButton(onClick = { pick.launch(arrayOf("*/*")) }) { Text(t("Choose CA file", "CA-Datei wählen")) }
+        if (info != null) OutlinedButton(onClick = { d.caPem = "" }) { Text(t("Remove", "Entfernen")) }
+    }
 }

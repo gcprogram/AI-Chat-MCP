@@ -11,6 +11,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import app.aichatmcp.core.BACKEND_LOCAL
 import app.aichatmcp.core.LANGUAGE_DE
+import app.aichatmcp.core.OwnCa
 import app.aichatmcp.core.StoredFile
 import app.aichatmcp.core.translate.CONNECTION_RETRY_DELAYS_MS
 import app.aichatmcp.core.translate.Chunk
@@ -340,7 +341,7 @@ class TranslateViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun backend(): TranslateBackend =
         if (onDevice) localLlm.translateBackend(localRef, storage.loadConfig().localThreads)
-        else storage.loadConfig().let { LmStudioBackend(it.baseUrl, it.apiKey) }
+        else storage.loadConfig().let { LmStudioBackend(it.baseUrl, it.apiKey, OwnCa.apply(okhttp3.OkHttpClient.Builder().connectTimeout(10, java.util.concurrent.TimeUnit.SECONDS), it.caPem).build()) }
 
     /** Eine Pipeline; bei einer Verbindungsstörung wird der halb angezeigte Text des Abschnitts zurückgesetzt. */
     private fun newPipeline(config: TranslateConfig) = TranslationPipeline(backend(), config, onRetry = { attempt, reason ->

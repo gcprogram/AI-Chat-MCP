@@ -14,6 +14,8 @@ data class Config(
     /** Voller Basis-URL inkl. /v1 - dadurch passt auch jeder OpenAI-kompatible Online-Dienst. */
     @SerialName("base_url") val baseUrl: String = "http://127.0.0.1:1234/v1",
     @SerialName("api_key") val apiKey: String = "",
+    /** Eigene Zertifizierungsstelle (PEM-Text, llm-ca.crt des llm-server) für einen Server mit selbst ausgestelltem Zertifikat; leer = Zertifikate des Systems. */
+    @SerialName("ca_pem") val caPem: String = "",
     val model: String = "",
     val models: List<String> = emptyList(),
     val persona: String = "companion",
@@ -106,6 +108,7 @@ data class Config(
 ) {
     fun sanitize(): Config = copy(
         baseUrl = baseUrl.trim().trimEnd('/').ifEmpty { "http://127.0.0.1:1234/v1" },
+        caPem = caPem.trim(),
         userName = userName.trim().ifEmpty { "Nutzer" },
         temperature = temperature.coerceIn(0.0, 2.0),
         speechRate = speechRate.coerceIn(0.5, 2.5),

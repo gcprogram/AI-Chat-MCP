@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import ipaddress
 import json
+import os
 import re
 import threading
 from dataclasses import dataclass
@@ -14,6 +15,23 @@ import requests
 
 class LLMError(Exception):
     pass
+
+
+def tls_message(exc: BaseException, url: str) -> str | None:
+    """Verständliche Meldung, wenn die Ursache ein Zertifikatsproblem ist (sonst None)."""
+    text = str(exc)
+    if "CERTIFICATE_VERIFY_FAILED" not in text and not isinstance(exc, requests.exceptions.SSLError):
+        return None
+    host = urlparse(url).hostname or url
+    if "IP address mismatch" in text or "Hostname mismatch" in text or "doesn't match" in text:
+        return (f"Das Zertifikat des Servers gilt nicht für {host}. Hat sich die IP des Servers geändert? "
+                "Auf dem Server './llm.sh cert' ausführen; die CA-Datei hier bleibt gültig.")
+    if "has expired" in text or "not yet valid" in text:
+        return "Das Zertifikat des Servers ist abgelaufen (oder die Uhr stimmt nicht). Auf dem Server './llm.sh cert' ausführen."
+    if "WRONG_VERSION_NUMBER" in text or "record layer failure" in text:
+        return f"{host} spricht kein TLS (alter Stand?). Adresse mit http:// versuchen oder den Server aktualisieren."
+    return (f"Dem Zertifikat von {host} wird nicht vertraut. In den Einstellungen die CA-Datei des Servers "
+            "(llm-ca.crt, './llm.sh cert') eintragen.")
 
 
 @dataclass(frozen=True)
@@ -99,10 +117,23 @@ def build_payload(dialect: str, model: str, messages: list[dict], temperature: f
 
 
 class ChatClient:
-    def __init__(self, base_url: str, api_key: str = ""):
+    def __init__(self, base_url: str, api_key: str = "", ca_cert: str = ""):
         self.base_url = base_url.rstrip("/")
         self.api_key = api_key
+        self.ca_cert = (ca_cert or "").strip()
         self.dialect = dialect_for(self.base_url)
+
+    def _verify(self) -> bool | str:
+        """requests: Pfad der eigenen CA, sonst die Zertifikate des Systems (certifi)."""
+        if not self.ca_cert:
+            return True
+        path = os.path.expanduser(self.ca_cert)
+        if not os.path.isfile(path):
+            raise LLMError(f"CA-Datei nicht gefunden: {self.ca_cert}")
+        return path
+
+    def _unreachable(self, url: str, exc: requests.RequestException) -> LLMError:
+        return LLMError(tls_message(exc, url) or f"Server nicht erreichbar ({url}): {exc}")
 
     def _headers(self) -> dict[str, str]:
         headers = {"Content-Type": "application/json"}
@@ -116,9 +147,9 @@ class ChatClient:
     def list_models(self) -> list[str]:
         url = f"{self.base_url}/models"
         try:
-            response = requests.get(url, headers=self._headers(), timeout=10)
+            response = requests.get(url, headers=self._headers(), timeout=10, verify=self._verify())
         except requests.RequestException as exc:
-            raise LLMError(f"Server nicht erreichbar ({url}): {exc}") from exc
+            raise self._unreachable(url, exc) from exc
         if response.status_code == 401:
             raise LLMError("Nicht autorisiert - API-Schlüssel prüfen.")
         if response.status_code != 200:
@@ -157,9 +188,10 @@ class ChatClient:
         url = f"{self.base_url}/chat/completions"
         try:
             # Lese-Timeout großzügig: LM Studio lädt das Modell beim ersten Request nach.
-            response = requests.post(url, headers=self._headers(), json=payload, stream=True, timeout=(10, 300))
+            response = requests.post(url, headers=self._headers(), json=payload, stream=True, timeout=(10, 300),
+                                     verify=self._verify())
         except requests.RequestException as exc:
-            raise LLMError(f"Server nicht erreichbar ({url}): {exc}") from exc
+            raise self._unreachable(url, exc) from exc
         with response:
             if response.status_code == 401:
                 raise LLMError("Nicht autorisiert - API-Schlüssel prüfen.")

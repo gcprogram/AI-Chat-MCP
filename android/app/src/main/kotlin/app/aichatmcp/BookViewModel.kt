@@ -173,7 +173,7 @@ class BookViewModel(app: Application) : AndroidViewModel(app) {
             else -> base
         }
         val cfg = effectiveConfig(chosen)
-        val backend: LlmBackend = if (cfg.backend == BACKEND_LOCAL) localLlm.backend(cfg) else Providers.client(cfg.baseUrl, cfg.apiKey)
+        val backend: LlmBackend = if (cfg.backend == BACKEND_LOCAL) localLlm.backend(cfg) else Providers.client(cfg.baseUrl, cfg.apiKey, cfg.caPem)
         return StepModel(backend, cfg, cfg.model)
     }
 

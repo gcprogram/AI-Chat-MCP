@@ -16,6 +16,8 @@ import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import app.aichatmcp.core.AppJson
+import app.aichatmcp.core.OwnCa
+import okhttp3.OkHttpClient
 import app.aichatmcp.core.COMPANION_EXTENSION
 import app.aichatmcp.core.companionId
 import app.aichatmcp.core.isCompanionFile
@@ -1065,7 +1067,7 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
         if (!config.dialogueJudge || config.backend != BACKEND_SERVER) return
         val pending = dialogue.unresolvedFrom(plan.items.getOrNull(startItem) as? ReadItem.Speech).take(MAX_JUDGED_SPEECHES)
         if (pending.isEmpty()) return
-        val judge = SpeakerJudge(Providers.client(config.baseUrl, config.apiKey), config.model)
+        val judge = SpeakerJudge(Providers.client(config.baseUrl, config.apiKey, config.caPem), config.model)
         judgeJob = viewModelScope.launch {
             var failures = 0
             var done = 0
@@ -1699,10 +1701,10 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** Modelle des Servers abfragen (für die Einstellungen); Fehlertext statt Ausnahme. Die Liste wird je Anbieter auf Chat-Modelle reduziert. */
-    suspend fun fetchModels(url: String, key: String): Result<List<String>> = withContext(Dispatchers.IO) {
+    suspend fun fetchModels(url: String, key: String, caPem: String = ""): Result<List<String>> = withContext(Dispatchers.IO) {
         runCatching {
             val provider = Providers.forUrl(url)
-            provider.cleanModels(ChatClient(url.trim().trimEnd('/'), key, extraHeaders = provider.extraHeaders(key)).listModels())
+            provider.cleanModels(ChatClient(url.trim().trimEnd('/'), key, OwnCa.client(OkHttpClient(), caPem), extraHeaders = provider.extraHeaders(key)).listModels())
         }
     }
 
@@ -1895,7 +1897,7 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
         if (cfg.backend == BACKEND_LOCAL && cfg.localModel.isEmpty()) return null
         return withContext(Dispatchers.IO) {
             runCatching {
-                val backend = if (cfg.backend == BACKEND_LOCAL) localLlm.backend(cfg) else Providers.client(cfg.baseUrl, cfg.apiKey)
+                val backend = if (cfg.backend == BACKEND_LOCAL) localLlm.backend(cfg) else Providers.client(cfg.baseUrl, cfg.apiKey, cfg.caPem)
                 val splitter = ThinkSplitter()
                 val out = StringBuilder()
                 backend.streamChat(cfg.model, prompt, temperature, maxTokens, emptyList(), CancelToken(), emptyMap()).collect { event ->
@@ -2882,7 +2884,7 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             try {
                 withContext(Dispatchers.IO) {
-                    Providers.client(cfg.baseUrl, cfg.apiKey).streamChat(cfg.model, messages, cfg.temperature, 1, stop, CancelToken(), cfg.samplingParams()).collect { }
+                    Providers.client(cfg.baseUrl, cfg.apiKey, cfg.caPem).streamChat(cfg.model, messages, cfg.temperature, 1, stop, CancelToken(), cfg.samplingParams()).collect { }
                 }
             } catch (e: CancellationException) {
                 throw e
@@ -3154,7 +3156,7 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
         session = ChatSession(effectiveConfig(config), persona, registry)
         engine = ChatEngine(
             session,
-            { if (it.backend == BACKEND_LOCAL) localLlm.backend(it) else Providers.client(it.baseUrl, it.apiKey) },
+            { if (it.backend == BACKEND_LOCAL) localLlm.backend(it) else Providers.client(it.baseUrl, it.apiKey, it.caPem) },
         ) { call, spec -> askUser(call, spec) }
         restoreChat()
         showDailyUpdate()

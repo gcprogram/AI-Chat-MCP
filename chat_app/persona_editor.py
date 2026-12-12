@@ -549,7 +549,7 @@ class PersonaEditor(tk.Toplevel):
 
         def work() -> None:
             try:
-                client = ChatClient(config.base_url, config.api_key)
+                client = ChatClient(config.base_url, config.api_key, config.ca_cert)
                 text = "".join(e.text for e in client.stream_chat(config.model, optimize_messages(persona, mode), temperature=0.4,
                                                                   max_tokens=1200) if e.kind == "content")
                 outcome.append((parse_optimized(text), ""))

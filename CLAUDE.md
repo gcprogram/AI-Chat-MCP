@@ -25,6 +25,7 @@ Commit `217b144`). Der Übersetzer lebt jetzt in `gcprogram/AI-Translator`.
 - LM Studio verlangt einen **API-Token** (Developer-Einstellungen) → in den Einstellungen eintragen
   (`config.json`, gitignored). Token niemals ins Repo oder in Chat-Ausgaben schreiben.
 - Server-URL ist frei (inkl. `/v1`), damit Online-Dienste ohne Codeänderung gehen.
+- **Eigener https-Server (llm-server, `./llm.sh cert`):** Der Server stellt sein Zertifikat mit einer eigenen CA aus (Datei `llm-ca.crt`); ändert sich seine IP, bleibt die CA gleich. Dafür gibt es die Einstellung „CA-Zertifikat“: Python `Config.ca_cert` (Pfad, `ChatClient(..., ca_cert)` → `requests verify=`), Android `Config.caPem` (PEM-Text, `OwnCa` in `core`, OkHttp vertraut dann NUR dieser CA; Name/IP wird weiter geprüft; Knopf „CA-Datei wählen“ zeigt den Fingerabdruck). Nichts landet im Zertifikatsspeicher. Zertifikatsfehler werden verständlich gemeldet (`tls_message`/`OwnCa.explain`, nicht wiederholbar). Getestet mit `tests/test_llm_tls.py` und `OwnCaTest.kt` (echter TLS-Server, Testzertifikate in `core/src/test/resources/tls`). Nicht am echten llm-server geprüft.
 
 ## Tests / Start
 ```bash

@@ -123,7 +123,7 @@ class ChatClient(
         val response = try {
             client.newBuilder().callTimeout(10, TimeUnit.SECONDS).build().newCall(request("/models").build()).execute()
         } catch (e: IOException) {
-            throw LlmException("Server nicht erreichbar ($url): ${e.message}")
+            throw LlmException(OwnCa.explain(e, url) ?: "Server nicht erreichbar ($url): ${e.message}")
         }
         response.use {
             val body = it.body?.string().orEmpty()
@@ -154,7 +154,7 @@ class ChatClient(
             call.execute()
         } catch (e: IOException) {
             if (cancel.stopped) return@flow
-            throw LlmException("Server nicht erreichbar ($url): ${e.message}")
+            throw LlmException(OwnCa.explain(e, url) ?: "Server nicht erreichbar ($url): ${e.message}")
         }
         response.use { r ->
             if (r.code != 200) throw LlmException(httpError(r.code, r.body?.string().orEmpty()))

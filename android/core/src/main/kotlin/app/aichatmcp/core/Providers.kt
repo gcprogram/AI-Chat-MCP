@@ -1,5 +1,7 @@
 package app.aichatmcp.core
 
+import okhttp3.OkHttpClient
+
 /**
  * Vorkonfigurierte Anbieter für das Chat-Modell im Netz. Alle sprechen den OpenAI-Chat-Dialekt (`/chat/completions`); Anthropic und Gemini bieten
  * dafür eigene Kompatibilitäts-Adressen. Der API-Schlüssel wird je Anbieter gemerkt (Geheimnisse der App, nicht in config.json).
@@ -49,9 +51,9 @@ object Providers {
     val all = listOf(lmstudio, openai, anthropic, gemini, custom)
 
     /** Ein Client für die gespeicherte Adresse: mit den Kopfzeilen und dem Anfrage-Dialekt des erkannten Anbieters. */
-    fun client(baseUrl: String, apiKey: String): ChatClient {
+    fun client(baseUrl: String, apiKey: String, caPem: String = ""): ChatClient {
         val provider = forUrl(baseUrl)
-        return ChatClient(baseUrl, apiKey, extraHeaders = provider.extraHeaders(apiKey), dialect = provider.dialect)
+        return ChatClient(baseUrl, apiKey, OwnCa.client(OkHttpClient(), caPem), extraHeaders = provider.extraHeaders(apiKey), dialect = provider.dialect)
     }
 
     fun byId(id: String): Provider = all.firstOrNull { it.id == id } ?: custom
