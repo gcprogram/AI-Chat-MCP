@@ -17,7 +17,7 @@ import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 
 /**
- * Server mit eigener Zertifizierungsstelle (llm-server, `./llm.sh cert`): Der Client vertraut nur der eingetragenen CA,
+ * Server mit eigener Zertifizierungsstelle (llm-server, `./llm.sh cert`): Der Client vertraut zusätzlich zum System der eingetragenen CA,
  * prüft die Adresse und erklärt Zertifikatsfehler. Testzertifikate: src/test/resources/tls (EC, gültig für 127.0.0.1).
  */
 class OwnCaTest {
@@ -105,5 +105,14 @@ class OwnCaTest {
         val c = Config(caPem = "  $ca ").sanitize()
         assertEquals(ca.trim(), Config.fromJson(c.toJson()).caPem)
         assertEquals("", Config.fromJson("{}").caPem)
+    }
+
+    /** Die eigene CA kommt zu den Zertifikaten des Systems dazu: öffentliche Anbieter bleiben mit eingetragener CA erreichbar. */
+    @Test
+    fun ownCaIsAddedToSystemCertificates() {
+        val own = OwnCa.parse(ca)
+        val issuers = OwnCa.trustManager(own).acceptedIssuers.map { it.subjectX500Principal }
+        assertTrue(own.all { it.subjectX500Principal in issuers })
+        assertTrue(issuers.size > own.size + 10)
     }
 }
