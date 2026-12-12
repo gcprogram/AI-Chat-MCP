@@ -6,7 +6,7 @@ aufrichten und Prüfschritt. Die Apps sind auf dem OnePlus 15 installiert (03.12
 
 ## Was es ist
 
-Fünfte Karte der unteren Leiste (🌐). Übersetzt Dokumente (TXT, MD, DOCX, PDF, EPUB) Abschnitt für Abschnitt, **offline auf dem Handy** mit
+Fünfte Karte der unteren Leiste (🌐). Übersetzt Dokumente (TXT, MD, DOCX, PDF, EPUB, HTML) Abschnitt für Abschnitt, **offline auf dem Handy** mit
 TranslateGemma 4B (llama.cpp, nur CPU) oder über den Server aus den Einstellungen (LM Studio usw.). Der Algorithmus ist ein Port aus dem Projekt
 `gcprogram/AI-Translator` (Ordner `C:\TEMP\Programmieren\AI-Translator`): Abschnitte an Absätzen, **Vorgänger als Kontext statt Überlappung**, Glossar,
 Überschriften bleiben, Bilder als `[[Bild n]]`, Restzeit, Wiederholung bei Verbindungsfehlern (3/10/30 s), Fortsetzen nach Abbruch.
@@ -63,6 +63,16 @@ Auf dem Gerät noch nicht geprüft (Kern-Tests, Kompilierung, Desktop per Tk-Skr
 ## Bildquellen (Stand 01.12.2026)
 
 Der Leser (`DocumentReader`) liest eingebettete `data:`-Bilder und lädt verlinkte `http(s)://`-Bilder aus EPUB und DOCX herunter (`ImageCollector.addSource`, `downloadImage`): nur http/https, 20 s und 25 MB je Bild, höchstens 300 Downloads je Dokument; Nicht-Bilder und Fehler werden übersprungen (`failed`, Hinweis am Ende des Laufs). Dieselbe Logik und Tests wie im AI-Translator (dort `ImageSourceTest`, `EpubRemoteImagesTest`). Aus Markdown-Quellen kommen `data:`- und Link-Bilder mit (`![](…)`, `<img>`); Dateiverweise lassen sich über den Dateiwähler nicht auflösen. Der MD-Export schreibt keine Bilder.
+
+## HTML lesen (Stand 13.12.2026)
+
+`DocumentReader.readHtml` (`.html`/`.htm`, 1:1 wie AI-Translator `documents._read_html` und dessen `DocumentReader.kt`): nutzt den EPUB-Kapitelleser
+(`epubTags`, Tag-Schleife jetzt `htmlBlocks`, auch für EPUB). Vorher fallen `script/style/nav/aside/form/…`, verborgene Teile (`hidden`, `aria-hidden`,
+`display:none`), `role=navigation/banner/…` und reine Linklisten (Menüs, Sprachauswahl, Kategorien) weg; gibt es `<main>` (sonst genau ein `<article>`), zählt nur das.
+Listenpunkte ohne verschachtelte Listen (vorher doppelt, auch bei EPUB). Bilder: nur eingebettete `data:`; **Bilder aus dem Netz werden bewusst nicht geladen** (still,
+nicht in `failed`), Dateiverweise neben der Seite sind über den Dateiwähler nicht erreichbar und stehen in `failed`. Der Dateiwähler der Karte nimmt `*/*`.
+Kein Reader-Test in diesem Projekt (App-Modul ohne Unit-Tests); die Tests stehen im AI-Translator (`HtmlReaderTest.kt`, dort grün). Hier nur kompiliert, nicht auf dem Gerät geprüft.
+Das Vorlesen („Read a book“, `core/Documents.kt`) hat einen eigenen HTML-Leser und ist nicht betroffen.
 
 ## Pronomen Englisch → Deutsch (Stand 01.12.2026)
 
@@ -149,7 +159,7 @@ Gescannte Dokumente (PDF aus Bildseiten, EPUB/DOCX mit Seitenbildern, JPG/PNG, O
 
 ## Tests und Arbeitsweise
 
-- Kern: `cd android && ./gradlew :core:test` (594 Tests, alle grün). App: `./gradlew :app:assembleDebug`, installieren mit `adb -s <Seriennummer> install -r app/build/outputs/apk/debug/app-debug.apk`
+- Kern: `cd android && ./gradlew :core:test` (650 Tests, alle grün, 13.12.2026). App: `./gradlew :app:assembleDebug`, installieren mit `adb -s <Seriennummer> install -r app/build/outputs/apk/debug/app-debug.apk`
   (Daten bleiben). Das Handy des Besitzers ist ein OnePlus 15 (`adb devices`: `3B15CW00TA200000`); es ist sein echtes Gerät mit persönlichen Daten: nur mit seiner Zustimmung installieren, im
   Dateiwähler nicht in seinen Ordnern stöbern (Suche nach dem Dateinamen reicht), Testdateien danach löschen.
 - Handy-Bedienung per adb: Bildschirm entsperrt halten (sonst nichts bedienbar), `uiautomator dump` zeigt keine Schubladen/Menüs des Systemdialogs (dort Screenshot), Koordinaten des
