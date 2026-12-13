@@ -40,6 +40,29 @@ TranslateGemma 4B (llama.cpp, nur CPU) oder über den Server aus den Einstellung
 - Die Karte hält den Bildschirm an, solange übersetzt wird (`keepScreenOn`); im Chat gilt das beim Vorlesen nicht (der Bildschirm sperrt, Vorlesen läuft weiter).
 - Standard: Englisch → Deutsch, Modell TranslateGemma wird vorgewählt, wenn vorhanden.
 
+## Stapelübersetzung (Stand 13.12.2026)
+
+Abschnitt „Mehrere Dateien oder einen Ordner übersetzen…“ auf der Karte (`ui/TranslateUi.kt` `BatchSection`, `TranslateViewModel.startBatch`). Übersetzt alle Dokumente
+(TXT, MD, DOCX, PDF, EPUB, HTML) nacheinander ohne Eingriff je Datei und speichert jedes; am Ende steht ein Bericht (übersetzt, übersprungen, Fehler, offene Hinweise je Datei).
+Kern `core/translate/Batch.kt` (reines Kotlin, Dateien als Pfade „unter/b.txt“; Lesen/Schreiben übergibt der Aufrufer), **1:1 wie `translator/batch.py` im AI-Translator**,
+Tests `BatchTest` ↔ `tests/test_batch.py` (gleiche Fälle, gleiche Berichtstexte). Ordnerzugriff über das Storage Access Framework: `translate/TreeFiles.kt` (auflisten mit
+Unterordnern, lesen, Unterordner anlegen, schreiben/überschreiben mit `"wt"`).
+
+Festlegungen (gleich am Desktop):
+- **Quelle:** ein Ordner (`OpenDocumentTree`, Unterordner per Schalter, Aufbau wird gespiegelt) oder mehrere Dateien (`OpenMultipleDocuments`).
+- **Ziel:** frei wählbarer Zielordner; ohne Wahl beim Ordner der Unterordner „Ordner (de)“ **im** gewählten Ordner (am Handy darf die App nur darin schreiben;
+  er wird beim Suchen ausgelassen). Bei einzelnen Dateien muss ein Zielordner gewählt werden.
+- **Dateiname:** „Name (de).docx“ (Zielsprache in Klammern, wie `suggestedFileName`); zwei Quellen „a.md“/„a.html“ → die spätere „a (html) (de).docx“.
+  Format wählbar (TXT/MD/DOCX/PDF/EPUB, Standard DOCX, gemerkt). Vorhandene Ziele bleiben stehen (Schalter „überschreiben“).
+- **Übersprungen mit Grund:** Dokumente ohne Text (Scan → einzeln mit Texterkennung), schon in der Zielsprache, Dateien „… (de)“ (frühere Übersetzungen).
+  Keine OCR-Rückfrage im Stapel.
+- **Glossar:** das gespeicherte (keine KI-Vorschläge). Sprachen, Modell, Kontext, Pronomen, Anrede, Spracherkennung wie eingestellt.
+- **Fehler** in einer Datei halten den Lauf nicht an; ist der Server nach allen Wiederholungen nicht erreichbar (`TranslationException.transient`), endet der Lauf
+  („Lauf angehalten“). **Abbrechen** wirkt auch mitten in einer Datei; die halbe Datei wird nicht gespeichert, der Bericht nennt sie.
+- Die Einzelübersetzung (Abschnitte, Sitzung) bleibt unberührt; der Stapel zeigt nur Status, Fortschritt und Bericht.
+
+**Nur kompiliert und Kern-Tests**, nicht auf dem Gerät geprüft (SAF mit echten Ordnern, Unterordner anlegen, Überschreiben, langer Lauf im Vordergrunddienst).
+
 ## Prüfung und Reparatur (Stand 28.11.2026)
 
 Am echten Buch (465 Abschnitte, EN→DE) fielen Abschnitte auf, in denen das Modell Absätze verschluckt, verschoben oder erfunden hatte (ca. 5 %), ohne

@@ -120,6 +120,7 @@ fun TranslateScreen(
         }
 
         OcrSection(vm)
+        BatchSection(vm)
 
         // 2. Sprachen
         SectionTitle(t("Languages", "Sprachen"))
@@ -305,6 +306,73 @@ fun TranslateScreen(
                     OutlinedButton(onClick = { onExport(format) }, enabled = !vm.running) { Text(format.label) }
                 }
             }
+        }
+    }
+}
+
+/**
+ * Stapelübersetzung: Dateien oder einen ganzen Ordner nacheinander übersetzen und speichern, ohne Eingriff je Datei.
+ * Sprachen, Modell und Schalter gelten wie unten eingestellt; das Ergebnis steht als Bericht hier.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun BatchSection(vm: TranslateViewModel) {
+    var open by remember { mutableStateOf(vm.batchFolder != null || vm.batchFiles.isNotEmpty() || vm.batchReport.isNotEmpty()) }
+    val pickFolder = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri -> uri?.let(vm::chooseBatchFolder) }
+    val pickFiles = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris -> vm.chooseBatchFiles(uris) }
+    val pickTarget = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri -> uri?.let(vm::chooseBatchTarget) }
+    TextButton(onClick = { open = !open }) {
+        Text(if (open) t("Hide batch translation", "Stapelübersetzung ausblenden") else t("Translate several files or a folder…", "Mehrere Dateien oder einen Ordner übersetzen…"))
+    }
+    if (!open) return
+    SectionTitle(t("Batch translation", "Stapelübersetzung"))
+    Text(
+        t(
+            "Translates every document (TXT, MD, DOCX, PDF, EPUB, HTML) one after the other and saves each as “Name (language)”. Documents without text (scans) or already in the target language are skipped. Languages, model and options: as set below; glossary: the saved one.",
+            "Übersetzt alle Dokumente (TXT, MD, DOCX, PDF, EPUB, HTML) nacheinander und speichert jedes als „Name (Sprache)“. Dokumente ohne Text (Scans) oder schon in der Zielsprache werden übersprungen. Sprachen, Modell und Schalter: wie unten eingestellt; Glossar: das gespeicherte.",
+        ),
+        style = MaterialTheme.typography.bodySmall,
+    )
+    val chosen = when {
+        vm.batchFolder != null -> t("Folder “${vm.batchFolderName}”", "Ordner „${vm.batchFolderName}“")
+        vm.batchFiles.isNotEmpty() -> t("${vm.batchFiles.size} file(s)", "${vm.batchFiles.size} Datei(en)")
+        else -> t("Nothing chosen yet.", "Noch nichts gewählt.")
+    }
+    Text(chosen, style = MaterialTheme.typography.bodyMedium)
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        OutlinedButton(onClick = { pickFolder.launch(null) }, enabled = !vm.running) { Text(t("Folder…", "Ordner…")) }
+        OutlinedButton(onClick = { pickFiles.launch(arrayOf("*/*")) }, enabled = !vm.running) { Text(t("Files…", "Dateien…")) }
+        OutlinedButton(onClick = { pickTarget.launch(null) }, enabled = !vm.running) { Text(t("Target folder…", "Zielordner…")) }
+        if (vm.batchTarget != null) TextButton(onClick = { vm.chooseBatchTarget(null) }, enabled = !vm.running) { Text(t("Default target", "Standardziel")) }
+    }
+    vm.batchTargetText().takeIf { it.isNotEmpty() }?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+    Text(t("Format", "Format"), style = MaterialTheme.typography.labelMedium)
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        ExportFormat.entries.forEach { format ->
+            FilterChip(selected = vm.batchFormat == format, onClick = { vm.changeBatchFormat(format) }, label = { Text(format.label) }, enabled = !vm.running)
+        }
+    }
+    if (vm.batchFolder != null) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Switch(checked = vm.batchRecursive, onCheckedChange = vm::changeBatchRecursive, enabled = !vm.running)
+            Text(t("Include subfolders (structure is mirrored)", "Unterordner einbeziehen (Aufbau wird gespiegelt)"), style = MaterialTheme.typography.bodySmall)
+        }
+    }
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Switch(checked = vm.batchOverwrite, onCheckedChange = vm::changeBatchOverwrite, enabled = !vm.running)
+        Text(t("Overwrite existing translations", "Vorhandene Übersetzungen überschreiben"), style = MaterialTheme.typography.bodySmall)
+    }
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (vm.running) {
+            Button(onClick = vm::cancel) { Text(t("Cancel", "Abbrechen")) }
+        } else {
+            Button(onClick = vm::startBatch, enabled = vm.batchFolder != null || vm.batchFiles.isNotEmpty()) { Text(t("Translate all", "Alle übersetzen")) }
+        }
+    }
+    if (vm.running && vm.status.isNotEmpty()) Text(vm.status, style = MaterialTheme.typography.bodySmall)
+    if (vm.batchReport.isNotEmpty()) {
+        Card(modifier = Modifier.fillMaxWidth()) {
+            SelectionContainer { Text(vm.batchReport, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(12.dp)) }
         }
     }
 }

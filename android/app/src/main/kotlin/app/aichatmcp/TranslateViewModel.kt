@@ -34,6 +34,9 @@ import app.aichatmcp.core.translate.ADDRESS_AUTO
 import app.aichatmcp.core.translate.normalizeAddress
 import app.aichatmcp.core.translate.TranslationException
 import app.aichatmcp.core.translate.TranslationPipeline
+import app.aichatmcp.core.translate.Batch
+import app.aichatmcp.core.translate.runBatch
+import app.aichatmcp.translate.TreeFiles
 import app.aichatmcp.core.translate.buildContext
 import app.aichatmcp.core.translate.dropLegacyNotes
 import app.aichatmcp.core.translate.isOpenNote
@@ -557,6 +560,164 @@ class TranslateViewModel(app: Application) : AndroidViewModel(app) {
         }
         // Eingelesener Text (z. B. HTML): als Markdown-artiger Text, Absätze durch Leerzeilen
         return Triple(doc.name, DocumentReader.read("text.txt", doc.text.toByteArray(Charsets.UTF_8), collector), collector)
+    }
+
+    // --- Stapelübersetzung: eine Auswahl von Dateien oder ein ganzer Ordner, ohne Eingriff je Datei ----------------------------
+
+    /** Gewählter Quellordner (OpenDocumentTree) oder gewählte Dateien (OpenMultipleDocuments); nur eins von beiden. */
+    var batchFolder by mutableStateOf<Uri?>(null)
+        private set
+    var batchFolderName by mutableStateOf("")
+        private set
+    var batchFiles by mutableStateOf<List<Uri>>(emptyList())
+        private set
+    /** Zielordner; ohne Wahl bei einem Quellordner der Unterordner „Ordner (de)“ darin, bei Dateien nötig. */
+    var batchTarget by mutableStateOf<Uri?>(null)
+        private set
+    var batchTargetName by mutableStateOf("")
+        private set
+    var batchFormat by mutableStateOf(runCatching { ExportFormat.valueOf(prefs.getString("batch_format", "DOCX").orEmpty()) }.getOrDefault(ExportFormat.DOCX))
+        private set
+    var batchRecursive by mutableStateOf(prefs.getBoolean("batch_recursive", true))
+        private set
+    var batchOverwrite by mutableStateOf(false)
+        private set
+    /** Bericht des letzten Stapels (übersetzt, übersprungen, Fehler, Hinweise je Datei). */
+    var batchReport by mutableStateOf("")
+        private set
+
+    fun chooseBatchFolder(uri: Uri) {
+        batchFolder = uri
+        batchFiles = emptyList()
+        batchFolderName = runCatching { TreeFiles(getApplication<Application>().contentResolver, uri).rootName() }.getOrDefault("")
+        batchReport = ""
+    }
+
+    fun chooseBatchFiles(uris: List<Uri>) {
+        if (uris.isEmpty()) return
+        batchFiles = uris
+        batchFolder = null
+        batchFolderName = ""
+        batchReport = ""
+    }
+
+    fun chooseBatchTarget(uri: Uri?) {
+        batchTarget = uri
+        batchTargetName = uri?.let { runCatching { TreeFiles(getApplication<Application>().contentResolver, it).rootName() }.getOrDefault("") }.orEmpty()
+    }
+
+    fun changeBatchFormat(format: ExportFormat) {
+        batchFormat = format
+        prefs.edit().putString("batch_format", format.name).apply()
+    }
+
+    fun changeBatchRecursive(value: Boolean) {
+        batchRecursive = value
+        prefs.edit().putBoolean("batch_recursive", value).apply()
+    }
+
+    fun changeBatchOverwrite(value: Boolean) {
+        batchOverwrite = value
+    }
+
+    /** Wohin die Übersetzungen kommen (für die Anzeige). */
+    fun batchTargetText(): String {
+        val language = Languages.normalizeCode(langTarget)
+        return when {
+            batchTarget != null -> tNow("Target: folder “$batchTargetName”", "Ziel: Ordner „$batchTargetName“")
+            batchFolder != null -> tNow("Target: subfolder “${Batch.defaultFolderName(batchFolderName, language)}” in the chosen folder",
+                "Ziel: Unterordner „${Batch.defaultFolderName(batchFolderName, language)}“ im gewählten Ordner")
+            batchFiles.isNotEmpty() -> tNow("Please choose a target folder.", "Bitte einen Zielordner wählen.")
+            else -> ""
+        }
+    }
+
+    fun startBatch() {
+        if (running) return
+        val folder = batchFolder
+        val files = batchFiles
+        if (folder == null && files.isEmpty()) return
+        problem()?.let { message = it; return }
+        val targetTree = batchTarget
+        if (folder == null && targetTree == null) {
+            message = tNow("Please choose a target folder.", "Bitte einen Zielordner wählen.")
+            return
+        }
+        val config = currentConfig()
+        val language = Languages.normalizeCode(config.langTarget)
+        val format = batchFormat
+        val recursive = batchRecursive
+        val overwrite = batchOverwrite
+        val terms = parseGlossary(glossary)
+        val app = getApplication<Application>()
+        val resolver = app.contentResolver
+        batchReport = ""
+        job = viewModelScope.launch {
+            var summary = ""
+            guarded(tNow("Batch translation: looking for documents…", "Stapelübersetzung: suche Dokumente…"), doneStatus = { summary }, live = false) {
+                withContext(Dispatchers.IO) { PDFBoxResourceLoader.init(app) }
+                val target: TreeFiles
+                val base: String // Unterordner im Ziel ("" = direkt hinein)
+                val plan: List<Pair<String, String>>
+                val read: suspend (String) -> Pair<String, ImageCollector>
+                if (folder != null) {
+                    val source = TreeFiles(resolver, folder)
+                    target = if (targetTree != null) TreeFiles(resolver, targetTree) else source
+                    base = if (targetTree != null) "" else Batch.defaultFolderName(source.rootName(), language)
+                    val all = withContext(Dispatchers.IO) { source.listFiles(recursive) }
+                    // Liegt das Ziel im Quellordner, wird es beim Suchen ausgelassen (ein zweiter Lauf läse sonst die Ergebnisse)
+                    val docs = Batch.findDocuments(all.keys.toList(), DocumentReader.SUPPORTED_EXTENSIONS, recursive, exclude = base.ifEmpty { null })
+                    plan = Batch.planTargets(docs, format.extension, language)
+                    read = { path ->
+                        withContext(Dispatchers.IO) {
+                            val collector = ImageCollector()
+                            DocumentReader.read(path.substringAfterLast('/'), source.read(all.getValue(path)), collector) to collector
+                        }
+                    }
+                } else {
+                    target = TreeFiles(resolver, targetTree!!)
+                    base = ""
+                    val named = withContext(Dispatchers.IO) {
+                        files.map { uri ->
+                            (resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { if (it.moveToFirst()) it.getString(0) else null }
+                                ?: uri.lastPathSegment.orEmpty()) to uri
+                        }
+                    }.toMap()
+                    plan = Batch.planTargets(named.keys.filter { DocumentReader.extensionOf(it) in DocumentReader.SUPPORTED_EXTENSIONS }, format.extension, language)
+                    read = { name ->
+                        withContext(Dispatchers.IO) {
+                            val collector = ImageCollector()
+                            DocumentReader.read(name, readBytes(named.getValue(name)).second, collector) to collector
+                        }
+                    }
+                }
+                fun where(path: String) = if (base.isEmpty()) path else "$base/$path"
+                var current = ""
+                try {
+                    val result = runBatch(
+                        plan, config, terms, ::newPipeline, read,
+                        write = { path, doc ->
+                            val title = path.substringAfterLast('/').substringBeforeLast('.').removeSuffix(Batch.languageSuffix(language))
+                            withContext(Dispatchers.IO) {
+                                target.write(where(path), format.mimeType) { out -> Exporters.export(format, doc.text, title, language, out) { doc.images.images[it] } }
+                            }
+                        },
+                        targetExists = { path -> withContext(Dispatchers.IO) { target.find(where(path)) != null } },
+                        fromFolder = folder != null, overwrite = overwrite,
+                        onProgress = { index, count, path ->
+                            progress = index.toFloat() / count.coerceAtLeast(1)
+                            current = if (index < count) tNow("File ${index + 1}/$count: $path", "Datei ${index + 1}/$count: $path") else ""
+                            if (current.isNotEmpty()) status = current
+                        },
+                        onChunk = { done, count -> status = tNow("$current – section $done/$count", "$current – Abschnitt $done/$count") },
+                    )
+                    batchReport = result.report()
+                    summary = result.report().lineSequence().first()
+                } finally {
+                    progress = sections.size.toFloat() / total.coerceAtLeast(1) // danach wieder der Stand der Einzelübersetzung
+                }
+            }
+        }
     }
 
     // --- Texterkennung (OCR) -------------------------------------------------------------------------
