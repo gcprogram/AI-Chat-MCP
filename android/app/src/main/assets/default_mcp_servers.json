@@ -38,11 +38,13 @@
         "place",
         "day"
       ],
+      "args": {
+        "home": "Berlin"
+      },
       "defaults": {
-        "place": "Berlin",
         "day": "today"
       },
-      "hint": "Weather forecast for today or tomorrow",
+      "hint": "Weather forecast for today, tomorrow or the day after tomorrow (place and day in any order; without a place the last one is used)",
       "example": "[[mcp:weather|Berlin|tomorrow]]",
       "result": "both",
       "confirm": false
@@ -54,10 +56,10 @@
         "place",
         "date"
       ],
-      "defaults": {
-        "place": "Berlin"
+      "args": {
+        "home": "Berlin"
       },
-      "hint": "Weather on a past day",
+      "hint": "Weather on a past day (without a place the last one is used)",
       "example": "[[mcp:weather-past|Berlin|2020-11-25]]",
       "result": "both",
       "confirm": false

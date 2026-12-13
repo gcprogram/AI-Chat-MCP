@@ -554,6 +554,11 @@ class ToolRegistry:
         if not isinstance(fixed, dict) or not isinstance(defaults, dict):
             raise ValueError("'args' und 'defaults' müssen Objekte sein")
         by_name = {p.name: p for p in base.params}
+        if "home" in by_name and "place" in defaults and "home" not in fixed:
+            # Wetter: ein Standardort ist der Heimatort (fest, das Modell schreibt ihn nicht). Als 'place' verdeckte er
+            # den zuletzt benutzten Ort, und bei '[[mcp:weather|tomorrow]]' (Tag im Ortsfeld) ging er ganz verloren.
+            fixed = {**fixed, "home": defaults["place"]}
+            defaults = {k: v for k, v in defaults.items() if k != "place"}
         names = entry.get("params")
         if names is None:  # ohne Angabe: alle Parameter, die nicht fest vorgegeben sind
             names = [p.name for p in base.params if p.name not in fixed]

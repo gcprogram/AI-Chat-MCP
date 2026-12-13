@@ -577,9 +577,15 @@ class ToolRegistry {
         val fixedEl = entry["args"] ?: JsonObject(emptyMap())
         val defaultsEl = entry["defaults"] ?: JsonObject(emptyMap())
         require(fixedEl is JsonObject && defaultsEl is JsonObject) { "'args' und 'defaults' müssen Objekte sein" }
-        val fixed = fixedEl.mapValues { it.value.toNative() }
-        val defaults = defaultsEl.mapValues { it.value.toNative() }
+        var fixed = fixedEl.mapValues { it.value.toNative() }
+        var defaults = defaultsEl.mapValues { it.value.toNative() }
         val byName = base.params.associateBy { it.name }
+        if ("home" in byName && "place" in defaults && "home" !in fixed) {
+            // Wetter: ein Standardort ist der Heimatort (fest, das Modell schreibt ihn nicht). Als 'place' verdeckte er den
+            // zuletzt benutzten Ort, und bei '[[mcp:weather|tomorrow]]' (Tag im Ortsfeld) ging er ganz verloren.
+            fixed = fixed + ("home" to defaults["place"])
+            defaults = defaults - "place"
+        }
         val namesEl = entry["params"]
         val names = if (namesEl == null) {
             base.params.filter { it.name !in fixed }.map { it.name }

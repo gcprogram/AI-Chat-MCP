@@ -91,90 +91,167 @@ abstract class LocalServer(override val name: String) : McpClient {
 
 // --- Wetter -------------------------------------------------------------------------------------------
 
+/**
+ * Wetter wie servers/weather_server.py: Ort und Tag in beliebiger Reihenfolge, deutsch und englisch ('morgen', 'tomorrow',
+ * 'Montag', '2026-12-14', '14.12.'), auch zusammen in einem Argument ('Langen morgen'). Ein Tageswort wird nie als Ort gesucht.
+ * Orte nur über das Open-Meteo-Geocoding (kein unscharfes Raten wie bei wttr.in, das aus 'tomorrow' Squamish machte);
+ * ohne Ort gilt der zuletzt benutzte, sonst 'home' (Heimatort, vom Alias fest vorgegeben).
+ */
 class WeatherServer(name: String, private val fetcher: Fetcher, private val today: () -> LocalDate = { LocalDate.now() }) :
     LocalServer(name) {
 
+    /** Zuletzt benutzter Ort (Anfragetext gefaltet, aufgelöster Ort), für beide Werkzeuge. */
+    private var lastPlace: Pair<String, Place>? = null
+
+    /** Aufgelöster Ort: Koordinaten als Text (wie geliefert) und Anzeigename. */
+    data class Place(val latitude: String, val longitude: String, val name: String)
+
     override val tools = listOf(
         tool(
-            "forecast", "Weather forecast for a place, hour by hour (today, tomorrow or day after tomorrow).",
+            "forecast",
+            "Weather forecast hour by hour for today, tomorrow or the day after tomorrow. Place and day may come in any order; never put a day into the place.",
             listOf(
-                Triple("place", "string", "City, postal code or 'latitude, longitude'"),
-                Triple("day", "string", "today, tomorrow or day after tomorrow"),
+                Triple("place", "string", PLACE_HELP),
+                Triple("day", "string", "$DAY_HELP; only the next three days, default today"),
                 Triple("from_hour", "integer", "First hour (0-23), default 6"),
                 Triple("to_hour", "integer", "Last hour, default 21"),
                 Triple("step", "integer", "Hours between lines, default 3"),
+                Triple("home", "string", HOME_HELP),
             ),
-            listOf("place"),
+            emptyList(),
         ),
         tool(
             "historical", "Weather on a past day (temperature, precipitation, wind).",
             listOf(
-                Triple("place", "string", "City, optionally with region ('Langen, Hesse') or 'latitude, longitude'"),
-                Triple("date", "string", "yesterday, day before yesterday, 2020-11-25 or 25.11.2020"),
+                Triple("place", "string", PLACE_HELP),
+                Triple("date", "string", "yesterday, day before yesterday, a weekday (the last one), 2020-11-25 or 25.11.2020"),
+                Triple("home", "string", HOME_HELP),
             ),
-            listOf("place", "date"),
+            emptyList(),
         ),
     )
     override val handlers = mapOf<String, (Map<String, Any?>) -> String>("forecast" to ::forecast, "historical" to ::historical)
 
     private fun forecast(arguments: Map<String, Any?>): String {
-        val place = arguments["place"]?.toString().orEmpty().trim()
-        if (place.isEmpty()) throw ToolError("The place is missing.")
-        val key = (arguments["day"]?.toString()?.ifBlank { null } ?: "today").trim().lowercase().split(Regex("\\s+")).joinToString(" ")
-        val day = DAYS[key] ?: throw ToolError("day must be today, tomorrow or day after tomorrow.")
+        val now = today()
+        val (place, given) = placeAndDay(arguments, "day", now, past = false)
+        val day = given ?: now
+        val offset = java.time.temporal.ChronoUnit.DAYS.between(now, day)
+        if (offset < 0) {
+            throw ToolError("${longDate(day)} is in the past. The forecast covers ${rangeText(now)}; use weather-past for past days.")
+        }
+        if (offset >= FORECAST_DAYS) {
+            throw ToolError("The forecast covers only ${rangeText(now)}; ${longDate(day)} is too far ahead. Tell the user so.")
+        }
+        val found = resolvePlace(place, arguments["home"]?.toString())
         val start = intArg(arguments, "from_hour", 6, 0, 23)
         val end = intArg(arguments, "to_hour", 21, 1, 24)
-        // wttr.in antwortet bei einem unbekannten Ort mit Klartext ("location not found"), nicht mit JSON
-        val raw = fetcher.fetch("https://wttr.in/${urlEncode(place)}?format=j1", null)
+        val raw = fetcher.fetch("https://wttr.in/${found.latitude},${found.longitude}?format=j1", null)
         val data = try {
             AppJson.parseToJsonElement(raw) as JsonObject
         } catch (_: Exception) {
-            if (raw.contains("not found", ignoreCase = true) || raw.contains("unknown location", ignoreCase = true)) {
-                throw ToolError(NOT_FOUND.format(place))
-            }
             throw ToolError("The weather service returned no valid answer.")
         }
-        return forecastText(data, day, start, maxOf(end, start + 1), intArg(arguments, "step", 3, 1, 12))
+        val dates = (data["weather"] as? JsonArray).orEmpty().map { (it as? JsonObject)?.string("date") }
+        val index = dates.indexOf(day.toString()).takeIf { it >= 0 } ?: offset.toInt() // Zeitzone des Ortes
+        return forecastText(data, index, start, maxOf(end, start + 1), intArg(arguments, "step", 3, 1, 12), found.name)
     }
 
     private fun historical(arguments: Map<String, Any?>): String {
-        val place = arguments["place"]?.toString().orEmpty().trim()
-        if (place.isEmpty()) throw ToolError("The place is missing.")
-        val day = parseDate(arguments["date"]?.toString(), today())
-        if (day.isAfter(today())) throw ToolError("That date is in the future; use the forecast instead.")
-        val coords = Regex("([-+]?\\d{1,2}(?:\\.\\d+)?),\\s*([-+]?\\d{1,3}(?:\\.\\d+)?)").matchEntire(place)
-        val lat: String
-        val lon: String
-        val name: String
-        if (coords != null) {
-            lat = coords.groupValues[1]; lon = coords.groupValues[2]; name = place
-        } else {
-            val namePart = place.substringBefore(",").trim()
-            val hint = if ("," in place) place.substringAfter(",") else ""
-            val geo = fetchJson(fetcher, "https://geocoding-api.open-meteo.com/v1/search?name=${urlEncode(namePart)}&count=10&language=en&format=json")
-            val results = (geo["results"] as? JsonArray)?.filterIsInstance<JsonObject>().orEmpty()
-            if (results.isEmpty()) throw ToolError(NOT_FOUND.format(place))
-            val found = pickPlace(results, hint)
-            lat = found["latitude"].toString(); lon = found["longitude"].toString()
-            name = listOfNotNull(found.string("name"), found.string("admin1")).filter { it.isNotEmpty() }.joinToString(", ")
-        }
+        val now = today()
+        val (place, given) = placeAndDay(arguments, "date", now, past = true)
+        val day = given ?: now.minusDays(1)
+        if (day.isAfter(now)) throw ToolError("${longDate(day)} is in the future; use the forecast (weather) for today and later days.")
+        val found = resolvePlace(place, arguments["home"]?.toString())
         val keys = "temperature_2m_max,temperature_2m_min,precipitation_sum,weathercode,windspeed_10m_max,winddirection_10m_dominant"
         val data = fetchJson(
             fetcher,
-            "https://archive-api.open-meteo.com/v1/archive?latitude=$lat&longitude=$lon&start_date=$day&end_date=$day&daily=$keys&timezone=auto",
+            "https://archive-api.open-meteo.com/v1/archive?latitude=${found.latitude}&longitude=${found.longitude}" +
+                "&start_date=$day&end_date=$day&daily=$keys&timezone=auto",
         )
-        return historicalText(name, day, data.obj("daily") ?: JsonObject(emptyMap()))
+        return historicalText(found.name, day, data.obj("daily") ?: JsonObject(emptyMap()))
+    }
+
+    /** Ort auflösen; ohne Ort der zuletzt benutzte, sonst der Heimatort. Merkt sich den Ort für spätere Aufrufe. */
+    private fun resolvePlace(place: String, home: String?): Place {
+        var text = place
+        if (text.isEmpty()) {
+            lastPlace?.let { return it.second }
+            text = home?.trim().orEmpty()
+            if (text.isEmpty()) throw ToolError(NO_PLACE)
+        }
+        lastPlace?.let { if (it.first == fold(text)) return it.second }
+        val found = locate(text)
+        lastPlace = fold(text) to found
+        return found
+    }
+
+    private fun geocode(name: String, language: String): List<JsonObject> {
+        val data = fetchJson(fetcher, "https://geocoding-api.open-meteo.com/v1/search?name=${urlEncode(name)}&count=10&language=$language&format=json")
+        return (data["results"] as? JsonArray)?.filterIsInstance<JsonObject>().orEmpty()
+    }
+
+    /** Ortstext -> Ort. Versteht 'Langen, Hesse', 'Langen (Hessen)', 'Langen Hesse', Postleitzahlen und 'Breite, Länge'. */
+    fun locate(place: String): Place {
+        COORDS.matchEntire(place)?.let { return Place(it.groupValues[1], it.groupValues[2], place) }
+        val text = place.replace("(", ",").replace(")", " ").replace(Regex("\\s+"), " ").trim(' ', ',')
+        val first = text.substringBefore(",").trim()
+        val suffix = if ("," in text) text.substringAfter(",").replace(",", " ").trim() else ""
+        val candidates = mutableListOf(first to suffix)
+        val words = first.split(" ").filter { it.isNotEmpty() }
+        if (suffix.isEmpty()) { // 'Langen Hesse': hinten stehende Wörter als Zusatz probieren
+            for (k in words.size - 1 downTo 1) candidates += words.take(k).joinToString(" ") to words.drop(k).joinToString(" ")
+        }
+        var fallback: JsonObject? = null
+        for ((name, hint) in candidates) {
+            for (language in if (hint.isNotEmpty()) listOf("en", "de") else listOf("en")) {
+                val results = geocode(name, language)
+                if (results.isEmpty()) break
+                if (fallback == null) fallback = results.first()
+                if (hint.isEmpty()) return found(results.first())
+                results.firstOrNull { hintMatches(it, hint) }?.let { return found(it) }
+            }
+        }
+        fallback?.let { return found(it) }
+        throw ToolError(NOT_FOUND.format(place))
     }
 
     companion object {
         /** Klare Anweisung an das Modell, sonst deutet es den Fehler als "kein Zugriff auf Wetterdaten". */
         private const val NOT_FOUND =
             "Place '%s' not found. Tell the user that this place was not found and ask them to check the spelling. Do not call the tool again."
+        private const val NO_PLACE =
+            "No place was given and no place was used before. Ask the user which place they mean, then call the tool again with the place (e.g. 'Berlin' or 'Langen, Hesse')."
+        private const val DAY_HELP = "today, tomorrow, day after tomorrow, a weekday (e.g. Monday) or a date (YYYY-MM-DD)"
+        private const val PLACE_HELP =
+            "City, optionally with region ('Langen, Hesse'), postal code or 'latitude, longitude'. May be left out: then the last used place (or the home place) is taken."
+        private const val HOME_HELP = "Home place, used when no place is given and none was used before (set by the app)"
+        private const val DATE_HELP = "yesterday, day before yesterday, a weekday (e.g. Monday), 2020-11-25 or 25.11.2020"
+        private const val FORECAST_DAYS = 3 // wttr.in liefert heute, morgen, übermorgen
+        private val COORDS = Regex("([-+]?\\d{1,2}(?:\\.\\d+)?),\\s*([-+]?\\d{1,3}(?:\\.\\d+)?)")
         private val DIRECTIONS = listOf("N", "NNE", "NE", "ENE", "E", "ESE", "SE", "SSE", "S", "SSW", "SW", "WSW", "W", "WNW", "NW", "NNW")
-        private val DAYS = mapOf(
-            "today" to 0, "heute" to 0, "tomorrow" to 1, "morgen" to 1, "day after tomorrow" to 2,
-            "uebermorgen" to 2, "übermorgen" to 2,
+
+        /** Relative Tage (Abstand zu heute), Schlüssel gefaltet (klein, ohne Akzente). */
+        private val RELATIVE_DAYS = mapOf(
+            "today" to 0, "heute" to 0, "tonight" to 0, "this morning" to 0, "this afternoon" to 0, "this evening" to 0, "now" to 0,
+            "jetzt" to 0, "heute morgen" to 0, "heute fruh" to 0, "heute vormittag" to 0, "heute mittag" to 0, "heute nachmittag" to 0,
+            "heute abend" to 0, "heute nacht" to 0,
+            "tomorrow" to 1, "morgen" to 1, "tomorrow morning" to 1, "tomorrow afternoon" to 1, "tomorrow evening" to 1,
+            "tomorrow night" to 1, "morgen fruh" to 1, "morgen vormittag" to 1, "morgen mittag" to 1, "morgen nachmittag" to 1,
+            "morgen abend" to 1, "morgen nacht" to 1,
+            "day after tomorrow" to 2, "the day after tomorrow" to 2, "uebermorgen" to 2, "ubermorgen" to 2,
+            "yesterday" to -1, "gestern" to -1, "day before yesterday" to -2, "the day before yesterday" to -2, "vorgestern" to -2,
         )
+        private val WEEKDAY_WORDS = mapOf(
+            "monday" to 0, "montag" to 0, "tuesday" to 1, "dienstag" to 1, "wednesday" to 2, "mittwoch" to 2, "thursday" to 3,
+            "donnerstag" to 3, "friday" to 4, "freitag" to 4, "saturday" to 5, "samstag" to 5, "sonnabend" to 5, "sunday" to 6, "sonntag" to 6,
+        )
+
+        /** Füllwörter vor einem Tag ("on Monday", "am Montag") und zwischen Tag und Ort ("morgen in Langen"). */
+        private val DAY_PREFIXES = setOf(
+            "on", "am", "next", "this", "coming", "kommenden", "kommender", "nachsten", "nachster", "diesen", "dieser", "for", "fur", "the",
+        )
+        private val CONNECTORS = setOf("in", "at", "for", "fur", "bei", "im", "on", "am", "um", "weather", "wetter", "forecast", "vorhersage", "-")
         private val WEEKDAYS = listOf("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday")
         private val WMO = mapOf(
             0 to "clear", 1 to "mostly clear", 2 to "partly cloudy", 3 to "overcast", 45 to "fog", 48 to "rime fog",
@@ -184,6 +261,7 @@ class WeatherServer(name: String, private val fetcher: Fetcher, private val toda
             81 to "rain showers", 82 to "violent rain showers", 85 to "light snow showers", 86 to "snow showers",
             95 to "thunderstorm", 96 to "thunderstorm with hail", 99 to "thunderstorm with hail",
         )
+        private val SPACES = Regex("[\\s\\p{Z}]+")
 
         private fun urlEncode(s: String) = URLEncoder.encode(s, "UTF-8").replace("+", "%20")
 
@@ -194,54 +272,140 @@ class WeatherServer(name: String, private val fetcher: Fetcher, private val toda
 
         fun compass(degrees: Double): String = DIRECTIONS[Math.rint(degrees / 22.5).toInt().mod(16)]
 
-        /** 'yesterday', 'day before yesterday', 'today', '2020-11-25', '25.11.2020', '25.11.20', '25.11.' -> Datum. */
-        fun parseDate(text: String?, today: LocalDate): LocalDate {
-            val word = (text ?: "").trim().lowercase().trimEnd('.').split(Regex("\\s+")).joinToString(" ")
-            if (word.isEmpty() || word == "yesterday" || word == "gestern") return today.minusDays(1)
-            if (word == "today" || word == "heute") return today
-            if (word == "day before yesterday" || word == "vorgestern") return today.minusDays(2)
+        /** Klein, ohne Akzente (ü -> u, é -> e), Leerraum zusammengefasst: Grundlage aller Wortvergleiche (wie fold in Python). */
+        fun fold(text: String?): String {
+            val plain = java.text.Normalizer.normalize(text.orEmpty(), java.text.Normalizer.Form.NFKD).replace(Regex("[^\\u0000-\\u007F]"), "")
+            return plain.lowercase().replace("-", " ").split(SPACES).filter { it.isNotEmpty() }.joinToString(" ")
+        }
+
+        /** '2026-12-14', '14.12.2026', '14.12.26', '14.12.' -> Datum, sonst null. Ohne Jahr: bei past das letzte Mal, sonst das nächste. */
+        private fun calendarDate(text: String, today: LocalDate, past: Boolean): LocalDate? {
+            val raw = text.trim().lowercase()
             val year: Int
             val month: Int
             val day: Int
-            val iso = Regex("(\\d{4})-(\\d{1,2})-(\\d{1,2})").matchEntire(word)
+            val givenYear: Boolean
+            val iso = Regex("(\\d{4})-(\\d{1,2})-(\\d{1,2})").matchEntire(raw)
             if (iso != null) {
                 year = iso.groupValues[1].toInt(); month = iso.groupValues[2].toInt(); day = iso.groupValues[3].toInt()
+                givenYear = true
             } else {
-                val m = Regex("(\\d{1,2})\\.\\s*(\\d{1,2})\\.?\\s*(\\d{2,4})?").matchEntire(text!!.trim().lowercase())
-                    ?: throw ToolError("Date '$text' not understood. Allowed: yesterday, day before yesterday, 2020-11-25, 25.11.2020.")
+                val m = Regex("(\\d{1,2})\\.\\s*(\\d{1,2})\\.?\\s*(\\d{2,4})?").matchEntire(raw) ?: return null
                 day = m.groupValues[1].toInt(); month = m.groupValues[2].toInt()
-                var y = if (m.groupValues[3].isNotEmpty()) m.groupValues[3].toInt() else today.year
+                givenYear = m.groupValues[3].isNotEmpty()
+                var y = if (givenYear) m.groupValues[3].toInt() else today.year
                 if (y < 100) y += 2000
-                if (m.groupValues[3].isEmpty()) {
-                    try {
-                        if (LocalDate.of(y, month, day).isAfter(today)) y -= 1 // '25.11.' ohne Jahr meint das letzte Mal
-                    } catch (_: Exception) {
-                    }
-                }
                 year = y
             }
-            return try {
+            var result = try {
                 LocalDate.of(year, month, day)
             } catch (_: Exception) {
                 throw ToolError("Date '$text' does not exist.")
             }
+            try {
+                if (!givenYear && past && result.isAfter(today)) {
+                    result = LocalDate.of(year - 1, month, day) // '25.11.' ohne Jahr meint beim Rückblick das letzte Mal
+                } else if (!givenYear && !past && result.isBefore(today.minusDays(7))) {
+                    result = LocalDate.of(year + 1, month, day) // Vorhersage: '02.01.' im Dezember meint das nächste Jahr
+                }
+            } catch (_: Exception) {
+                // 29.02. ohne Schaltjahr: beim angegebenen Jahr bleiben
+            }
+            return result
+        }
+
+        /** Tagesangabe -> Datum, sonst null (dann ist es kein Tag, z. B. ein Ort). Wochentage: bei past der letzte, sonst der nächste (heute zählt mit). */
+        fun dayOf(text: String?, today: LocalDate, past: Boolean = false): LocalDate? {
+            val words = fold(text).trimEnd('.', ',', '!', '?').trim()
+            if (words.isEmpty()) return null
+            RELATIVE_DAYS[words]?.let { return today.plusDays(it.toLong()) }
+            calendarDate(text.orEmpty(), today, past)?.let { return it }
+            var parts = words.split(" ")
+            while (parts.size > 1 && parts[0] in DAY_PREFIXES) parts = parts.drop(1)
+            if (parts.size == 1) {
+                WEEKDAY_WORDS[parts[0]]?.let { wanted ->
+                    val current = today.dayOfWeek.value - 1
+                    if (past) { // der letzte vergangene dieses Namens
+                        val back = (current - wanted).mod(7).let { if (it == 0) 7 else it }
+                        return today.minusDays(back.toLong())
+                    }
+                    return today.plusDays((wanted - current).mod(7).toLong())
+                }
+            }
+            RELATIVE_DAYS[parts.joinToString(" ")]?.let { return today.plusDays(it.toLong()) }
+            return null
+        }
+
+        /** 'morgen in Langen', 'Langen, tomorrow', 'tomorrow' -> (Ort ohne Tag, Datum oder null). Tag am Anfang oder Ende, bis vier Wörter. */
+        fun splitDay(text: String?, today: LocalDate, past: Boolean = false): Pair<String, LocalDate?> {
+            val raw = text.orEmpty().trim()
+            if (raw.isEmpty()) return "" to null
+            dayOf(raw, today, past)?.let { return "" to it }
+            val words = raw.replace(",", " , ").split(SPACES).filter { it.isNotEmpty() }
+            for (size in minOf(4, words.size - 1) downTo 1) {
+                for ((head, rest) in listOf(words.take(size) to words.drop(size), words.takeLast(size) to words.dropLast(size))) {
+                    dayOf(head.joinToString(" "), today, past)?.let { return trimConnectors(rest) to it }
+                }
+            }
+            return raw to null
+        }
+
+        private fun trimConnectors(words: List<String>): String {
+            var w = words
+            while (w.isNotEmpty() && (fold(w.first()) in CONNECTORS || w.first() == ",")) w = w.drop(1)
+            while (w.isNotEmpty() && (fold(w.last()) in CONNECTORS || w.last() == ",")) w = w.dropLast(1)
+            return w.joinToString(" ").replace(" , ", ", ").trim(' ', ',')
+        }
+
+        /**
+         * Ort und Tag aus den Argumenten, egal in welchem Feld sie stehen. Ein Tag im Ortsfeld gewinnt (das Tagesfeld kann ein
+         * Standardwert des Alias sein); steht dort ein Tag, darf das Tagesfeld den Ort enthalten.
+         */
+        fun placeAndDay(arguments: Map<String, Any?>, dayKey: String, today: LocalDate, past: Boolean): Pair<String, LocalDate?> {
+            val placeRaw = arguments["place"]?.toString().orEmpty().trim()
+            val dayRaw = arguments[dayKey]?.toString().orEmpty().trim()
+            var (place, day) = splitDay(placeRaw, today, past)
+            if (dayRaw.isNotEmpty()) {
+                val (rest, other) = splitDay(dayRaw, today, past)
+                if (rest.isNotEmpty() && other == null && (day != null || place.isEmpty())) {
+                    place = listOf(place, rest).filter { it.isNotEmpty() }.joinToString(", ") // vertauscht: Ort im Tagesfeld
+                } else if (rest.isNotEmpty() && other == null) {
+                    throw ToolError(if (past) "Date '$dayRaw' not understood. Allowed: $DATE_HELP." else "'$dayRaw' is not a day. Use $DAY_HELP.")
+                } else {
+                    if (rest.isNotEmpty()) place = listOf(place, rest).filter { it.isNotEmpty() }.joinToString(", ")
+                    day = day ?: other
+                }
+            }
+            return place to day
+        }
+
+        /** Vergangener Tag: 'yesterday', 'day before yesterday', 'today', Wochentag, '2020-11-25', '25.11.2020', '25.11.20', '25.11.'. Leer = gestern. */
+        fun parseDate(text: String?, today: LocalDate): LocalDate {
+            if (text.isNullOrBlank()) return today.minusDays(1)
+            return dayOf(text, today, past = true) ?: throw ToolError("Date '$text' not understood. Allowed: $DATE_HELP.")
         }
 
         private fun longDate(d: LocalDate) = "${WEEKDAYS[d.dayOfWeek.value - 1]}, $d"
 
+        private fun rangeText(today: LocalDate) =
+            "today (${longDate(today)}) to the day after tomorrow (${longDate(today.plusDays((FORECAST_DAYS - 1).toLong()))})"
+
         private fun JsonElement?.text(): String = (this as? JsonPrimitive)?.contentOrNull ?: this.toString()
 
-        fun forecastText(data: JsonObject, dayIndex: Int, start: Int, end: Int, step: Int): String {
-            val area = ((data["nearest_area"] as? JsonArray)?.firstOrNull() as? JsonObject) ?: JsonObject(emptyMap())
-            val parts = listOf("areaName", "region", "country").mapNotNull { k ->
-                ((area[k] as? JsonArray)?.firstOrNull() as? JsonObject)?.string("value")?.takeIf { it.isNotEmpty() }
+        /** [place]: Name aus dem Geocoding; ohne ihn der Ort, den wttr.in nennt. */
+        fun forecastText(data: JsonObject, dayIndex: Int, start: Int, end: Int, step: Int, place: String? = null): String {
+            val shown = place?.takeIf { it.isNotEmpty() } ?: run {
+                val area = ((data["nearest_area"] as? JsonArray)?.firstOrNull() as? JsonObject) ?: JsonObject(emptyMap())
+                val parts = listOf("areaName", "region", "country").mapNotNull { k ->
+                    ((area[k] as? JsonArray)?.firstOrNull() as? JsonObject)?.string("value")?.takeIf { it.isNotEmpty() }
+                }
+                parts.distinct().joinToString(", ") // "Berlin, Berlin, Germany" -> "Berlin, Germany"
             }
-            val place = parts.distinct().joinToString(", ") // "Berlin, Berlin, Germany" -> "Berlin, Germany"
             val days = (data["weather"] as? JsonArray).orEmpty()
             if (dayIndex >= days.size) throw ToolError("There is no forecast for that day.")
             val day = days[dayIndex] as JsonObject
             val lines = mutableListOf(
-                "Weather for $place, ${longDate(LocalDate.parse(day.string("date")!!))}: " +
+                "Weather for $shown, ${longDate(LocalDate.parse(day.string("date")!!))}: " +
                     "${day["mintempC"].text()} to ${day["maxtempC"].text()}°C",
             )
             for (h in (day["hourly"] as? JsonArray).orEmpty()) {
@@ -273,16 +437,25 @@ class WeatherServer(name: String, private val fetcher: Fetcher, private val toda
             ).joinToString("\n")
         }
 
-        /** Mehrdeutiger Ortsname ('Langen'): bei Zusatz ('Langen, Hessen') den passenden Treffer wählen, sonst den ersten. */
-        fun pickPlace(results: List<JsonObject>, hint: String): JsonObject {
-            val h = hint.trim().lowercase()
-            if (h.isNotEmpty()) {
-                for (found in results) {
-                    val text = listOf("admin1", "admin2", "country").joinToString(" ") { found.string(it).orEmpty() }.lowercase()
-                    if (h in text) return found
-                }
+        /** Passt der Zusatz ('Hesse', 'Hessen', 'DE') zum Treffer? Wortanfänge genügen (Hesse/Hessen, Thüringen/Thuringia). */
+        fun hintMatches(found: JsonObject, hint: String): Boolean {
+            val have = fold(listOf("admin1", "admin2", "admin3", "country").joinToString(" ") { found.string(it).orEmpty() }).split(" ")
+            val code = found.string("country_code").orEmpty().lowercase()
+            for (wanted in fold(hint).split(" ").filter { it.isNotEmpty() }) {
+                if (wanted == code || wanted in have) return true
+                val size = minOf(5, wanted.length)
+                if (size >= 4 && have.any { it.length >= size && it.take(size) == wanted.take(size) }) return true
             }
-            return results.first()
+            return false
+        }
+
+        /** Mehrdeutiger Ortsname ('Langen'): bei Zusatz ('Langen, Hessen') den passenden Treffer wählen, sonst den ersten. */
+        fun pickPlace(results: List<JsonObject>, hint: String): JsonObject =
+            results.takeIf { hint.isNotBlank() }?.firstOrNull { hintMatches(it, hint) } ?: results.first()
+
+        private fun found(result: JsonObject): Place {
+            val name = listOf("name", "admin1", "country").mapNotNull { result.string(it)?.takeIf { s -> s.isNotEmpty() } }.distinct().joinToString(", ")
+            return Place(result["latitude"].text(), result["longitude"].text(), name)
         }
     }
 }

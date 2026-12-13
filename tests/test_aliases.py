@@ -123,7 +123,7 @@ class ExampleConfigTest(unittest.TestCase):
                 self.assertTrue(registry.tools[alias].description)
             section = registry.prompt_section(["weather", "weather-past", "websearch"])
             self.assertIn("[[mcp:weather|Berlin|tomorrow]]", section)
-            self.assertIn("- weather: Weather forecast for today or tomorrow.", section)
+            self.assertIn("- weather: Weather forecast for today, tomorrow or the day after tomorrow (place and day in any order; without a place the last one is used).", section)
         finally:
             registry.shutdown()
 

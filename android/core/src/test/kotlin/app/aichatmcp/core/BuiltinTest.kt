@@ -71,28 +71,33 @@ class BuiltinTest {
     @Test
     fun weatherServerReportsErrorsWithoutNetworkAndUsesTheFetcher() {
         val urls = mutableListOf<String>()
-        val server = WeatherServer("weather", { url, _ -> urls += url; forecastJson }, { today })
+        val geo = """{"results": [{"name": "Langen", "admin1": "Hesse", "country": "Germany", "latitude": 49.99, "longitude": 8.67}]}"""
+        val server = WeatherServer("weather", { url, _ -> urls += url; if ("geocoding" in url) geo else forecastJson }, { today })
         val (history, isError) = server.callTool("historical", mapOf("place" to "Berlin", "date" to "recently"))
         assertTrue(isError && "not understood" in history)
         assertTrue(server.callTool("forecast", mapOf("place" to " ")).second)
         assertTrue(server.callTool("forecast", mapOf("place" to "Berlin", "day" to "nextweek")).second)
+        assertTrue(urls.isEmpty())
         val (text, error) = server.callTool("forecast", mapOf("place" to "Langen, Hessen", "day" to "today", "from_hour" to 9, "to_hour" to 13))
-        assertTrue(!error)
+        assertTrue(!error, text)
         assertEquals(listOf("09:00", "12:00"), text.lines().drop(1).map { it.take(5) })
-        assertEquals("https://wttr.in/Langen%2C%20Hessen?format=j1", urls.single())
+        assertEquals("https://wttr.in/49.99,8.67?format=j1", urls.last())
+        assertTrue(text.startsWith("Weather for Langen, Hesse, Germany, Sunday, 2026-11-01"), text)
         assertEquals(listOf("forecast", "historical"), server.listTools().map { it.name })
         assertTrue(server.listTools().all { it.readOnly })
         assertEquals("Unbekanntes Werkzeug: x" to true, server.callTool("x", emptyMap()))
     }
 
     @Test
-    fun unknownPlaceGivesAClearInstructionInsteadOfAParseError() {
-        val server = WeatherServer("weather", { _, _ -> "location not found: location not found" }, { today })
+    fun unknownPlaceGivesAClearInstructionInsteadOfAGuess() {
+        val urls = mutableListOf<String>()
+        val server = WeatherServer("weather", { url, _ -> urls += url; "{}" }, { today })
         val (text, isError) = server.callTool("forecast", mapOf("place" to "Padaborn"))
         assertTrue(isError)
         assertTrue("'Padaborn' not found" in text && "check the spelling" in text, text)
+        assertTrue(urls.none { "wttr.in" in it }) // nie unscharf bei wttr.in raten
         val (other, otherError) = WeatherServer("weather", { _, _ -> "<html>oops</html>" }, { today }).callTool("forecast", mapOf("place" to "Berlin"))
-        assertTrue(otherError && "no valid answer" in other)
+        assertTrue(otherError && "keine gültige Antwort" in other, other)
     }
 
     private val page = """
