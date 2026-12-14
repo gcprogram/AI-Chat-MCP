@@ -5,6 +5,7 @@ import android.util.Log
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import app.aichatmcp.core.studio.AudioMath
+import app.aichatmcp.core.studio.SentenceList
 import app.aichatmcp.core.studio.SentenceSplitter
 import app.aichatmcp.core.studio.StudioProject
 import app.aichatmcp.core.studio.TARGET_RATE
@@ -41,7 +42,7 @@ class StudioOnDeviceTest {
             SentenceSplitter.split(text),
         )
         // die mitgelieferten Satzlisten sind als Assets da und enthalten Sätze
-        val de = context.assets.open("sentences/sentences_de.txt").bufferedReader().readLines().filter { it.isNotBlank() && !it.startsWith("#") }
+        val de = SentenceList.sections(context.assets.open("sentences/sentences_standard_de.txt").bufferedReader().readText()).flatMap { it.sentences }
         val en = context.assets.open("sentences/sentences_en.txt").bufferedReader().readLines().filter { it.isNotBlank() && !it.startsWith("#") }
         assertTrue(de.size > 100 && en.size > 100)
     }

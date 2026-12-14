@@ -63,7 +63,7 @@ class AudioHelpersTest(unittest.TestCase):
 
 class SentencesTest(unittest.TestCase):
     def test_shipped_sentence_lists_are_clean(self):
-        for name in ("sentences_de.txt", "sentences_en.txt", "sentences_artikulation.txt"):
+        for name in ("sentences_de.txt", "sentences_en.txt", "sentences_artikulation.txt", "sentences_standard_de.txt"):
             lines = v.load_sentences(ROOT / "tools" / "voice" / name)
             self.assertGreater(len(lines), 100, name)
             self.assertEqual(len(lines), len(set(lines)), f"{name}: doppelte Sätze")
@@ -77,6 +77,33 @@ class SentencesTest(unittest.TestCase):
             p = Path(d) / "s.txt"
             p.write_text("# Kommentar\n\nEins zwei drei.\n  \n  # noch einer\nVier fünf sechs.\n", encoding="utf-8")
             self.assertEqual(v.load_sentences(p), ["Eins zwei drei.", "Vier fünf sechs."])
+
+    def test_sections_like_the_app(self):
+        with tempfile.TemporaryDirectory() as d:
+            p = Path(d) / "s.txt"
+            p.write_text("# Erklärung\n## Stufe 1: Grundlaute\nEins zwei drei.\n# --- Gruppe ---\nVier fünf sechs.\n\n## Stufe 2: Selten\nDrei Brote liegen hier.\n",
+                         encoding="utf-8")
+            self.assertEqual(v.load_sections(p), [("Stufe 1: Grundlaute", ["Eins zwei drei.", "Vier fünf sechs."]), ("Stufe 2: Selten", ["Drei Brote liegen hier."])])
+
+    def test_standard_list_has_three_stages(self):
+        path = ROOT / "tools" / "voice" / "sentences_standard_de.txt"
+        sections = v.load_sections(path)
+        self.assertEqual([t.split(":")[0] for t, _ in sections], ["Stufe 1", "Stufe 2", "Stufe 3"])
+        # Stufe 1 und 2 sind die bisherigen Listen, nichts geht verloren
+        self.assertEqual(sections[0][1], v.load_sentences(ROOT / "tools" / "voice" / "sentences_de.txt"))
+        self.assertEqual(sorted(sections[1][1]), sorted(v.load_sentences(ROOT / "tools" / "voice" / "sentences_artikulation.txt")))
+        self.assertGreaterEqual(len(sections[2][1]), 400)
+        everything = [s for _, part in sections for s in part]
+        self.assertEqual(len(everything), len(set(everything)), "doppelte Sätze über die Stufen hinweg")
+
+    def test_make_standard_mixes_groups_and_drops_repeats(self):
+        import make_standard as ms
+        self.assertEqual(ms.interleave([["a1", "a2", "a3"], ["b1"], ["c1", "c2"]]), ["a1", "b1", "c1", "a2", "c2", "a3"])
+        text = ms.build(["Eins zwei drei vier."], ["Eins zwei drei vier.", "Drei Brote liegen hier."], ["Noch ein Satz zum Lesen."])
+        with tempfile.TemporaryDirectory() as d:
+            p = Path(d) / "s.txt"
+            p.write_text(text, encoding="utf-8")
+            self.assertEqual([len(s) for _, s in v.load_sections(p)], [1, 1, 1])
 
 
 class SplitSentencesTest(unittest.TestCase):
@@ -321,6 +348,9 @@ class PickSentencesTest(unittest.TestCase):
             "ohne Großbuchstaben am Anfang und mit Punkt am Ende.",
             "Wir hatten auch gestern schon einen sehr schönen Tag.",  # schon aufgenommen
             "The weather was nice and the people were happy with that.",
+            "Hey Firefox, ruf bitte sofort die Seite auf.",            # englische Wörter und Marken
+            "Schick mir das Original noch heute per E-Mail.",
+            "Zwei, Vier,Sechs, Acht, Zehn, alle Kinder sind da.",       # Leerzeichen fehlt
         ]
         got = ps.clean_candidates(lines, recorded=["Wir hatten auch gestern schon einen sehr schönen Tag."], min_word_freq=1)
         self.assertEqual(got, ["Das ist ein ganz normaler Satz zum Vorlesen."])

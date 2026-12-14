@@ -29,11 +29,40 @@ python tools/voice/record.py --sentences tools/voice/sentences_de.txt --out mein
   **h** = anhören, **q** = beenden. Du kannst jederzeit aufhören und später weitermachen (es geht beim nächsten offenen Satz weiter).
 - Gespeichert wird als `meine-stimme/wavs/0001.wav, …` (22.050 Hz, mono, 16 Bit, Stille vorn/hinten gekürzt) und `metadata.csv`
   (`0001.wav|Text`). Das Programm warnt bei zu leisen oder übersteuerten Aufnahmen.
-- Sätze: `sentences_de.txt` und `sentences_en.txt` (je 126). Eigene Listen gehen auch (eine Zeile je Satz, Zahlen und Abkürzungen ausschreiben).
+- Sätze: `sentences_standard_de.txt` (drei Stufen, siehe unten), `sentences_de.txt` und `sentences_en.txt` (je 126). Eigene Listen gehen auch (eine Zeile je Satz, Zahlen und Abkürzungen ausschreiben).
 - **So wird es gut:** ruhiger Raum ohne Hall (Kleiderschrank oder Decke hilft), immer gleicher Abstand (eine Handbreit), gleicher Eingangspegel,
   normales Sprechtempo und natürliche Betonung, nicht vorlesen im „Nachrichtenton“. Lieber an mehreren Tagen je 20 Minuten als alles auf einmal.
 - Menge: **mindestens 30 Minuten**, besser 1 bis 2 Stunden (das sind etwa 500 bis 2.000 Sätze). 126 Sätze sind nur der Anfang (etwa 7 Minuten), nicht das Ziel:
   mit weiteren Listen oder eigenen Texten (Buchseiten, Nachrichten, Dialoge in der Art, wie der Companion sprechen soll) auffüllen.
+
+### Standardliste: alles in einer Datei, drei Stufen
+
+`sentences_standard_de.txt` ist der empfohlene Weg zu einer guten deutschen Stimme (rund 900 Sätze, etwa 55 Minuten Aufnahme):
+
+| Stufe | Inhalt | Sätze | Aufnahme |
+|---|---|---|---|
+| 1 Grundlaute | `sentences_de.txt`: Alltagssätze mit allen Lauten des Deutschen | 126 | ca. 7 min |
+| 2 Seltene Laute | `sentences_artikulation.txt`: dr, schr, str, ach/ich, vokalisiertes R, Vokallänge, Umlaute, Satzmelodie (Gruppen gemischt) | 172 | ca. 10 min |
+| 3 Vertiefung | Sätze aus Mozilla Common Voice (CC0), mit `pick_sentences.py` gegen Stufe 1 und 2 gewählt: viele weitere Beispiele seltener Lautpaare | 600 | ca. 35 min |
+
+- **Stimmen-Studio:** Knöpfe „Stufe 1 …“, „Stufe 2 …“, „Stufe 3 …“ unter „Sätze hinzufügen“. Schon aufgenommene Sätze werden nicht noch einmal angeboten.
+- **PC:** `python tools/voice/record.py --sentences tools/voice/sentences_standard_de.txt --stage 2 --out meine-stimme` (ohne `--stage` alle Stufen).
+- Zeilen mit `#` sind Erklärungen und werden nie aufgenommen, auch nicht beim Import einer Datei im Studio.
+- Eigene Bücher (z. B. ein Kinderbuch für den Vorleseton) kommen zusätzlich über „Buch/Datei…“ dazu. Sie gehören nicht in die Standardliste,
+  weil sie meist urheberrechtlich geschützt sind.
+- Neu erzeugen nach Änderungen an Stufe 1 oder 2: `pick_sentences.py --recorded sentences_de.txt sentences_artikulation.txt --candidates corpus/… --count 600
+  --out stufe3.txt`, dann `python make_standard.py --stage3 stufe3.txt`. Die Auswahl lässt englische Wörter und Marken („Firefox“, „Software“), unangenehme
+  Inhalte und schlecht gesetzte Sätze weg.
+
+**Training in drei Runden** (wenn du nicht alles auf einmal aufnehmen willst):
+
+1. **Stufe 1 + 2 + eigene Texte bis mindestens 30 Minuten** → erstes Training von der Ausgangsstimme (Thorsten). Ergebnis anhören, Fehler notieren.
+2. **Stufe 3 (ganz oder teilweise)** → zweites Training mit `START_CKPT` = `.ckpt` aus Runde 1 (weniger Epochen nötig).
+3. **Gezielt nacharbeiten:** Für Laute, die noch falsch klingen, mit `pick_sentences.py --focus …` und `--recorded <deine ZIP>` weitere Sätze wählen,
+   aufnehmen, drittes Training wieder mit `START_CKPT`.
+
+Wichtig: **Jedes Training bekommt alle Aufnahmen**, nicht nur die neuen (im Studio „Als ZIP exportieren“ enthält immer alles). Trainiert man nur
+auf neuen Sätzen, verlernt das Modell, was es vorher konnte. `START_CKPT` spart nur Zeit, weil es nicht wieder bei Thorsten anfängt.
 
 ### Gezielte Sätze: Lautkombinationen, die noch fehlen
 

@@ -1,0 +1,911 @@
+# Standard-Satzliste für eine eigene deutsche Stimme. Eine Zeile = ein Satz. Zeilen mit # sind Erklärungen und werden nie aufgenommen.
+# Erzeugt mit tools/voice/make_standard.py; Änderungen in den Quelllisten machen und neu erzeugen.
+# In dieser Reihenfolge aufnehmen. Zusammen etwa 898 Sätze, grob 55 Minuten Aufnahme.
+# Lies natürlich, in normalem Tempo, mit der Betonung, die die Stimme später haben soll. Lieber an mehreren Tagen je 20 Minuten.
+
+## Stufe 1: Grundlaute
+# Alltagssätze, die alle Laute des Deutschen enthalten. Ergibt etwa 7 Minuten, für ein erstes Training zu wenig.
+Guten Morgen, ich hoffe, du hast gut geschlafen.
+Heute scheint die Sonne, und es ist angenehm warm.
+Wie spät ist es eigentlich, und wann kommt der nächste Zug?
+Ich habe den Schlüssel auf dem Tisch in der Küche liegen lassen.
+Das war ein langer Tag, aber er hat sich gelohnt.
+Könntest du mir bitte kurz erklären, wie das funktioniert?
+Im Garten blühen die ersten Tulpen und Narzissen.
+Wir treffen uns um halb acht vor dem alten Bahnhof.
+Er sagte nichts, sondern schaute nur aus dem Fenster.
+Meine Schwester wohnt seit drei Jahren in einer kleinen Stadt am Meer.
+Es ist wirklich erstaunlich, wie schnell die Zeit vergeht.
+Bitte schließe die Tür, es zieht ganz fürchterlich.
+Hast du schon gehört, was gestern Abend passiert ist?
+Der Zug nach Hamburg fährt von Gleis vier ab.
+Ich möchte gern einen Tee mit Zitrone und etwas Honig.
+Nach dem Frühstück gehen wir zusammen eine Runde spazieren.
+Das Buch, das du mir geliehen hast, gefällt mir sehr gut.
+Warum ist der Himmel abends manchmal rot?
+Zwischen den Bergen liegt ein kleiner, klarer See.
+Entschuldigung, ist dieser Platz noch frei?
+Ich glaube, wir sollten das noch einmal in Ruhe besprechen.
+Die Kinder spielen draußen im Hof und lachen laut.
+Sie öffnete vorsichtig den Brief und las ihn langsam.
+Morgen früh muss ich leider sehr zeitig aufstehen.
+Wie schön, dich wiederzusehen!
+Ein Glas Wasser, bitte, und dazu ein Stück Kuchen.
+Das Wetter soll am Wochenende deutlich besser werden.
+Ich verstehe nicht, warum das so lange dauert.
+Der Bäcker an der Ecke macht die besten Brötchen der ganzen Stadt.
+Im Winter bleiben wir oft zu Hause und lesen am Kamin.
+Hast du Lust, heute Abend mit mir ins Kino zu gehen?
+Der Hund lief über die Wiese und sprang in den Fluss.
+Leider habe ich mein Passwort schon wieder vergessen.
+Pünktlichkeit ist eine Tugend, aber nicht jeder besitzt sie.
+Das Schiff verließ langsam den Hafen und verschwand im Nebel.
+Er arbeitet als Ingenieur bei einer großen Firma in München.
+Im Sommer fahren wir mit dem Fahrrad an die Ostsee.
+Kannst du mir bitte den Zucker reichen?
+Ich habe zwölf Äpfel, sieben Birnen und drei Orangen gekauft.
+Vor hundert Jahren sah diese Straße ganz anders aus.
+Die Sonne geht im Westen unter, und es wird langsam kühl.
+Frisch gepresster Orangensaft schmeckt am besten am Morgen.
+Wir haben uns lange über die Zukunft unterhalten.
+Manchmal denke ich darüber nach, ob ich alles richtig gemacht habe.
+Der Zahnarzt hat mir geraten, öfter die Zahnseide zu benutzen.
+Aus dem Radio klang leise eine bekannte Melodie.
+Ich freue mich schon sehr auf unseren Urlaub in den Bergen.
+Das ist eine ausgezeichnete Idee, lass es uns gleich versuchen.
+Wer hat denn schon wieder das Licht im Keller angelassen?
+Zuerst schneidest du die Zwiebeln, dann gibst du sie in die Pfanne.
+Es klopfte dreimal an der Tür, und dann war alles still.
+Die Nachbarn haben gestern einen Kuchen vorbeigebracht.
+Ich brauche dringend eine Pause und eine Tasse starken Kaffee.
+Hör mal, da draußen singt ein Vogel ganz wunderbar.
+Die Aufgabe war schwieriger, als wir zuerst gedacht hatten.
+Man sollte nie vergessen, sich bei seinen Freunden zu bedanken.
+Pferde, Kühe und Schafe grasten friedlich auf der großen Weide.
+Das Konzert beginnt um zwanzig Uhr dreißig im Stadttheater.
+Hoffentlich regnet es morgen nicht, denn wir wollen grillen.
+Sie lächelte, als sie das kleine Geschenk auspackte.
+Welche Farbe gefällt dir besser, das Blau oder das Grün?
+Mein Computer ist heute Morgen plötzlich nicht mehr angegangen.
+Es gibt Dinge im Leben, die man nur schwer erklären kann.
+Auf dem Markt kauften wir Gemüse, Käse und frisches Brot.
+Das Telefon klingelte, aber niemand hob ab.
+Wenn du willst, begleite ich dich bis zur Haltestelle.
+Die Straße war nass, und die Lichter spiegelten sich im Asphalt.
+Ich bin mir ziemlich sicher, dass er die Wahrheit gesagt hat.
+Mit etwas Geduld lässt sich fast jedes Problem lösen.
+Drei Wochen später kam endlich die ersehnte Antwort.
+Das Essen ist fertig, kommt bitte alle an den Tisch!
+Beim Wandern durch den Wald hörten wir das Rauschen eines Baches.
+Die Chefin hat das Treffen auf nächsten Donnerstag verschoben.
+Zum Geburtstag wünsche ich dir Glück, Gesundheit und viel Freude.
+Ich habe das Gefühl, dass uns jemand beobachtet.
+Der Lehrer erklärte die Aufgabe noch einmal ganz langsam.
+Fünf Minuten später war der ganze Spuk vorbei.
+Im Herbst fallen die bunten Blätter von den Bäumen.
+Ach, das ist ja schade, ich hatte mich so darauf gefreut.
+Würdest du mir bitte morgen Früh einen Wecker stellen?
+Es ist zehn Grad kalt, und es nieselt schon den ganzen Vormittag.
+Der Handwerker kommt gegen vierzehn Uhr, um die Heizung zu reparieren.
+Kein Wunder, dass du müde bist, du hast kaum geschlafen.
+Gestern habe ich im Fernsehen einen spannenden Film gesehen.
+Pfefferminztee hilft oft gegen Bauchschmerzen und Übelkeit.
+Das Flugzeug landete pünktlich auf der Landebahn.
+Nein danke, ich möchte heute nichts mehr essen.
+Die Ergebnisse der Untersuchung werden nächste Woche veröffentlicht.
+Du siehst heute besonders gut gelaunt aus, was ist passiert?
+Zwei Kaffee, eine Cola und ein stilles Wasser, bitte.
+An der Wand hing ein altes Bild von einem Segelschiff.
+Frag lieber vorher nach, bevor du etwas Falsches machst.
+Der Schnee knirschte unter unseren Schuhen.
+Als Kind wollte ich unbedingt Astronaut werden.
+Die Brücke über den Fluss wurde vor einem Jahr neu gebaut.
+Ich schicke dir die Nachricht gleich, sobald ich zu Hause bin.
+Unglaublich, wie viele Sterne man heute Nacht sehen kann!
+Das Restaurant am Marktplatz ist leider montags geschlossen.
+Jeder macht Fehler, wichtig ist nur, dass man daraus lernt.
+Auf dem Dachboden fanden wir eine Kiste voller alter Fotos.
+Wie viel kostet das, und kann ich mit Karte bezahlen?
+Gleich nach dem Regen kam ein wunderschöner Regenbogen zum Vorschein.
+Sie schreibt jeden Abend ein paar Zeilen in ihr Tagebuch.
+Der Berg war steiler, als er von unten ausgesehen hatte.
+Vielen Dank für deine Hilfe, ohne dich hätte ich es nicht geschafft.
+Ich habe mir vorgenommen, jeden Tag eine halbe Stunde zu lesen.
+Das Wasser im Pool war erstaunlich kalt.
+Im Zimmer roch es nach frischem Kaffee und warmem Brot.
+Irgendwo in der Ferne bellte ein Hund.
+Wir fahren über Köln und Frankfurt nach Stuttgart.
+Das Ergebnis war besser, als irgendjemand erwartet hatte.
+Ich zeige dir gleich, wo du die Einstellungen findest.
+Plötzlich wurde es dunkel, und ein kräftiger Wind kam auf.
+Bist du sicher, dass du das wirklich willst?
+Die Kirchenglocken läuteten zum Mittag.
+Zum Abendessen gibt es heute Kartoffeln mit Quark und Leinöl.
+Täglich üben, das ist das ganze Geheimnis.
+Sie hat ihr Studium mit Auszeichnung abgeschlossen.
+Das Paket ist heute leider noch nicht angekommen.
+Ein warmer Wind wehte durch die offenen Fenster.
+Ich war schon lange nicht mehr so zufrieden wie heute.
+Zuletzt haben wir uns kurz vor Weihnachten gesehen.
+Gib mir bitte Bescheid, wenn du etwas brauchst.
+Fröhlich pfeifend ging er die Straße entlang.
+Der Zeitplan ist eng, aber wir schaffen das gemeinsam.
+Und dann, ganz am Ende des Tages, wurde alles gut.
+
+## Stufe 2: Seltene Laute
+# Selbst geschriebene Übungssätze für Lautverbindungen, die ein Modell sonst schwach lernt (dr, schr, ach/ich, vokalisiertes R, Vokallänge, Umlaute, Auslautverhärtung, Satzmelodie). Die Gruppen sind gemischt.
+Drei Brote liegen drüben auf dem Tisch.
+Schreib mir bitte kurz, wann der Schrank geliefert wird.
+Die Blumen blühen blau und blass im Blumenbeet.
+Noch ist nicht alles verloren, auch wenn es spät ist.
+Ich möchte Milch in meinen Tee, bitte nicht zu viel.
+Ich höre mit dem rechten Ohr nur noch leise.
+Rosa Rosen rochen rund um das Rathaus nach Regen.
+Der Staat hat seinen Sitz in der Stadt.
+Die Köchin möchte süße Brötchen für fünf Gäste backen.
+Am Tag sind die Tage lang, und der Weg ist weit.
+Sechs Sachsen saßen sicher im Sessel und sahen zu.
+Hans hat heute Hunger, hält Haus und hofft auf Hilfe.
+Die Kinder haben den Kuchen gegessen, den Mutter gebacken hat.
+Wo warst du gestern Abend, und warum hast du nicht angerufen?
+Blaukraut bleibt Blaukraut, und Brautkleid bleibt Brautkleid.
+Der Drache drehte drohend seine Runden über dem Dorf.
+Der Schreiner schraubte das Schild an die Tür.
+Fliegen fliegen in die Küche, wenn die Fenster offen stehen.
+Doch, das Buch liegt noch auf dem Dach.
+Die Bücher liegen in der Küche, und das Licht ist an.
+Der Lehrer kam um vier Uhr und brachte ein Paar Schuhe.
+Die Ratte rannte rasch rund um den Raum.
+Die Miete ist hoch, doch wir wohnen mitten in der Stadt.
+Müde Männer gönnen sich gern ein kühles Bier am Abend.
+Das Rad lag neben dem Rat, und beide waren gemeint.
+Er aß Salat, saß still und sagte, es sei sehr süß.
+Er ahnt es schon: Am Abend arbeitet er allein im Atelier.
+Wir wollen morgen wandern, wenn es nicht regnet und nicht zu kalt wird.
+Kommst du morgen mit, oder bleibst du lieber zu Hause?
+Fischers Fritz fischt frische Fische, frische Fische fischt Fischers Fritz.
+Brigitte brachte braune Brötchen und bunte Blumen mit.
+Die Straße führt am Strand entlang bis zur Stadt.
+Das Glas fiel vom Regal, und alle blickten glücklich auf.
+Ich mache nachher Kuchen, und danach koche ich noch Tee.
+Welche Kirche meinst du, die am Bach oder die im Dorf?
+Mein Vater lernt gerade, wie man Wasser sparen kann.
+Frau Reuter fährt mit dem Rad zur Arbeit und lacht dabei.
+Das Beet liegt neben dem Bett, und beide sind frisch gemacht.
+Über den Bäumen kreisen Eulen, und im Gebäude brennt Licht.
+Der Hund bellt, und die Hunde jagen durch den Wald.
+Der Fuchs wuchs im Wachs, und sechs Füchse wechselten die Wachsfarbe.
+Der Anfang ist immer ein Anlass, ein Ende zu planen.
+Er öffnete den Schlüsselkasten und holte den zweiten Schlüssel heraus.
+Was kostet das, und wie lange dauert es bis dahin?
+Zwischen zwei Zweigen zwitschern zwei Schwalben.
+Die Brücke über dem Bach brach im Frühling zusammen.
+Strahlend steht die Sonne über dem Strom.
+Klara klopfte klar und deutlich an die Klassentür.
+Nach acht Wochen hatte das Dach noch immer ein Loch.
+Manche Mönche mögen Käse, manche lieber Gemüse.
+Der Mörder war ein Bruder, der Garten ein Tatort.
+Meine Freundin Ruth reist gern, vor allem in warme Länder.
+Der Ofen ist offen, und die Luft ist heiß.
+Ein neuer Freund zeigte mir heute drei Läuse im Haus.
+Er ist ehrlich, fleißig und freundlich, aber manchmal ungeduldig.
+Zwei Zebras zogen zehn Zelte zum Zeltplatz.
+Die Frage klingt klein, doch sie ist enorm.
+Der Bäcker backt jeden Morgen frisches Brot für die Leute im Dorf.
+Das darf doch nicht wahr sein, ich habe den Zug verpasst!
+Der dritte Drache drehte drei Runden um den Turm.
+Wir fuhren durch Dresden und tranken dort Tee mit Brot.
+Sprich bitte langsam, damit ich dich gut verstehe.
+Auf dem Platz steht ein Pavillon, und dort plaudern wir.
+Auch ich hoch oben auf dem Dach höre noch das Lachen.
+Das Mädchen lächelte und zeigte ihr Lieblingsbuch.
+Im Herbst fahren wir nach Bern, und im Winter nach Wien.
+Vor dem Fenster fährt ein roter Wagen im Rückwärtsgang.
+In der Höhle war es kühl, in der Hölle sicher nicht.
+Das Laub raschelt, die Mäuse raunen, und der Baum rauscht.
+Wirklich wichtig ist, dass die Zeitung rechtzeitig kommt.
+Die Axt, das Taxi und der Mixer liegen im Keller.
+Sie sang ein langes Lied und trank dazu Wein.
+Meine Schwester arbeitet in einem kleinen Laden am Marktplatz.
+Halt, stopp, das gehört mir, gib es sofort zurück!
+Grüne Gräser wachsen am Graben, wo die Gänse grasen.
+Die Sprache der Sterne ist schwer zu lernen.
+Frau Fischer fragte freundlich nach dem Frühstück.
+Er suchte das Tuch und fluchte, weil er es nicht fand.
+Der Löwe brüllt, und die Hühnchen flüchten schleunigst.
+Der Berg ist hoch, der Weg dorthin ist weit und hart.
+Reden ist Silber, und Schweigen ist Gold, sagt man.
+Bei der Wahl hatte er keinen Wall im Rücken.
+Sieben Eier, zwei Eimer und ein Seil lagen im Keller.
+Die Wohnung ist günstig, und die Lage ist ruhig.
+Tschüss, sagte der Tscheche, und er lief zum Bus.
+Ein Junge trank Sprudel und dankte dem Wirt.
+Eine Tasse Kaffee und ein Stück Kuchen sind alles, was ich brauche.
+Na gut, dann eben nicht, aber erzähl mir wenigstens, warum.
+Greta grub tief im Garten und fand einen großen Stein.
+Im Winter schneit es oft, und der Schnee liegt lange.
+Pferde und Pfauen leben auf dem Hof, daneben wachsen Pflaumen.
+Das Wochenende war noch lang, doch das Wetter wurde schlecht.
+Durch den Nebel sah ich nur ein schwaches Licht.
+Eine Tür stand offen, und der Wind wehte durch das Haus.
+Der Rabe krächzte, und das Rotkehlchen schwieg.
+Der Hahn kräht früh, doch die Henne schläft noch.
+Heute scheint die Sonne, und die Leute freuen sich auf Eis.
+Der König aß Honig, und der Vogel saß im Käfig.
+Pfeffer, Pfirsich und Pfannkuchen standen auf dem Pfeiler.
+Philipp telefoniert gern, fotografiert viel und liebt Physik.
+Sie lernten die Wörter, die Regeln und die Sätze auswendig.
+Wirklich, das hast du tatsächlich getan, ohne vorher zu fragen?
+Der Krieg dauerte viel zu lang, und kaum einer wollte ihn.
+Schmeckt dir der Schinken, oder schmeckt er dir nicht?
+Zwölf Zwerge zwinkerten zwei Zwillingen zu.
+Nachts wachte sie auf, weil jemand laut gelacht hatte.
+Mich wundert nur, dass dich das nicht ärgert.
+Wir wohnen bei der Mutter, nicht weit vom Fluss.
+Er rief laut, rannte los und rutschte auf dem nassen Rasen aus.
+Sie biss in den Apfel, bog um die Ecke und bot ihm ein Stück an.
+Täglich träumt er von Räumen voller Äpfel und Äste.
+Er verbrachte ein Jahr, einen Monat und zwei Wochen im Ausland.
+Der Spaß am Spiel war größer als der Streit um den Preis.
+Im Zoo wohnen Elefanten, Affen und ein alter Alligator.
+Ach so, jetzt verstehe ich, was du mir sagen wolltest.
+Kristina kroch unter den Tisch und kratzte am Kasten.
+Die Schlange schlich langsam durch das hohe Gras.
+Knapp zwei Knöpfe hingen noch am Mantel.
+Du brauchst noch ein Fach für das Buch und den Becher.
+Ein Teppich, ein Stuhlkissen und ein Bettchen standen im Zimmer.
+Die Torte war lecker, aber ein bisschen zu süß.
+Er bat sie um Rat und nahm das Rad mit.
+Frühling, Frühstück und Früchte gehören für mich zusammen.
+Mit dem Fuß stieß er den Stoß Steine ins Wasser.
+Beim Anruf ging sie an den Apparat und aß noch einen Apfel.
+Ja, nein, vielleicht, ich weiß es wirklich noch nicht.
+Prima, das Programm läuft, und der Preis ist fair.
+Schwarze Schwäne schwimmen schweigend auf dem See.
+Er knackte die Nuss und knetete den Teig mit Knoblauch.
+Sie sprach noch lange von der Nacht auf dem Dach.
+Jeder Mensch wünscht sich Frieden, Liebe und ein wenig Ruhe.
+Immer wieder erzählt der Opa von früher, vom Dorf und vom Meer.
+Ich fühle mich fit, doch der Fuß tut mir noch immer weh.
+Über Nacht fielen Schnee und Hagel auf die Häuser.
+Sie aß Reis, Salz und ein Stück Fleisch zu Mittag.
+Bitte, danke, gern geschehen, und einen schönen Tag noch.
+Er prüfte prompt jede Probe, bevor er die Praxis verließ.
+Der Schüler stand still im Flur und schwieg.
+Die Gnade des Königs gilt nur für den, der ehrlich ist.
+Noch nie roch ein Kuchen so gut wie dieser, doch er war leer.
+China, Chemie und Chicorée beginnen alle mit ch, klingen aber verschieden.
+Gestern war er noch hier, heute ist er schon fort.
+Der Kamm liegt auf dem Kahn, und der Hut hängt am Haken.
+Tritt ruhig ein, und trink erst einmal einen Tee.
+Sie strickte einen Schal und streute Zucker auf den Teller.
+Quark, Quitten und Quellwasser standen auf dem Tisch.
+Das Rauchen im Haus ist nicht erlaubt, auch nicht auf dem Bauch.
+Das Kätzchen schlich leise durch die Küche und holte ein Würstchen.
+Der Computer, der Fernseher und der Kühlschrank laufen den ganzen Tag.
+Mit Mut und mit Mühe schaffte er den Weg zur Mühle.
+Trotz des Trubels trafen sich Tina und Tobias pünktlich.
+Ein Spaziergang am Strand macht den Kopf frei.
+Eine Qualle trieb quer durch die Bucht.
+Wir rochen den Rauch und machten uns auf die Suche.
+Im Mai fliegen Schmetterlinge durch unseren Garten.
+Wir haben Hunger, Durst und eine Menge Arbeit vor uns.
+Das Schiff fuhr schief durch die Bucht, und die Schicht endete.
+Das Treppenhaus roch nach Tabak, Trauben und Terpentin.
+Wir spielten Schach, bis es Abend wurde und es schneite.
+Der Plan platzte, weil der Pfarrer plötzlich krank wurde.
+Er kochte noch einmal, weil das Essen nicht reichte.
+Möchtest du lieber Milch oder doch einen kleinen Tee?
+Ihr Wort gilt, auch wenn sie es nie aufgeschrieben hat.
+Drüben im Trockenraum trocknen drei dicke Decken.
+Der Spiegel im Flur ist schmal, aber sehr schön.
+Sie versprach, doch noch ein Buch zu schreiben.
+Es ist wirklich ziemlich ärgerlich, dass es regnet.
+Ein breiter Pfad führt bergab zum Dorf und zur Brauerei.
+Die Gruppe brauchte drei Stunden, bis sie den Gipfel erreichte.
+Das Gras ist grün, der Himmel grau, und der Wind drückt dagegen.
+Pro Person gibt es drei Brezeln und ein großes Getränk.
+Der Trainer trommelte auf den Tisch und rief zur Ruhe.
+
+## Stufe 3: Vertiefung
+# Viele weitere Beispiele: Sätze aus Mozilla Common Voice (CC0, gemeinfrei), ausgewählt mit pick_sentences.py nach Lautpaaren und -dreiern, die Stufe 1 und 2 noch fehlen oder selten haben. Die ersten bringen am meisten.
+Ihre Atmosphäre besteht hauptsächlich aus Kohlenstoffdioxid.
+Willkommen in der Europäischen Union!
+Dafür kann Joachim es umso besser.
+Komisch, die Kamera scheint kaputt zu sein.
+Insgesamt ist die Entwicklung positiv.
+Auch in Afrika leben Pinguine.
+Toilette und Badezimmer sind voneinander getrennt.
+Ein Rucksack steht Ihnen automatisch zur Verfügung.
+Angebot schafft Nachfrage und umgekehrt.
+Verfolgt ihr die aktuellen Diskussionen?
+Die Farben der Republik Österreich sind rot-weiß-rot.
+Sogar die Polizei ist genervt von ihm.
+Es interessiert euch doch sowieso nicht.
+Hohe Temperaturen sind dafür nicht notwendig.
+Ende August und Anfang September war die Kurve hoch.
+So war es ursprünglich mal gedacht.
+Lasst eurer Kreativität freien Lauf!
+Bei Einkaufswagen ist dieser Effekt ja nachgewiesen.
+Ich will das Motiv aussuchen!
+Nö, das können die ruhig mitbekommen.
+Wobei, irgendwie haben es unsere Politiker ja auch geschafft.
+Nun geht aber die Fantasie mit dir durch.
+Dürfte ich um Ihre Aufmerksamkeit bitten?
+Offenbar mochte der Nachbar alte Möbel.
+Die Bundesregierung könnte dies fördern.
+Pech für diejenigen, die im vierten Stock eine neue Waschmaschine brauchen.
+Der folgende Humor ist für Publikum über dreißig Jahren nicht geeignet.
+Mama, kannst du mich abholen?
+Die elektronische Musik kam vom Band.
+Außerdem klang der Alarm irgendwie nach … Wecker!
+Ich rufe besser die Feuerwehr.
+Sehen Sie? Genau achtzig Zentimeter!
+Woher nehmt ihr eure Bildung?
+Auch beim Common-Voice-Projekt gilt: Jede Stimme zählt.
+Michaela hat immer so viel zu tun.
+Ich hab keine Kopfhörer dabei.
+Fotos, Videos und Erinnerung wären dann alle weg.
+Das Ladegerät ist ganz warm geworden.
+Parken darf man grundsätzlich überall, außer da, wo es verboten ist.
+Es war völlig unklar, wer dieses Chaos verursacht haben könnte.
+Daher kommen die Geräusche also!
+Deshalb nützt der eigene Scheinwerfer leider gar nichts.
+Davon gehen die nämlich kaputt.
+An sich gäbe es schon viel zu kritisieren.
+Diskutiert das lieber im Forum!
+Wieso ist der Wasserkocher an?
+Kennst du Leute aus der Community?
+Das ist ohnehin der beste Schutz gegen Einbrecher.
+Mir ist egal mit welchem Impfstoff, Hauptsache ich werde geimpft!
+Technik umfasst weit mehr als nur digitale Technik.
+Ob sie mit dem Druck umgehen können?
+Das Mist-Ding reagiert nicht mehr.
+Ich habe keine Vorurteile, aber...
+Hier gibt es eine Abkürzung.
+Irgendwann muss der Kapitän auch mal schlafen.
+Jeder legt andere Kriterien an.
+Selbstverständlich schreibt man Foto, Telefon, Mikrofon und Fantasie mit F.
+Zwar nicht gratis, aber umsonst.
+Bring nicht meine Ordnung durcheinander!
+Dabei passt es überhaupt nicht zu deren Situation.
+Offenbar fühlen sie sich von der links-alternativen Szene angezogen.
+Und deswegen sollte während der Schwangerschaft nicht getrunken werden.
+Lange Beiträge lässt das System nicht zu.
+Es sollte spontan aussehen, aber die Nummer ist langfristig geplant gewesen.
+Die Ampel war eindeutig rot.
+Wir haben überlegt ob wir die Wäsche im Geschirrspüler waschen können.
+Möchtest du auch einen Schluck Kakao?
+Je nachdem, was gerade dichter ist.
+Ich bin erstmal beim Frisör.
+Die Version ist besser als das Original.
+Machst du deine Entscheidung etwa von der Meinung anderer abhängig?
+Es fehlt wieder mal an Klopapier.
+Im Januar lag draußen noch Schnee.
+Klamotten und Haare riechen nach Feuer.
+Allerdings konnte ich nicht so bald einschlafen.
+Maria ist ungefähr einen Kopf kürzer als ich.
+Obwohl heute würde man wohl eher von einer Jugendlichen sprechen.
+Sollen die sich halt ihre eigene Pizza mitbringen.
+Das trägt man heutzutage so.
+Pascal Pandemie hat viele Probleme.
+Null zu null. Los geht's Papa!
+Einige Sätze von Common Voice benötigen ebenfalls der Korrektur.
+Sarah, so kenne ich dich ja gar nicht!
+Kein Wunder, meint der Amerikaner.
+Holen Sie mir den Präsidenten!
+Nur vier Prozent aller Teilnehmer lösen dieses Rätsel korrekt.
+Zudem bekommt jeder Charakter einen eigenen Schauspieler beziehungsweise Sprecher.
+Voraussetzung dafür ist ein hoher Druck.
+Anschließend gibt es eine kurze Diskussion zu dem Vortrag.
+Ich bin der größte Verkäufer in Berlin.
+Wegen der laufenden Kamera sind alle so nervös.
+Vielen Dank für die tolle Organisation.
+Etwa zwei Kilometer braucht sie, um warm zu werden.
+Ist die Adresse im Personalausweis noch aktuell?
+Es haben sich genügend Freiwillige gemeldet.
+Ob das schon im Oktober oder erst im November fertig wird ist mir egal.
+Ich spreche Französisch und Englisch.
+Irgendwer fühlt sich doch immer gestört.
+Oder natürlich einfach aus Dummheit.
+Können Sie uns weitere Informationen zu diesem Phänomen geben?
+Wieso, hat doch funktioniert, oder?
+Schauen Sie mir nicht aufs Display!
+Sie stecken wahnsinnig viel Energie in das Projekt.
+Nach dem Duschen werde ich dir ein Märchen vorlesen.
+Ihr beide seht euch total ähnlich, seid ihr Geschwister?
+Und dadurch macht man anderen das Leben unnötig schwer.
+Kann ich Herrn Song sprechen?
+Normalerweise wäre ihm das viel zu ungesund.
+Niemand wollte die Verantwortung für das Unglück übernehmen.
+Ab elf Uhr schien die Sonne.
+Männer müssen stark und Frauen müssen hübsch sein.
+Achtung, die U-Bahn fährt ein!
+Ja, das haben uns mehrere Zeugen bestätigt.
+Jeder verdient eine zweite Chance.
+Steuern hielt er für überbewertet.
+Hände auf die Tastatur, Augen auf den Bildschirm!
+Machen wir das jetzt generell so?
+Regelmäßig kommen neue Details ans Licht.
+Kannst du damit einmal aufhören?
+Ich kann dir höchstens meine Couch anbieten.
+Die Ostsee ist im Frühjahr noch klar.
+Kultur gibt es in diesem Viertel quasi nicht.
+Wir kümmern uns um Ihr Anliegen.
+Isst du schon wieder Schokolade?
+Ruf doch mal wieder Sabine an!
+Kein Anschluss unter dieser Nummer.
+Deine Hose sieht super bequem aus, woher hast du sie?
+Man kann doch unmöglich so viel Pech haben.
+Tanzen ist Ausdruck der Gefühle.
+Einen Döner zum Mitnehmen bitte.
+Zu schneller Reichtum kann den Charakter zerstören.
+Ärzte können mit Datenschutz oft nichts anfangen.
+Wer fährt denn ohne Handschuhe?
+Pinguine sind voll die guten Vögel.
+Ihr habt euch also wieder mal nicht abgesprochen.
+Die Ausbildung dazu habe ich bereits mit sechzehn Jahren begonnen.
+Somit gibt es auch keine deutsche Botschaft in Taiwan.
+Eher gebe ich mir die Kugel!
+Wurde der Code ausgiebig getestet?
+Gehst du jeden Freitag zum Sport?
+All die Maßnahmen dienen Ihrer eigenen Sicherheit!
+Welche Arbeiten wurden dabei durchgeführt?
+Kannst du hier ein gutes Restaurant empfehlen?
+Und Papa bringt kein Frühstück mehr an's Bett.
+Schützen Sie sich selbst und Ihr Eigentum.
+Ein paar Positiv-Beispiele gibt es schon.
+Meistens reagieren Autofahrer jedoch besonders vorsichtig.
+Wie viele Millionen zahlt der Laden wohl, damit vor jedem Video deren Werbung läuft?
+Er folgt mir auffällig unauffällig.
+Die Band hat fünf Mitglieder.
+Freie Fahrt für freie Bürger!
+Auf das, was jetzt kommt, habe ich nämlich absolut keinen Bock.
+Was kann ich persönlich gegen den Klimawandel tun?
+Wir verwenden Java nur in der Schule.
+Das ist aber nicht der Grund, weshalb Glasfaser schneller ist.
+Ist es moralisch falsch, darüber zu lachen?
+Womöglich bedienen sich beide der gleichen Tricks.
+Michael hat die Rolle dafür bekommen.
+Das ist direkt neben dem Hauptbahnhof.
+Messer, Gabel, Schere, Licht dürfen kleine Kinder nicht.
+Nun sage, wie hast du es mit der Religion?
+Wer wählt, der sollte auch die Konsequenzen seiner Wahl noch spüren.
+Je näher dem Feind, desto näher dem Boden!
+Hier gibt es keine Zigaretten.
+Schon damals hatte er viel Unsinn im Kopf.
+Wo sie auftritt, bricht das Chaos aus.
+So sehen es die Regeln der Mathematik vor.
+Was für Suppe wünschen die Herren?
+Schön zu sehen, dass es voran geht.
+Die Aktion wird garantiert nach hinten los gehen.
+Wie läuft es privat bei dir?
+Ignorieren Sie die Warnung nicht.
+Oh, hallo Chef. Mit Ihnen habe ich nun gar nicht gerechnet.
+Jeder Hersteller hat Dreck am Stecken.
+Auch extrem unterschiedliche Menschen können zueinander passen.
+Dieses Interview wurde schon vor einem Jahr aufgenommen.
+Man kann nicht überprüfen, ob jemand etwas wirklich gelöscht hat.
+Aber die größte Überraschung kommt noch.
+Du hast heute lange Uni oder?
+Im Kindergarten wird nicht gearbeitet.
+Wenn sie sich den Blödsinn oft genug gegenseitig erzählen, glauben sie irgendwann auch dran.
+Reparieren ist besser als wegwerfen und neu kaufen.
+Lasst es euch schmecken und lasst eure Handys unterm Tisch!
+Bitte alle Geräte ausschalten um Strom zu sparen.
+Mir ist Leitungswasser am liebsten.
+Unser Gegner ist doch blind.
+Seine Entscheidung traf er gewiss nicht ohne Risiko.
+Unfassbar was hier alles möglich ist.
+Die Qualität der Daten sollte möglichst oft gleich hoch sein oder bleiben.
+Ich habe die Schönheit auf einen Kaffee zu mir eingeladen.
+Komm, wir sortieren mal aus!
+Guck mal hier, der sieht aus wie neu.
+Außerdem spart man sich die Batterie, die man ja sonst immer wechseln müsste.
+Im Nachhinein wird einiges klar.
+Das Publikum hängt ihm an den Lippen.
+Haben Sie ein Problem mit Alkohol?
+Und damit es schneller geht, nehme ich die Abkürzung durchs Fenster.
+Der nächste Herr, dieselbe Dame.
+Darüber muss ich kurz nachdenken.
+Wären Sie ohne die moderne Medizin noch am Leben?
+Es gibt heutzutage sehr leichte Staubsauger.
+Appetit holt man sich woanders, gegessen wird zu Hause.
+Ich bin von der Politik enttäuscht!
+Tja, ist das überhaupt noch Musik?
+Egal was du tust, wir unterstützen dich.
+Kannst du ein Instrument spielen?
+Da sind nur Idioten am Werk!
+Wieso, es gibt doch eine Einführung!
+Zu keinem Zeitpunkt bestand Gefahr für die Bevölkerung.
+Frauen sind im Schnitt zwei Jahre jünger als ihre Partner.
+Die Straßenbahn fährt bis zum Zoo.
+Tür auf, Ware hinein, Tür wieder zu!
+Überall Löcher, wohin das Auge auch reicht.
+Länger kann sich sowieso kein Kind konzentrieren.
+Der Kompost muß noch ein paar Monate reifen.
+Ein Erlebnis der besonderen Art.
+Zur K-Frage will sich keiner äußern.
+Beide Opfer sind zugleich auch Täter.
+Die Pläne dazu liegen bereits in der Schublade.
+Isst du manchmal aus Langeweile?
+Schon lustig, wie viele Sätze lediglich der Kommunikation unter uns dienen.
+Dann hätten wir uns nie kennengelernt.
+Los Jungs, die Mädchen beißen nicht!
+Hat sich an Ihrer Aussage inzwischen etwas geändert?
+Töten musst du sie, einfach töten!
+Immerhin wird es weltweit anerkannt.
+Die Neuinfektionen gehen zurück, die dritte Welle scheint gebrochen worden zu sein.
+Für was siehst du die Fremden an?
+Auf dem Motorrad wird einem schnell kalt.
+Jeder Spieler bildet mit seiner Hand eine Figur.
+Der Verkäufer blickte mich skeptisch an.
+Aber Respekt dafür, dass du dich der Herausforderung stellst.
+Darf ich bei euch mitmachen?
+Punkt, Punkt, Komma, Strich, Satzzeichen vorlesen brauche ich nicht.
+Investieren Sie in weißes Gold!
+Zwei, vier, sechs, acht, zehn, elf, alle Kinder da! Weiter geht's.
+Das Paket wird nicht geöffnet.
+Die genaue Höhe berechnet sich nach der Anzahl der Tage.
+Darin sehe ich durchaus einen Vorteil für mich.
+Niemand hat die Absicht, irgendetwas zufällig zu errichten.
+Aber die Landschaft ist schön.
+Hubschrauber können auf der Stelle fliegen.
+Windischgarsten besitzt eine eigene Freiwillige Feuerwehr.
+Somit wird mehr Kohlenstoffdioxid aus der Luft gezogen.
+Ups, das war das falsche Passwort.
+Wetten, dass Joachim heute Abend wieder Fußball schaut?
+Doch, der Ventilator ändert etwas an der Temperatur.
+Schreibt es in die Kommentare.
+Energie ist die Fähigkeit Arbeit zu leisten.
+Erst heute lag er im Briefkasten.
+Je mehr der Taschenrechner kann, desto weniger können am Ende die Schüler.
+Was ist denn jetzt aus eurem Erste-Hilfe-Kurs geworden?
+Wir werden von Kopf bis Fuß den ganzen Körper trainieren.
+So Leute, ich mache Mittagspause.
+Was für eine hast du dir diesmal ausgesucht?
+Wenn das mit den Kindern nicht klappt, mache ich halt Karriere.
+Habe ich Ihre Neugier geweckt?
+Deswegen musste er ja überhaupt ins Gefängnis.
+Oh, ich glaube, ich habe deine Sätze in der falschen Reihenfolge gelesen.
+So führt man keine Verhandlungen.
+Mein Flug wurde kurzfristig gestrichen.
+Oh schade, jetzt ist sie gegangen. Ich wollte sie doch nochmal sehen.
+Nehmt bitte die Treppe, nicht den Fahrstuhl.
+Zieh die Jacke aus, es ist Sommer!
+Intelligenz ist zum Glück nicht nötig, bloß ein bisschen Übung.
+Welches Kleid soll ich anziehen?
+Oma sitzt im Keller, Opa hinterher, mit Messer und Gewehr.
+Irgendwas muss ich doch übersehen haben.
+Ich schaue euch gern zu, während du sie nimmst.
+Bei Muskeln ist es genau umgekehrt.
+Stefan, hast du am Mittwoch Zeit?
+Diskutiert das Angebot am Donnerstag mal.
+Das muss ich anerkennen, auch wenn ich ihn persönlich nicht mag.
+Ich bin doch schon so aufgeregt.
+Also, lass uns mal lieber höher klettern.
+Haben Sie noch Neun-Euro-Tickets auf Lager?
+Solange nichts anderes vereinbart wurde, läuft der Vertrag weiter.
+Das ist schon irgendwie traurig.
+Ja, vor einigen Wochen gab es das kostenlos.
+In der Community hat er sich einen Namen gemacht.
+Sie kann auf sich selbst aufpassen.
+Gar nicht übel für einen Anfänger.
+Oh, die Waschmaschine ist kaputt.
+Nicht immer ist der technische Fortschritt offensichtlich.
+Der neue Flughafen hat sich als Fass ohne Boden erwiesen.
+Insbesondere dann, wenn man eh kaum zu Hause ist?
+Aber entspricht das der Realität?
+Wie erkläre ich das meiner Familie?
+Irgendwann ist’s halt auch langweilig.
+Es konnte keine Verbindung hergestellt werden.
+Menschen werfen ihren Müll überall hin.
+Eine Dosis nach der anderen.
+Ey steht am Bahnhof und verkauft Pommes.
+Folgende Produkte könnten Sie auch interessieren.
+Da liegt ein Handtuch für die Füße.
+Bedenken Sie dies, wenn Sie das nächste Mal am Zoll kontrolliert werden.
+Das wird sich sowieso nicht durchsetzen.
+Sie können es in circa einem Monat vom Hamburger Hafen abholen.
+Sollte dem Schiedsrichter etwa ein Fehler unterlaufen sein?
+Dann sind die Züge immer sehr voll.
+Wer A und B sagt, muss auch C sagen.
+Unter Umständen wäre es einfacher, diese Frage zuerst zu klären.
+Keine Ahnung, ob ihr in Deutschland so etwas habt.
+Noch schwimmt Karl-Heinz wie ein Hund.
+Gott sei Dank haben wir heute keine Termine.
+Wer nicht will, sucht Gründe.
+Langfristig kann ich mir das schon als Lösung vorstellen.
+Schließlich haben wir ja ein Herz für Wissenschaftler.
+Für die Menschheit besteht wieder Hoffnung!
+Das Geld muss schnell ausgegeben werden, egal wofür.
+Die Verpackung ist aus Plastik.
+Nach so viel Theorie ist etwas Praxis angebracht.
+Entschuldigen Sie, ist Herr Song zu Hause?
+Das Genie beherrscht das Chaos.
+Dazwischen besteht kein Zusammenhang, auch wenn es so aussieht.
+Ich wollte fünf Kilo in einer Woche abnehmen.
+Am sechsten Tage wurden die Brüder zu den Waffen gerufen.
+Diese Steilküste ist sehr lang.
+Sie kann auch mit ihrer Kreditkarte bezahlen.
+Das war das Beste, was Eva jemals passiert war.
+Hätten Sie lieber heute hundert Euro oder morgen zweihundert?
+Wenn Sekunden zählen, ist die Polizei nur Minuten entfernt.
+Riecht es hier nicht irgendwie komisch?
+Und überhaupt überall dorthin, wo sie auftreten.
+Es ist eine Abkürzung aus vier Buchstaben.
+Lasst uns die Mauer wieder aufbauen!
+Wie sagte der Peter Lustig immer?
+Ich würde mir ja auch lieber einen Dialog wünschen.
+Wollen Igel küssen, müssen sie achtsam sein.
+Wer ist ihr Zahnarzt? Doktor Richter oder Doktor Friedrich?
+Na schau, alles wäre perfekt.
+Setze Butter auf die Einkaufsliste!
+Angst ist eines der größten Probleme unserer Gesellschaft.
+Mach dein Radio endlich leiser!
+Lächeln Sie einfach in die Kamera.
+Bald las er Spuren wie sein großes Vorbild.
+Vielen Dank für Ihre Aufmerksamkeit!
+Sie haben eine sehr gute Aussprache.
+Es regt ja ohnehin den Kreislauf an.
+Hallo, Papa. Wie war die Arbeit?
+Wo zu lange dieselbe Partei an der Macht ist, findet man immer Korruption.
+Wieso stellst du alles infrage?
+Ich denke, hier muss ein völlig neuer Ansatz her.
+Manchmal fährt sich der Roboter fest.
+Du kannst deine Versicherung jederzeit in Anspruch nehmen.
+Experten sprechen vom sogenannten Experten-Effekt.
+Ab ins Bett mit euch, Kinder!
+Sie konnte aber noch bremsen.
+Die, die auch im Chor singt.
+Der Angriff ist nicht erfolgt.
+Hält der Akku noch lang genug durch?
+Vergiss die Kopfhörer bitte nicht.
+Vielen Dank für dieses Gespräch.
+Wenn du das nicht sorgfältig machst, musst du es noch einmal tun.
+Der Patient ist eh schon tot.
+Gleich mache ich auch Feierabend.
+Jetzt hast du mich neugierig gemacht.
+Ach Malte, gestern ging es noch.
+Von wem geht hier wohl das größere Risiko aus?
+Na, hast du einen Korb dabei?
+So hat sie es jedenfalls zu Protokoll gegeben.
+Habt ihr schon Zähne geputzt?
+Solche Fälle sehe ich relativ häufig.
+Nervös kratzt sie sich am Kopf.
+Denn das wäre extrem anstrengend.
+Und kann man sich seinen Geschmack etwa aussuchen?
+Die Tasche kriegen wir locker noch in den Kofferraum.
+Nun hört doch mal auf, ständig euer Essen zu fotografieren!
+Der Weg zum Museum ist weiter.
+Nun fühlt sie sich deshalb besser und moralisch überlegen.
+Wo liegt ungefähr die Grenze?
+Aber im Urlaub kann man mal eine Ausnahme machen.
+Ich hätte wahrscheinlich ähnlich reagiert, denke ich.
+Mit dem langen Shirt sieht es so aus, als würde ich keine Hose tragen.
+Auch im Februar wurde es nicht besser.
+So unterhalten sich echt nur Mädchen miteinander.
+Mehrere Straßen sind zu überqueren.
+Jemand muss die Bewohner informieren.
+Die Zukunft beginnt genau jetzt.
+Ich bin auf dem Sofa vor dem Fernseher eingeschlafen.
+Woher beziehen Sie Ihre Nachrichten?
+Es ist übrigens gut, wenn im Hintergrund Geräusche zu hören sind.
+Und unbedingt auch ans Ladegerät denken!
+Die Karten sind ja markiert!
+Nimm dir einen Regenschirm mit.
+Notfalls mache ich das alleine.
+Ich tu das im Moment nämlich nicht mehr.
+Also ich bin schon erschöpft.
+Wir akzeptieren keine Entschuldigung, er muss bestraft werden.
+Welchen Kakao hättest du gern, mein Schatz?
+So richtig überzeugt sah sie jedoch nicht aus.
+Jetzt hat das Energie, so ist das spitze.
+Um wieviel Uhr ist er angekommen?
+Wachstum erfordert wohl auch genügend Wasser.
+Dann geh noch schnell duschen.
+Ursprünglich wollte ich ja ganz was anderes.
+Warum schiebt die ihr Fahrrad?
+Welche Tabletten nehmen Sie denn?
+Macht doch mal ihr Mikrofon lauter!
+Soeben ist eine Entscheidung gefallen.
+Nirgendwo darf ich mein Zelt aufstellen.
+Ich hab sie gefragt, ob ihr Bruder zwei Bücher will.
+Der Kellner brachte ein neues Glas O-Saft.
+Kultur umfasst weit mehr als nur Musik und Theater.
+Thomas mag es sehr, oft unterwegs zu sein.
+Samstag bist du nicht da, richtig?
+Wir gucken heute einen Film.
+Ich bin ebenso begeistert wie du.
+Auf die Plätze, fertig, los!
+Wann ist der Geschirrspüler durch?
+Der Typ hat mir zu gute Laune.
+Besser hätte ich es nicht formulieren können.
+Die Gitarre ist bereits verkauft.
+Früher war alles besser, auch schon damals.
+Die hat ja einen Bock geschossen heute.
+Glück im Unglück, kann man da wohl nur sagen.
+Ich hoffe, du findest ihn nicht attraktiv!
+Deine Ausreden will ich gar nicht hören.
+Man muss nicht immer erreichbar sein.
+Im April läuft mein Personalausweis ab.
+Setz dich hin, wenn du aufs Klo gehst!
+Kann man den Namen seiner Straße offiziell ändern lassen?
+Erinnert mich an meine Ex-Freundin.
+Davon würde ich Abstand nehmen.
+Magst du etwas mehr oder weniger Suppe?
+Schau hier, das ist mein altes Handwerker-Radio.
+Sei froh, dass es nur eine Banane war!
+Eigentlich sogar schon vor der Geburt.
+Niemand will wissen, ob er noch Obst oder Gemüse im Kühlschrank hat.
+Rasen Sie bitte nicht so, wenn ich Ihr Beifahrer bin!
+Irgendwie wird es dadurch nur noch schlimmer.
+Und nun blicken wir dankbar auf die Vergangenheit zurück.
+Sie kann ihm keine zehn Minuten böse sein.
+Ähnlich ist es mit der Intelligenz.
+Bei Common Voice erreicht Deutschland sein Zwei-Prozent-Ziel.
+Sei nicht so streng mit ihm!
+Ist die denn natürlich, oder eher künstlich?
+Ohne Führerschein sind wir so gefahren.
+Nicht jedes Badezimmer hat Fenster.
+Der Wasserkocher schaltet sich automatisch aus.
+Puh, zum Glück nicht schwanger!
+Je öfter der Meister "oh" sagt, desto teurer wird es.
+Ich soll da Mitglied werden?
+Na ja, probieren kann ich es ja mal.
+Ich mag dich in meiner Nähe haben.
+Seitdem ging es Schlag auf Schlag.
+Hier sind wir nicht mehr zuständig.
+Obwohl es erst Mitte Mai ist, ist es jetzt schon verdammt warm.
+Nachdem seine Frau ihn verlassen hatte, war ihm alles egal.
+Wenn die Soße dicker werden soll, gibt man etwas mehr Mehl hinzu.
+Tatsächlich ist der Beitrag nicht schlecht.
+Der Vorschlag geht in die richtige Richtung, greift aber zu kurz.
+Tun Sie nicht so überrascht!
+Ich habe Sarah mit einem Rätsel beschäftigt.
+Nichts ist so sinnlos wie dieser Krieg.
+Entschuldigen Sie, wo geht es zur Autobahn?
+Aber privat ist er voll der liebe Kerl.
+Man merkt, dass Ferien sind.
+Oh, stimmt, danke für den Hinweis.
+Wollen wir an Silvester einen Film schauen?
+Das lernt man schon in der F-Jugend.
+Zum Beispiel: Eins, zwei, drei, vier und fünf.
+Vielleicht sind die Viren aus dem Hals aber gefährlicher.
+Der Nationalrat wählt aus seiner Mitte den Präsidenten, den zweiten und dritten Präsidenten.
+Unsicher sah er sich im Zimmer um.
+Ich ziehe eine dunkle Farbe vor, die trägt sich besser.
+Egal, wir machen das jetzt trotzdem.
+Da wird gleich ein Parkplatz frei.
+Manchmal muss man es mehrfach versuchen.
+Schick mir bitte deine Adresse.
+Disziplin ist die Fähigkeit zu leiden.
+Du bringst ja alles durcheinander.
+Bei welcher Krankenkasse sind sie versichert?
+Sozusagen alles unter einem Dach.
+Ab wann hat das Restaurant offen?
+Wurde die falsch geimpft, oder was?
+Damit kann es doch gar nicht umgehen!
+Wie herum ging der Spruch noch mal?
+Uns muss irgendein Kompromiss einfallen.
+Luft ist nicht nur notwendig zum Atmen, sondern auch zum Fliegen!
+Worte, deren Inhalt sie nicht verstand.
+Geben Sie mir, bitte, ein Paar Handschuhe.
+Was so 'ne Pizza sonst noch enthalten würde.
+Wissen schützt vor Dummheit nicht.
+Ein Zustand der besonderen Art.
+Uns ist das im Prinzip egal.
+Mein Arbeitsplatz ist sicher, niemand will ihn.
+Das ist doch offensichtlich frei erfunden.
+Die U-Bahn fuhr in den Tunnel ein.
+Och, das klingt doch gar nicht so verkehrt.
+Morgens wirft der Baum seinen Schatten auf die Terrasse.
+Mehrere Möglichkeiten, drei an der Zahl, stehen zur Auswahl.
+Wie findest du unsere Beziehung?
+Junge, Junge, das war knapp!
+Ein Fisch ohne Fahrrad ist wie ein Mond ohne Atmosphäre.
+Alle sollten das Betriebssystem verwenden, das ihnen im Alltag am besten liegt.
+Hast du heute Nachmittag Zeit?
+Mit ihr habe ich längst abgeschlossen.
+Ich kann hier keinen Skandal erkennen.
+Urlaub für den Sport oder Urlaub vom Sport?
+Vorher sollte der Akku unbedingt vollständig geladen werden.
+Wenn sie dabei etwas lernen – umso besser!
+Komisch, eigentlich hatte ich die Datei doch gelöscht!
+Ich werde nicht aufhören, dafür zu kämpfen!
+Foto mit F finde ich normal.
+Ende August ist die Ostsee schön warm.
+Die neue Technik ist Opa zu kompliziert.
+Aber, im Gegenteil, es freut mich sehr, dass ich Sie getroffen habe.
+Sie werden aber noch schriftlich darüber informiert.
+Martin spricht einfach, wie ihm der Mund gewachsen ist.
+Den meisten Menschen genügt ein kleines Auto.
+Setz dich erst mal vernünftig hin.
+Natürlich würde das etwas Organisation erfordern.
+An sich gab es keinen Grund, ihnen das zu verbieten.
+Wer zum Teufel lädt Akkus in der Mikrowelle auf?
+Als ich dieses Lied schrieb, war ich betrunken.
+Ach Quatsch, das kann jeder!
+Bisher waren alle Antworten korrekt.
+Ein Kaffee kostet zwei Euro.
+Hören Sie, Sie kehren auf der Stelle um!
+Da müssen wir wohl oder übel selbst Hand anlegen.
+Ich habe diesen Ausdruck noch nie gehört.
+Dank ihnen können wir fast jedes Lebensmittel zu fast jeder Jahreszeit essen.
+Allerdings nur solange sie den Rest der Bevölkerung in Ruhe lassen.
+Im Schwimmbad schmecken die Pommes am besten.
+Durchaus nicht, ich bin warm angezogen.
+Alter, habe ich mich erschrocken!
+Um sich eine Tüte zu drehen, braucht man einen Daumen.
+Auf Wunsch haben wir ihren Namen geändert.
+Ernsthaft, wieso wird darüber überhaupt berichtet?
+Ab ersten September gelten neue Regeln.
+Nee, die Schere ist im Kopf.
+Kannst du bitte die Untertitel ausschalten?
+Bevor wir Leute fürs Impfen bezahlen, sollten wir den Impfstoff an andere Länder abgeben.
+Ich gehe nachher noch zum Döner.
+Die Türen schließen, es geht los!
+Sinnvoll ist es jedoch nicht.
+Oh, und ich dachte immer, es wäre dasselbe!
+Da kannst du auch ohne Training mitmachen.
+Welches Land versteckt sich hinter dieser Flagge?
+Schön, steigen Sie, bitte, ein!
+Sie sind ja häufiger schon aufgefallen, nicht wahr?
+Ein veganer Salat reicht aus.
+Sie muss in Bewegung bleiben.
+Wenn ich wieder zurück bin, kann ich Oma abholen fahren.
+Soll er doch versuchen, mir die Vorfahrt zu nehmen!
+Ein anderer Nutzer hat sich angemeldet.
+Sich selbst einladen funktioniert hier nicht.
+Solltest du auch mal ausprobieren.
+Was ist neu in dieser Version?
+Was den Lärm angeht, gebe ich Ihnen recht.
+Ach ja, worum ging es noch mal?
+Für mich zählt nur das Original.
+Pfeife rauchen ist ungesund, aber es gehört zu Großvater dazu.
+Kannst du das bitte nochmal wiederholen?
+Und genau deshalb wird dies auch nicht stattfinden.
+Ist die Temperatur so angenehm?
+Manchmal gibt dir das Leben unerwartet eine zweite Chance.
+Legt euch noch mal richtig ins Zeug!
+Egal. Was der Duden empfiehlt, ist für uns Gesetz.
+Ich könnte brechen bei dem Anblick.
+Es liegen noch hundert Kilometer vor uns.
+Nach einiger Zeit gewöhnt man sich dran.
+Dabei liegt die Lösung doch quasi auf der Hand!
+Das Projekt war sehr erfolgreich.
+Was ist der Unterschied zwischen kostenlos und umsonst?
+Die haben, glaub ich, jahrelang geschlafen.
+Die Politik reagiert wie immer zu spät.
+Also bitte, fahren Sie uns ans andere Ufer!
+Sie bewegen Ihren Charakter hauptsächlich über die Tastatur.
+Da steckt bestimmt eine richtig gute Idee dahinter.
+Tja, die Katze hat eben Hunger.
+Leute, das müsst ihr euch unbedingt ansehen!
+Heute ist Montag, nein, Dienstag.
+Wegwerfen wollte er sie aber auch nicht.
+Nicht jetzt, ich muss auf die Toilette!
+Die Haustür habe ich verkauft.
+Nämlich zu dem, dass die Ernährung nicht so wichtig für die Gesundheit ist.
+Aus Angst vor dem Feuer versteckte sich der kleine Junge im Kleiderschrank.
+Dabei schien sie mehr an einem Gespräch als an der Frisur interessiert zu sein.
+Maximal vierzehn Wörter dürfen für diese Sätze hier verwendet werden.
+Sonst trage ich nie ein Hemd.
+Irgendwann im Oktober, glaube ich.
+Der Kunde sagt, woanders gäbe es das billiger.
+Könnten Sie bitte kurz auf mein Gepäck aufpassen?
+Zum Glück trug sie einen Helm.
+Die Betonung liegt auf sofort.
+Oh Mann, ihr zwei seid mir vielleicht Experten!
+Eva lebt seit vier Jahren auf der Straße.
+Entschuldigung, der Bus hatte Verspätung.
+Sie ist stärker als je zuvor.
+Deine kleine Tochter hat dich gut im Griff.
+Mensch, waren die Leute damals dumm!
+Dort wurde nun eine neue Linie in Betrieb genommen.
+Tipp drei habe ich nicht verstanden.
+So dick war ich zuletzt während der Schwangerschaft.
+Kennst du die Geschichte hinter diesem Song?
+Bin ich die Auskunft oder was?
+Na, genauso wie jeden anderen Stoff auch.
+Und du hattest heute lange Uni.

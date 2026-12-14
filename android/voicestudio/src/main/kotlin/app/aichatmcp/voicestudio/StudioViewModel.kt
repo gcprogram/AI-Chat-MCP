@@ -10,6 +10,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import app.aichatmcp.core.studio.AudioMath
 import app.aichatmcp.core.studio.DatasetReport
+import app.aichatmcp.core.studio.SentenceList
 import app.aichatmcp.core.studio.SentenceSplitter
 import app.aichatmcp.core.studio.StudioProject
 import app.aichatmcp.core.studio.StudioStore
@@ -33,6 +34,8 @@ data class RecordingItem(val name: String, val text: String, val seconds: Double
 /** Empfohlene Menge: darunter reicht es nur knapp für eine Feinabstimmung. */
 const val GOAL_MINUTES = 60
 const val MIN_MINUTES = 30
+
+const val STANDARD_ASSET = "sentences_standard_de.txt"
 
 fun formatMinutes(minutes: Double): String = String.format(Locale.GERMAN, "%.1f", minutes)
 
@@ -126,6 +129,24 @@ class StudioViewModel(app: Application) : AndroidViewModel(app) {
 
     // --- Sätze ---------------------------------------------------------------------------------------------------
 
+    /** Die Standardliste in drei Stufen (Grundlaute, seltene Laute, Vertiefung), aus `tools/voice/sentences_standard_de.txt`. */
+    val standardStages: List<SentenceList.Section> by lazy {
+        runCatching {
+            SentenceList.sections(getApplication<Application>().assets.open("sentences/$STANDARD_ASSET").bufferedReader(Charsets.UTF_8).readText())
+        }.getOrDefault(emptyList())
+    }
+
+    fun addStage(index: Int) {
+        val p = project ?: return
+        val stage = standardStages.getOrNull(index) ?: return
+        viewModelScope.launch {
+            val added = withContext(Dispatchers.IO) { p.addSentences(stage.sentences) }
+            message = if (added > 0) "$added Sätze aus „${stage.title}“ hinzugefügt."
+            else "Die Sätze aus „${stage.title}“ sind schon alle in der Liste oder aufgenommen."
+            refresh()
+        }
+    }
+
     fun addBuiltIn(asset: String, label: String) {
         val p = project ?: return
         viewModelScope.launch {
@@ -143,7 +164,7 @@ class StudioViewModel(app: Application) : AndroidViewModel(app) {
         val p = project ?: return
         viewModelScope.launch {
             val (found, added) = withContext(Dispatchers.IO) {
-                val sentences = SentenceSplitter.split(text)
+                val sentences = SentenceSplitter.split(SentenceList.stripComments(text)) // Erklärzeilen (#) nie aufnehmen
                 sentences.size to p.addSentences(sentences)
             }
             message = when {

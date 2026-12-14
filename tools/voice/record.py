@@ -69,6 +69,7 @@ def main() -> None:
     v.setup_console()
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--sentences", help="Textdatei mit den Sätzen (eine Zeile je Satz)")
+    parser.add_argument("--stage", type=int, help="nur diesen Teil (Stufe 1, 2, 3 …) einer Liste mit „## Stufe …“-Zeilen aufnehmen, z. B. sentences_standard_de.txt")
     parser.add_argument("--out", default="meine-stimme", help="Ausgabeordner (wavs/ und metadata.csv)")
     parser.add_argument("--device", help="Mikrofon (Nummer oder Name, siehe --list-devices)")
     parser.add_argument("--rate", type=int, default=v.TARGET_RATE, help="Zielabtastrate (Standard 22050)")
@@ -84,7 +85,14 @@ def main() -> None:
         parser.error("--sentences fehlt")
     device = int(args.device) if args.device and args.device.isdigit() else args.device
 
-    sentences = v.load_sentences(args.sentences)
+    if args.stage:
+        sections = v.load_sections(args.sentences)
+        if not 1 <= args.stage <= len(sections):
+            parser.error(f"--stage {args.stage}: die Liste hat {len(sections)} Teile")
+        title, sentences = sections[args.stage - 1]
+        print(f"{title}: {len(sentences)} Sätze")
+    else:
+        sentences = v.load_sentences(args.sentences)
     out = Path(args.out)
     wavs = out / "wavs"
     wavs.mkdir(parents=True, exist_ok=True)

@@ -136,15 +136,22 @@ private fun ProjectScreen(vm: StudioViewModel, onPickText: () -> Unit, onPickZip
 
         Text("Sätze hinzufügen", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
         Text(
-            "Nimm immer neue Sätze auf, nicht dieselben noch einmal: Mehr Abwechslung macht die Stimme besser. Die 126 Beispielsätze ergeben nur " +
+            "Nimm immer neue Sätze auf, nicht dieselben noch einmal: Mehr Abwechslung macht die Stimme besser. Stufe 1 ergibt nur " +
                 "etwa 7 Minuten; für $MIN_MINUTES Minuten brauchst du rund 500 Sätze, für $GOAL_MINUTES rund 1000. Am schnellsten geht das mit einem " +
                 "Buch oder eigenen Texten (Text einfügen oder Datei wählen): Sie werden automatisch in Sätze zerlegt.",
             style = MaterialTheme.typography.bodySmall,
         )
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-            OutlinedButton(onClick = { vm.addBuiltIn("sentences_de.txt", "deutsche Beispielsätze") }, modifier = Modifier.weight(1f)) { Text("Deutsch (126)") }
-            OutlinedButton(onClick = { vm.addBuiltIn("sentences_en.txt", "englische Beispielsätze") }, modifier = Modifier.weight(1f)) { Text("English (126)") }
+        if (vm.standardStages.isNotEmpty()) {
+            Text(
+                "Standard Deutsch, in dieser Reihenfolge: Stufe 1 deckt alle Grundlaute ab, Stufe 2 übt seltene Lautverbindungen (dr, schr, ach/ich, " +
+                    "Vokallänge …), Stufe 3 bringt viele weitere Beispiele. Schon aufgenommene Sätze werden nicht noch einmal angeboten.",
+                style = MaterialTheme.typography.bodySmall,
+            )
+            vm.standardStages.forEachIndexed { i, stage ->
+                OutlinedButton(onClick = { vm.addStage(i) }, modifier = Modifier.fillMaxWidth()) { Text("${stage.title} (${stage.sentences.size})") }
+            }
         }
+        OutlinedButton(onClick = { vm.addBuiltIn("sentences_en.txt", "englische Beispielsätze") }, modifier = Modifier.fillMaxWidth()) { Text("English (126)") }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
             OutlinedButton(onClick = { pasting = true }, modifier = Modifier.weight(1f)) { Text("Text einfügen…") }
             OutlinedButton(onClick = onPickText, enabled = !vm.busy, modifier = Modifier.weight(1f)) { Text("Buch/Datei…") }

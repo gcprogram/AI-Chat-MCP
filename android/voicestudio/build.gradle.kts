@@ -42,7 +42,7 @@ android {
 }
 
 val copySentences by tasks.registering(Copy::class) {
-    from("../../tools/voice") { include("sentences_de.txt", "sentences_en.txt") }
+    from("../../tools/voice") { include("sentences_en.txt", "sentences_standard_de.txt") }
     into(layout.buildDirectory.dir("generated/studio-assets/sentences"))
 }
 tasks.matching { it.name == "preBuild" }.configureEach { dependsOn(copySentences) }

@@ -31,6 +31,26 @@ PUNCT = ",.;:?!-–—…"
 MODIFIERS = "ːˑʰʲʷ̃"  # gehören zum davor stehenden Laut
 
 _ALLOWED = re.compile(r"^[A-Za-zÄÖÜäöüßéèêàáâçñ ,.;:?!\-–…'\"„“”‚‘’«»()]+$")
+# Englische Wörter und Marken: Ihre Laute sind im Deutschen selten, deshalb wählt die Rarität sie bevorzugt ("Firefox", "Software", "Sorry").
+# Eine deutsche Stimme soll aber deutsche Wörter üben; espeak spricht sie ohnehin deutsch aus. Die Liste ist nicht vollständig, sie fängt die häufigen.
+_ENGLISH = re.compile(
+    r"\b(?:hey|okay|ok|sorry|cool|baby|team|teams|meeting|online|offline|internet|computer|laptop|smartphone|handy|app|apps|software|hardware|"
+    r"server|update|updates|download|downloads|upload|e-mail|e-mails|email|emails|mail|mails|website|webseite|browser|firefox|chrome|google|"
+    r"facebook|twitter|youtube|instagram|whatsapp|wikipedia|windows|android|apple|iphone|microsoft|amazon|netflix|linux|mozilla|"
+    r"corona|covid|virus|fake|news|job|jobs|manager|management|marketing|business|service|services|support|shop|shopping|"
+    r"show|shows|party|partys|fan|fans|star|stars|hobby|feedback|login|account|blog|blogs|chat|chatten|post|posts|like|likes|"
+    r"weekend|sale|cash|story|stories|start-up|startup|startups|design|designer|fitness|wellness|jeans|t-shirt|sneaker|"
+    r"club|city|happy|end|game|games|gamer|player|level|bug|bugs|cloud|stream|streaming|podcast|podcasts|tablet|tablets|"
+    r"the|and|you|of|is|it|my|your|yes|no|please|thank|thanks|hello|hi|bye|good|nice|best|new|free)\b",
+    re.IGNORECASE,
+)
+# Inhalte, die man ungern ins Mikrofon spricht, und schlecht gesetzte Sätze ("Vier,Sechs").
+_UNPLEASANT = re.compile(
+    r"\b(?:sex\w*|erektion\w*|penis\w*|vagina\w*|porno\w*|nackt\w*|orgasm\w*|kondom\w*|hitler|nazi\w*|"
+    r"scheiß\w*|scheiss\w*|arsch\w*|fick\w*|hure\w*|kotz\w*|pisse\w*|selbstmord\w*|vergewaltig\w*)\b",
+    re.IGNORECASE,
+)
+_BAD_SPACING = re.compile(r"[,;:!?][^\s\"“”»«')]|\s[,.;:!?]")
 _ABBR = re.compile(r"\b[A-ZÄÖÜ]{2,}\b|\w\.\w|\b\w{1,2}\.\s")  # Großbuchstabenwörter, "z.B.", "Dr. "
 
 
@@ -55,7 +75,8 @@ def clean_candidates(lines, recorded=(), min_chars: int = 28, max_chars: int = 1
             continue
         if text[-1] not in ".?!\"“”'«»…" or not text.lstrip("\"„“«»'‚‘").startswith(tuple("ABCDEFGHIJKLMNOPQRSTUVWXYZÄÖÜ")):
             continue  # ganzer Satz: Großbuchstabe am Anfang, Satzzeichen am Ende
-        if text.count("(") != text.count(")") or v.foreign_reason(text):
+        if text.count("(") != text.count(")") or v.foreign_reason(text) or _ENGLISH.search(text)\
+                or _UNPLEASANT.search(text) or _BAD_SPACING.search(text):
             continue
         if any(freq[w] < min_word_freq or len(w) > 18 for w in re.findall(r"[^\W\d_]+", text.lower())):
             continue

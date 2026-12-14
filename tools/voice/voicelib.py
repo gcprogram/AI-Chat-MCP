@@ -38,6 +38,26 @@ def load_sentences(path: str | Path) -> list[str]:
     return [line.strip() for line in lines if line.strip() and not line.lstrip().startswith("#")]
 
 
+def load_sections(path: str | Path) -> list[tuple[str, list[str]]]:
+    """Teile einer Satzliste: eine Zeile „## Titel“ beginnt einen Teil (z. B. eine Stufe der Standardliste), andere #-Zeilen sind Erklärungen.
+
+    Sätze vor dem ersten Titel bilden einen Teil ohne Titel, leere Teile fallen weg. Gegenstück zu `SentenceList.sections` der App.
+    """
+    sections: list[tuple[str, list[str]]] = []
+    title, current = "", []
+    for raw in Path(path).read_text(encoding="utf-8").splitlines():
+        line = raw.strip()
+        if line.startswith("## "):
+            if current:
+                sections.append((title, current))
+            title, current = line[3:].strip(), []
+        elif line and not line.startswith("#"):
+            current.append(line)
+    if current:
+        sections.append((title, current))
+    return sections
+
+
 _ABBREVIATIONS = (
     "z. B.", "z.B.", "d. h.", "d.h.", "u. a.", "u.a.", "usw.", "bzw.", "ca.", "Dr.", "Prof.", "Nr.", "Hr.", "Fr.", "Mr.", "Mrs.", "Ms.",
     "St.", "etc.", "vgl.", "evtl.", "ggf.", "inkl.", "zzgl.", "Str.", "Abb.", "Kap.", "s. o.", "s. u.", "i. d. R.", "e. g.", "i. e.",
