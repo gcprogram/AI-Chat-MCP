@@ -119,7 +119,12 @@ fun TranslateScreen(
             if (input != null) TextButton(onClick = vm::clearInput, enabled = !vm.running) { Text(t("Remove", "Entfernen")) }
         }
 
-        OcrSection(vm)
+        OcrQuestion(vm)
+        Text(
+            t("Scans without text are recognized on the “OCR” card; check the result there and continue with “Translate this text”.",
+                "Scans ohne Text werden auf der Karte „OCR“ erkannt; dort prüfst du das Ergebnis und machst mit „Diesen Text übersetzen“ weiter."),
+            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.outline,
+        )
         BatchSection(vm)
 
         // 2. Sprachen
@@ -495,16 +500,39 @@ private fun OcrReplaceDialog(initial: String, onDismiss: () -> Unit, onReplace: 
     )
 }
 
+/** Die Rückfrage, wenn „Übersetzen“ ein Dokument ohne Text findet (erscheint auf der Karte Übersetzen und auf der Karte OCR). */
+@Composable
+private fun OcrQuestion(vm: TranslateViewModel) {
+    vm.ocrQuestion?.let { question ->
+        AlertDialog(
+            onDismissRequest = { vm.answerOcr(false) },
+            title = { Text(t("Text recognition", "Texterkennung")) },
+            text = { Text(question) },
+            confirmButton = { TextButton(onClick = { vm.answerOcr(true) }) { Text(t("Recognize", "Erkennen")) } },
+            dismissButton = { TextButton(onClick = { vm.answerOcr(false) }) { Text(t("No", "Nein")) } },
+        )
+    }
+}
+
+/**
+ * Eigene Karte Texterkennung (OCR): gescannte Dokumente oder Bilder in Text verwandeln, prüfen, speichern. Teilt den Zustand mit der Karte Übersetzen
+ * ([TranslateViewModel]): Findet ein Übersetzungslauf ein Dokument ohne Text, landet das Ergebnis hier; „Diesen Text übersetzen“ führt zurück ([onTranslate]).
+ */
+@Composable
+fun OcrScreen(vm: TranslateViewModel, onBack: () -> Unit, onTranslate: () -> Unit) {
+    ScreenFrame(t("Text recognition (OCR)", "Texterkennung (OCR)"), onBack) {
+        OcrQuestion(vm)
+        OcrSection(vm, onTranslate)
+    }
+}
+
 /**
  * Texterkennung (OCR) für gescannte Dokumente: Sprachdateien laden, Datei oder Bildordner erkennen, Ergebnis korrigieren, speichern
- * (auch ohne Bilder) oder übersetzen. Dazu die Rückfrage, wenn „Übersetzen“ ein Dokument ohne Text findet.
+ * (auch ohne Bilder) oder übersetzen ([onTranslate] wechselt danach zur Karte Übersetzen).
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun OcrSection(vm: TranslateViewModel) {
-    var open by remember { mutableStateOf(vm.ocrText.isNotEmpty()) }
-    // Texterkennung im Übersetzungslauf fertig: Abschnitt aufklappen, damit geprüft werden kann
-    LaunchedEffect(vm.ocrReview) { if (vm.ocrReview > 0) open = true }
+private fun OcrSection(vm: TranslateViewModel, onTranslate: () -> Unit) {
     var current by remember { mutableStateOf<OcrProblem?>(null) }
     var correction by remember { mutableStateOf("") }
     var showReplace by remember { mutableStateOf(false) }
@@ -515,21 +543,6 @@ private fun OcrSection(vm: TranslateViewModel) {
         rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument(format.mimeType)) { uri -> uri?.let { vm.exportOcr(format, it) } }
     }
 
-    vm.ocrQuestion?.let { question ->
-        AlertDialog(
-            onDismissRequest = { vm.answerOcr(false) },
-            title = { Text(t("Text recognition", "Texterkennung")) },
-            text = { Text(question) },
-            confirmButton = { TextButton(onClick = { vm.answerOcr(true) }) { Text(t("Recognize", "Erkennen")) } },
-            dismissButton = { TextButton(onClick = { vm.answerOcr(false) }) { Text(t("No", "Nein")) } },
-        )
-    }
-
-    TextButton(onClick = { open = !open }) {
-        Text(if (open) t("Hide text recognition", "Texterkennung ausblenden") else t("Text recognition (OCR) for scans…", "Texterkennung (OCR) für Scans…"))
-    }
-    if (!open) return
-    SectionTitle(t("Text recognition (OCR)", "Texterkennung (OCR)"))
     Text(
         t(
             "Turns scanned PDFs, EPUB/DOCX with page images, JPG/PNG files or a folder of images into text. Choose the languages of the originals; the right one is detected on the first page. Each language is a file of 4–15 MB.",
@@ -631,7 +644,7 @@ private fun OcrSection(vm: TranslateViewModel) {
         )
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedButton(onClick = vm::stripOcrImages, enabled = !vm.running && imageIds(vm.ocrText).isNotEmpty()) { Text(t("Remove images", "Bilder entfernen")) }
-            Button(onClick = vm::translateOcr, enabled = !vm.running) { Text(t("Translate this text", "Diesen Text übersetzen")) }
+            Button(onClick = { vm.translateOcr(); onTranslate() }, enabled = !vm.running) { Text(t("Translate this text", "Diesen Text übersetzen")) }
         }
         if (showReplace) {
             OcrReplaceDialog(current?.word.orEmpty(), onDismiss = { showReplace = false }) { old, new ->

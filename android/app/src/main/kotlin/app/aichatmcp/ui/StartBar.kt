@@ -47,18 +47,19 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 /**
- * Das Start-Menü unten: die Funktionen der App als Symbole: Companions (Übersichtsseite), Buch schreiben, Buch vorlesen, Buch spielen und Dokumente übersetzen, dazu der Chat
- * und das Setup (Einstellungen). Es steht auf den Hauptbildschirmen und im Setup; die Unterseiten des Setups (Modelle, Werkzeuge) und der Companion-Editor haben es nicht.
+ * Das Start-Menü unten: die Funktionen der App als Symbole: Companions (Übersichtsseite), Buch vorlesen, Buch schreiben, Buch spielen, Dokumente übersetzen und
+ * Texterkennung (OCR), dazu der Chat und das Setup (Einstellungen). Es steht auf den Hauptbildschirmen und im Setup; die Unterseiten des Setups (Modelle, Werkzeuge) und der Companion-Editor haben es nicht.
  */
 @Composable
 fun StartBar(current: Screen, open: (Screen) -> Unit) {
     val items = listOf(
         Triple(Screen.CHAT, "💬", t("Chat", "Chat")),
         Triple(Screen.GALLERY, "👥", t("Companions", "Companions")),
-        Triple(Screen.BOOK, "✍️", t("Write", "Schreiben")),
         Triple(Screen.READ, "📖", t("Read", "Vorlesen")),
+        Triple(Screen.BOOK, "✍️", t("Write", "Schreiben")),
         Triple(Screen.PLAY, "🎲", t("Play", "Spielen")),
         Triple(Screen.TRANSLATE, "🌐", t("Translate", "Übersetzen")),
+        Triple(Screen.OCR, "🔍", t("OCR", "OCR")),
         Triple(Screen.SETTINGS, "⚙️", t("Setup", "Setup")),
     )
     Column {
@@ -68,7 +69,7 @@ fun StartBar(current: Screen, open: (Screen) -> Unit) {
                 NavigationBarItem(
                     selected = current == screen, onClick = { open(screen) },
                     icon = { Text(icon, fontSize = 20.sp) },
-                    label = { Text(label, maxLines = 1, softWrap = false, overflow = TextOverflow.Visible, fontSize = 9.sp) }, // sieben Karten: bei 10 sp stößt „Companions“ an „Write“
+                    label = { Text(label, maxLines = 1, softWrap = false, overflow = TextOverflow.Visible, fontSize = 9.sp) }, // acht Karten: bei 10 sp stößt „Companions“ an seine Nachbarn
                     alwaysShowLabel = true,
                 )
             }

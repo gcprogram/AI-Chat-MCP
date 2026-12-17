@@ -130,7 +130,7 @@ Gescannte Dokumente (PDF aus Bildseiten, EPUB/DOCX mit Seitenbildern, JPG/PNG, O
   tessdata_best). Test `OcrLayoutTest` (gleich wie im Translator).
 - App `translate/OcrEngine.kt` (300 dpi, Lage, Sprache an der ersten Seite bestimmen und danach allein benutzen, Abbildungen mit 100 dpi), `OcrDocuments.kt`
   (PDF über `PdfRenderer`, gemischte PDFs: Textseiten über `DocumentReader.readPdfPages`, EPUB/DOCX-Seitenbilder ≥ 700 px, Bildordner in natürlicher Reihenfolge).
-- Karte: aufklappbarer Abschnitt „Texterkennung (OCR) für Scans…“ (`ui/TranslateUi.kt` `OcrSection`): Sprachen als Chips, „Fehlende Sprachen laden“
+- Eigene Karte „OCR“ (seit 17.12.2026; vorher aufklappbarer Abschnitt der Karte Translate; `ui/TranslateUi.kt` `OcrScreen`/`OcrSection`): Sprachen als Chips, „Fehlende Sprachen laden“
   (Dateien in `files/tesseract/tessdata`, Download über `core/Downloader`), Schalter „Gemischte PDFs Seite für Seite prüfen“ (Standard aus) und „Abbildungen
   übernehmen“, „Datei erkennen…“, „Bildordner…“, Ergebnis korrigierbar, „Bilder entfernen“, „Diesen Text übersetzen“ (`TranslateInput.ocr`, die Bilder
   kommen aus `ocrImages`), Speichern in allen Formaten. „Übersetzen“ einer Datei ohne Text fragt (Dialog) und erkennt dann; JPG/PNG werden direkt erkannt.
