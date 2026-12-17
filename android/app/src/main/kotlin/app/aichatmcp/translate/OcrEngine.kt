@@ -167,6 +167,13 @@ class OcrEngine(
     /** Erkannte Seiten für die Prüfansicht: Vorschaubild (JPEG, aufgerichtet) und Zeilen mit Lage. */
     val views = mutableListOf<PageView>()
 
+    /**
+     * Live-Anzeige während der Erkennung (auf dem Arbeitsfaden): [onPageStart] mit dem Bild der Seite, sobald sie dran ist (noch ohne Zeilen, nur
+     * nach der gemessenen Schräglage gedreht), [onPageDone] mit der fertigen Ansicht samt Zeilen.
+     */
+    var onPageStart: ((PageView) -> Unit)? = null
+    var onPageDone: ((PageView) -> Unit)? = null
+
     private val codes: List<String> = languages.filter { code ->
         OcrLanguages.byCode(code)?.let { File(dataDir, "tessdata/${it.fileName}").isFile } == true
     }
@@ -278,6 +285,13 @@ class OcrEngine(
     fun recognize(source: PageSource): OcrPage {
         checkCancel()
         val measured = measure(source)
+        onPageStart?.let { show ->
+            if (previews) {
+                val start = measured?.let { norm(if (flipped) it + 180 else it) } ?: rotation
+                val (_, w, h) = rotationMatrix(source.widthPt, source.heightPt, start)
+                show(preview(source, start, emptyList(), w, h))
+            }
+        }
         val candidates = if (measured == null) {
             listOf(rotation) + listOf(0.0, 180.0, 90.0, 270.0).filter { it != rotation }
         } else {
@@ -310,7 +324,7 @@ class OcrEngine(
         if (figures.isNotEmpty()) {
             lines = lines.filter { ln -> OcrLayout.isGoodLine(ln.text) || figures.none { f -> inside(ln, f) } }
         }
-        if (previews) views += preview(source, rot, lines, width, height)
+        if (previews) preview(source, rot, lines, width, height).also { views += it; onPageDone?.invoke(it) }
         return OcrPage((lines + figures).toMutableList(), width, height, ordered = true)
     }
 

@@ -880,6 +880,10 @@ class TranslateViewModel(app: Application) : AndroidViewModel(app) {
             val context = coroutineContext
             try {
                 OcrEngine(ocrDataDir(), languages, collector, ocrKeepImages, isCancelled = { !context.isActive }).use { engine ->
+                    // Live: Seitenbild sofort, erkannte Zeilen je fertiger Seite (Rohtext; Absätze, Trennungen und Kopfzeilen erst am Ende)
+                    val done = mutableListOf<PageView>()
+                    engine.onPageStart = { view -> showLive(done + view, done.size) }
+                    engine.onPageDone = { view -> done += view; showLive(done.toList(), done.size - 1) }
                     work(engine) { done, total, _ ->
                         status = if (done >= total) tNow("Text recognition finished.", "Texterkennung abgeschlossen.")
                         else tNow("Text recognition: page ${done + 1}/$total…", "Texterkennung: Seite ${done + 1}/$total…")
@@ -890,6 +894,18 @@ class TranslateViewModel(app: Application) : AndroidViewModel(app) {
                 throw CancellationException("cancelled")
             }
         }
+
+    /** Zwischenstand der Erkennung zeigen: Seitenbilder bis zur laufenden Seite und der Text der fertigen Seiten. */
+    private fun showLive(views: List<PageView>, page: Int) {
+        ocrViews = views
+        ocrMark = null
+        ocrProblems = emptyList()
+        ocrQuality = ""
+        ocrInfo = ""
+        ocrText = views.filter { it.lines.isNotEmpty() }.joinToString("\n\n") { v -> v.lines.joinToString("\n") { it.text } }
+        ocrPageCount = views.size
+        ocrPage = page.coerceAtLeast(0)
+    }
 
     private fun readBytes(uri: Uri): Pair<String, ByteArray> {
         val resolver = getApplication<Application>().contentResolver

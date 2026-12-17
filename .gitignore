@@ -47,3 +47,4 @@ stimme-fertig/
 kaggle*.log
 *.ckpt
 tools/searxng/.env
+OCR+TEXT/
