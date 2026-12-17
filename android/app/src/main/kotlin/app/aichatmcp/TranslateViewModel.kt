@@ -1129,6 +1129,7 @@ class TranslateViewModel(app: Application) : AndroidViewModel(app) {
         }
         job = viewModelScope.launch {
             running = true
+            ocrRunning = true
             status = tNow("Text recognition starts…", "Texterkennung startet…")
             progress = 0f
             GenerationService.start(getApplication())
@@ -1142,14 +1143,21 @@ class TranslateViewModel(app: Application) : AndroidViewModel(app) {
                 status = tNow("Cancelled.", "Abgebrochen.")
                 throw e
             } catch (e: Exception) {
-                status = tNow("Error", "Fehler")
-                message = e.message ?: e.toString()
+                android.util.Log.w("AiChatOcr", "Texterkennung fehlgeschlagen", e)
+                val text = e.message ?: e.toString()
+                status = tNow("Error: $text", "Fehler: $text") // bleibt auf der Karte OCR stehen (die Meldung unten verschwindet nach Sekunden)
+                message = text
             } finally {
                 running = false
+                ocrRunning = false
                 GenerationService.stop(getApplication())
             }
         }
     }
+
+    /** Läuft gerade eine Texterkennung (nicht eine Übersetzung)? Für Fortschritt und „Abbrechen“ auf der Karte OCR. */
+    var ocrRunning by mutableStateOf(false)
+        private set
 
     fun editOcrText(text: String) {
         if (text == ocrText) return

@@ -590,6 +590,16 @@ private fun OcrSection(vm: TranslateViewModel, onTranslate: () -> Unit) {
     if (installed.isEmpty()) {
         Text(t("Load at least one language first.", "Zuerst mindestens eine Sprache laden."), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
     }
+    // Fortschritt der Erkennung (stand früher nur auf der Karte Übersetzen); Status und Fehler bleiben danach stehen
+    if (vm.ocrRunning) {
+        LinearProgressIndicator(progress = { vm.progress }, modifier = Modifier.fillMaxWidth())
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(vm.status, style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
+            TextButton(onClick = vm::cancel) { Text(t("Cancel", "Abbrechen")) }
+        }
+    } else if (vm.status.startsWith(t("Error", "Fehler")) || vm.status.startsWith(t("Cancelled", "Abgebrochen"))) {
+        Text(vm.status, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+    }
     if (vm.ocrInfo.isNotEmpty()) Text(vm.ocrInfo, style = MaterialTheme.typography.bodySmall)
     if (vm.ocrText.isNotEmpty()) {
         // Prüfschritt: Qualität, Seitenbild mit der Zeile des geprüften Worts, Korrekturkarte, Markierungen im Text.
