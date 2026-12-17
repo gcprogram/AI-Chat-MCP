@@ -173,6 +173,7 @@ Gescannte Dokumente (PDF aus Bildseiten, EPUB/DOCX mit Seitenbildern, JPG/PNG, O
 ## Ideen
 
 - **Merkliste des Besitzers:** durchsuchbares PDF (Scan mit unsichtbarer Textebene) als Export der Texterkennung; zuerst in AI-Translator, dann hier.
+- OCR: Bildordner werden seit 18.12. nach gedruckter Seitenzahl sortiert (`OcrLayout.pageOrder`, `OcrImage.pageNumberBoxes`, `OcrDocuments.recognizeImages`; Seiten ohne Zahl in die nächste freie Nummer).
 - OCR: gewölbte Seiten werden seit 17.12. entzerrt (`OcrDewarp.kt`, Gegenstück `translator/dewarp.py`; Engine misst je Seite und rückt auch Vorschau/Abbildungsbild gerade). Perspektive bleibt offen. Initialen werden neu erkannt (`OcrLayout.findInitials/applyInitial`, `setRectangle`).
 - **Schnellerer Start des Mitlesens:** der erste Abschnitt ist 3.300 Zeichen groß, das Vorlesen beginnt erst nach 2 bis 3 Minuten. Ein kleiner erster Abschnitt (z. B. 800 Zeichen)
   würde das auf unter eine Minute drücken.
