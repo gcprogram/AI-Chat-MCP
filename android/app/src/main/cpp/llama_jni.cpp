@@ -9,6 +9,7 @@
 #include <atomic>
 #include <chrono>
 #include <cstdio>
+#include <cstring>
 #include <unistd.h>
 #include <mutex>
 #include <string>
@@ -64,6 +65,43 @@ std::vector<llama_token> tokenize(const llama_vocab * vocab, const std::string &
                            static_cast<int32_t>(tokens.size()), false, true);
     tokens.resize(r < 0 ? 0 : r);
     return tokens;
+}
+
+// Prompt-Token mit BOS, wenn das Modell eines verlangt (Gemma) und die Vorlage es nicht schon enthält.
+std::vector<llama_token> tokenize_prompt(const llama_vocab * vocab, const std::string & text) {
+    std::vector<llama_token> tokens = tokenize(vocab, text);
+    const llama_token bos = llama_vocab_bos(vocab);
+    if (llama_vocab_get_add_bos(vocab) && bos != LLAMA_TOKEN_NULL && (tokens.empty() || tokens[0] != bos)) {
+        tokens.insert(tokens.begin(), bos);
+    }
+    return tokens;
+}
+
+std::string trim_copy(const std::string & s) {
+    const size_t a = s.find_first_not_of(" \t\n\r");
+    if (a == std::string::npos) return std::string();
+    const size_t b = s.find_last_not_of(" \t\n\r");
+    return s.substr(a, b - a + 1);
+}
+
+// Gemma 4 (<|turn>rolle ... <turn|>): diese llama.cpp-Fassung erkennt die Vorlage nicht und fiele auf chatml
+// zurück; das Modell schreibt dann fremdes Markup und erfundene Gesprächszüge. Nachbau der Jinja-Vorlage
+// ohne Werkzeuge und Nachdenken (System als eigener Zug, assistant heißt model).
+std::string gemma4_prompt(const std::vector<llama_chat_message> & chat) {
+    std::string out;
+    size_t start = 0;
+    if (!chat.empty() && (std::string(chat[0].role) == "system" || std::string(chat[0].role) == "developer")) {
+        out += "<|turn>system\n" + trim_copy(chat[0].content) + "<turn|>\n";
+        start = 1;
+    }
+    for (size_t i = start; i < chat.size(); i++) {
+        std::string role(chat[i].role);
+        if (role == "assistant") role = "model";
+        else if (role != "user" && role != "model") role = "user";  // weitere Systemnachrichten, Werkzeugergebnisse
+        out += "<|turn>" + role + "\n" + trim_copy(chat[i].content) + "<turn|>\n";
+    }
+    out += "<|turn>model\n";
+    return out;
 }
 
 std::string token_piece(const llama_vocab * vocab, llama_token token) {
@@ -286,6 +324,7 @@ JNIEXPORT jbyteArray JNICALL Java_app_aichatmcp_local_LlamaNative_applyTemplate(
     for (jsize i = 0; i < count; i++) chat[i] = {role_store[i].c_str(), content_store[i].c_str()};
 
     const char * tmpl = llama_model_chat_template(e->model, nullptr);
+    if (tmpl && std::strstr(tmpl, "<|turn>") && std::strstr(tmpl, "<turn|>")) return to_bytes(env, gemma4_prompt(chat));
     for (int attempt = 0; attempt < 2; attempt++) {
         const char * use = tmpl ? tmpl : "chatml";
         std::string out(total * 2 + 1024, '\0');
@@ -320,7 +359,7 @@ JNIEXPORT jint JNICALL Java_app_aichatmcp_local_LlamaNative_generate(
     }
 
     const auto t_start = std::chrono::steady_clock::now();
-    std::vector<llama_token> tokens = tokenize(e->vocab, to_string(env, jprompt));
+    std::vector<llama_token> tokens = tokenize_prompt(e->vocab, to_string(env, jprompt));
     const llama_token bos = llama_vocab_bos(e->vocab);
     if (llama_vocab_get_add_bos(e->vocab) && bos != LLAMA_TOKEN_NULL && (tokens.empty() || tokens[0] != bos)) {
         tokens.insert(tokens.begin(), bos);

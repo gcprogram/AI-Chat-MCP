@@ -19,7 +19,9 @@ HISTORY_REPLIES = 6  # so viele frühere Antworten werden zum Vergleich herangez
 
 _SPLIT = re.compile(r"((?<=[.!?…])[ \t]+|\n+)")
 _MARKUP = re.compile(r"</?(?:h[1-6]|div|span|p|br|ul|ol|li|html|body)\b[^<>]{0,40}>"
-                     r"|<\|[^<>|]{1,40}\|>|</?(?:start|end)_of_turn>", re.IGNORECASE)
+                     r"|<\|[^<>|]{1,40}\|>|</?(?:start|end)_of_turn>"
+                     r"|<\|(?:turn|channel|tool_call|tool_response)>|<(?:turn|channel|tool_call|tool_response)\|>",
+                     re.IGNORECASE)
 _LOOP = re.compile(r"(.{6,60}?)(?:\s*\1){2,}", re.DOTALL)  # derselbe Textbaustein mindestens dreimal hintereinander
 _SENTENCE_END = re.compile(r"[.!?…][\"»“)]*(?=\s)")
 _TRIGGER = re.compile(r"[.!?…\n<:\]]")

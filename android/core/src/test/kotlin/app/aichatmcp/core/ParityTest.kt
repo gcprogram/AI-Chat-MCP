@@ -43,6 +43,8 @@ class ParityTest {
             assertEquals("Klar.", it.text)
             assertEquals(listOf("Fremdtext/Markup abgeschnitten"), it.notes)
         }
+        assertEquals("Gern geschehen.", clean("Gern geschehen.<turn|>\n<|turn>user\nDanke").text) // Gemma 4
+        assertEquals("Moment.", clean("Moment. <|channel>thought").text)
         assertEquals("Ich glaube das stimmt.", clean("Ich glaube das stimmt. Aber dann kommt ein abgebrochener").text)
         assertEquals("", clean("Alex: Hallo da. Wie geht's").text) // Rolle des Nutzers: alles ist Fremdtext
         clean("Moment. [[mcp:weather|Langen|tomorrow]] und erfundenes Ergebnis", tools = listOf("weather")).let {

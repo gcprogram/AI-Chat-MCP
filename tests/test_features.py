@@ -140,6 +140,8 @@ class ToolMarkerTest(unittest.TestCase):
         self.assertEqual(reply.call.args, "6*7")
         self.assertIsNone(clean("Ich rechne [[mcp:rechnen|6*7]]", []).call)  # Werkzeuge nicht freigeschaltet
         self.assertIsNone(clean("Hm.<h1>User:</h1> [[mcp:rechnen|6*7]]", [], tool_names=["rechnen"]).call)
+        self.assertEqual(clean("Gern geschehen.<turn|>\n<|turn>user\nDanke", []).text, "Gern geschehen.")  # Gemma 4
+        self.assertEqual(clean("Moment. <|channel>thought", []).text, "Moment.")
 
 
 def demo_registry():

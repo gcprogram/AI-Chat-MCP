@@ -15,7 +15,7 @@ const val HISTORY_REPLIES = 6 // so viele frühere Antworten werden zum Vergleic
 private val SPLIT = Regex("((?<=[.!?…])[ \\t]+|\\n+)")
 private val MARKUP = Regex(
     "</?(?:h[1-6]|div|span|p|br|ul|ol|li|html|body)\\b[^<>]{0,40}>" +
-        "|<\\|[^<>|]{1,40}\\|>|</?(?:start|end)_of_turn>",
+        "|<\\|[^<>|]{1,40}\\|>|</?(?:start|end)_of_turn>|<\\|(?:turn|channel|tool_call|tool_response)>|<(?:turn|channel|tool_call|tool_response)\\|>",
     RegexOption.IGNORE_CASE,
 )
 private val LOOP = Regex("(.{6,60}?)(?:\\s*\\1){2,}", RegexOption.DOT_MATCHES_ALL) // Baustein mindestens dreimal hintereinander
