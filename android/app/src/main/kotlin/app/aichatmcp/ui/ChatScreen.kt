@@ -2,6 +2,8 @@ package app.aichatmcp.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Box
@@ -147,10 +149,11 @@ fun ChatScreen(
             Text(vm.contextLabel, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(start = 8.dp))
         }
         if (vm.showSuggestions) SuggestionRow(vm)
-        Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 6.dp), verticalAlignment = Alignment.Bottom) {
-            Box(Modifier.weight(1f)) { PrivateKeyboard(vm.config.privateKeyboard) {
+        // Höhe der Zeile = die höhere Seite: das Nachrichtenfeld wächst auf die Höhe der Knöpfe rechts (Klammer, Mikrofon, Senden)
+        Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min).padding(horizontal = 10.dp, vertical = 6.dp), verticalAlignment = Alignment.Bottom) {
+            Box(Modifier.weight(1f).fillMaxHeight()) { PrivateKeyboard(vm.config.privateKeyboard) {
                 OutlinedTextField(
-                    value = vm.input, onValueChange = vm::updateInput, modifier = Modifier.fillMaxWidth(),
+                    value = vm.input, onValueChange = vm::updateInput, modifier = Modifier.fillMaxWidth().fillMaxHeight(),
                     placeholder = { Text("Nachricht") }, maxLines = 4,
                     trailingIcon = if (vm.config.suggestReplies == SUGGEST_OFF) null else ({ SuggestionBulb(vm) }),
                     keyboardOptions = KeyboardOptions(
