@@ -55,6 +55,8 @@ data class StoryEntry(
     val text: String,
     /** Bei [EntryKind.DIRECTION]: an welche Figur (Kennung). */
     val target: String = "",
+    /** Erzählung, die eine Szene (Runde) abschließt und die nächste beginnt; zählt beim Neuberechnen der Runden. */
+    val boundary: Boolean = false,
 )
 
 @Serializable
@@ -66,7 +68,11 @@ data class StorySetup(
     val narrator: NarratorMode = NarratorMode.OMNISCIENT,
     /** Bei [NarratorMode.FIRST_PERSON]: welcher Companion erzählt ("ich"). */
     val narratorMember: String = "",
-    /** Der Erzähler wählt (eigener kurzer Aufruf), wer als Nächstes handelt; sonst reihum mit Vorrang für Angesprochene. */
+    /**
+     * Der Erzähler führt Regie (eigener kurzer Aufruf vor jedem Beitrag): Er wählt frei, wer als Nächstes handelt, lässt Figuren aus, die gerade
+     * nicht in der Szene sind, und beendet die Szene, wenn sie ihr Ziel erreicht hat (dann folgt seine Überleitung). Eine Runde ist dann eine Szene.
+     * Ohne Regie: reihum (jede Figur einmal je Runde, Angesprochene zuerst), der Erzähler nach jeder Runde.
+     */
     val orchestrate: Boolean = true,
     /** Vor jedem Figurenbeitrag gibt der Erzähler eine Regieanweisung (eigener Aufruf). */
     val directions: Boolean = false,
@@ -100,6 +106,9 @@ data class Story(
 ) {
     val german: Boolean get() = setup.language.trim().lowercase() in setOf("deutsch", "german", "de", "de-de")
     val hasNarrator: Boolean get() = setup.narrator != NarratorMode.NONE
+
+    /** Der Erzähler führt Regie: freie Wahl des nächsten Sprechers, Runde = Szene. */
+    val directed: Boolean get() = hasNarrator && setup.orchestrate
     fun member(id: String): StoryMember? = members.firstOrNull { it.personaId == id }
 
     /** Name eines Sprechers für Anzeige und Prompt. */
@@ -150,6 +159,12 @@ object StoryDirector {
     /** Diese neuesten Einträge bleiben beim Zusammenfassen immer im Wortlaut stehen. */
     const val KEEP_RECENT = 4
 
+    /** Kennung für "der Erzähler ist dran" in [Story.nextSpeaker] (Szene beenden und überleiten). */
+    const val NARRATOR_ID = "#narrator"
+
+    /** Höchstens so viele Beiträge je Szene, wenn der Erzähler Regie führt; danach leitet er auf jeden Fall über (gegen endlose Szenen). */
+    fun maxSceneLines(s: Story): Int = maxOf(4, s.members.size * 3)
+
     /** Einträge, die das Modell im Verlauf sieht (Regie steht nie darin, sie geht nur in die Aufgabe). */
     fun visible(e: StoryEntry): Boolean = e.kind == EntryKind.NARRATION || e.kind == EntryKind.LINE || e.kind == EntryKind.USER
 
@@ -172,6 +187,8 @@ object StoryDirector {
      */
     fun candidates(s: Story): List<String> {
         val ids = s.members.map { it.personaId }
+        // Regie des Erzählers: alle Figuren (er lässt aus, wer nicht in der Szene ist), nach mindestens einem Beitrag auch er selbst (Szene beenden)
+        if (s.directed) return ids + (if (linesThisRound(s).isNotEmpty()) listOf(NARRATOR_ID) else emptyList())
         if (ids.size <= 1) return ids
         val last = lastSpeaker(s)
         val base = ids.filter { it != last }
@@ -210,7 +227,7 @@ object StoryDirector {
         if (clean.isEmpty()) return null
         // zuerst der ganze Name, dann der Vorname; bei mehreren Treffern der früheste im Text
         val hits = pool.mapNotNull { id ->
-            val name = s.member(id)?.name ?: return@mapNotNull null
+            val name = (if (id == NARRATOR_ID) s.narratorLabel() else s.member(id)?.name) ?: return@mapNotNull null
             val full = Regex("(?<![\\p{L}])" + Regex.escape(name.trim()) + "(?![\\p{L}])", RegexOption.IGNORE_CASE).find(clean)?.range?.first
             val first = name.trim().split(Regex("\\s+")).first()
             val part = if (first.length >= 2) Regex("(?<![\\p{L}])" + Regex.escape(first) + "(?![\\p{L}])", RegexOption.IGNORE_CASE).find(clean)?.range?.first else null
@@ -232,6 +249,12 @@ object StoryDirector {
         return open[open.size - keep] // erster Eintrag, der stehen bleibt
     }
 
+    /** Abschluss einer Szene/Runde: Schluss, wenn damit alle Runden erreicht sind, sonst Überleitung. */
+    fun sceneEndPhase(s: Story): StoryTurn.Phase {
+        val completed = if (s.roundsDone > s.transitions) s.roundsDone else s.roundsDone + 1
+        return if (completed >= s.setup.rounds) StoryTurn.Phase.CLOSING else StoryTurn.Phase.TRANSITION
+    }
+
     /** Was als Nächstes geschieht (ohne Modell). */
     fun next(s: Story, budget: StoryBudget): StoryTurn {
         if (s.finished || s.members.isEmpty()) return StoryTurn.Done
@@ -240,9 +263,8 @@ object StoryDirector {
         if (s.hasNarrator) {
             if (!anyText) return StoryTurn.Narrate(StoryTurn.Phase.OPENING)
             if (pendingUserDirections(s).isNotEmpty() && s.nextSpeaker.isEmpty()) return StoryTurn.Narrate(StoryTurn.Phase.DIRECTED)
-            if (s.roundsDone > s.transitions) {
-                return StoryTurn.Narrate(if (s.roundsDone >= s.setup.rounds) StoryTurn.Phase.CLOSING else StoryTurn.Phase.TRANSITION)
-            }
+            if (s.roundsDone > s.transitions) return StoryTurn.Narrate(sceneEndPhase(s))
+            if (s.directed && (s.nextSpeaker == NARRATOR_ID || linesThisRound(s).size >= maxSceneLines(s))) return StoryTurn.Narrate(sceneEndPhase(s))
         } else if (s.roundsDone >= s.setup.rounds) {
             return StoryTurn.Done
         }
@@ -264,13 +286,23 @@ object StoryDirector {
             val (text, ended) = cleanReply(raw, s, null)
             val entries = if (text.isNotBlank()) s.entries + StoryEntry(EntryKind.NARRATION, text = text) else s.entries
             val boundary = turn.phase == StoryTurn.Phase.TRANSITION || turn.phase == StoryTurn.Phase.CLOSING
+            // unter Regie ist die Szene erst mit der Überleitung abgeschlossen (die Runde wird hier gezählt, sonst schon beim letzten Beitrag)
+            val count = boundary && s.roundsDone <= s.transitions
+            val rounds = if (count) s.roundsDone + 1 else s.roundsDone
+            val marked = if (boundary && text.isNotBlank()) entries.dropLast(1) + entries.last().copy(boundary = true) else entries
             s.copy(
-                entries = entries,
-                transitions = if (boundary) s.roundsDone else s.transitions,
+                entries = marked,
+                roundsDone = rounds,
+                roundStart = if (count) marked.size else s.roundStart,
+                transitions = if (boundary) rounds else s.transitions,
+                nextSpeaker = if (s.nextSpeaker == NARRATOR_ID) "" else s.nextSpeaker,
                 finished = turn.phase == StoryTurn.Phase.CLOSING || (ended && turn.phase != StoryTurn.Phase.OPENING),
             )
         }
-        is StoryTurn.Choose -> s.copy(nextSpeaker = parseChoice(raw, s, turn.candidates) ?: fallbackPick(s, turn.candidates))
+        is StoryTurn.Choose -> s.copy(
+            nextSpeaker = parseChoice(raw, s, turn.candidates)
+                ?: fallbackPick(s, turn.candidates.filter { it != NARRATOR_ID && it != lastSpeaker(s) }.ifEmpty { turn.candidates.filter { it != NARRATOR_ID } }),
+        )
         is StoryTurn.Direct -> {
             val text = cleanDirection(raw, s, turn.member)
             s.copy(nextSpeaker = turn.member, entries = s.entries + StoryEntry(EntryKind.DIRECTION, text = text.ifBlank { "…" }, target = turn.member))
@@ -286,6 +318,7 @@ object StoryDirector {
     /** Ein Beitrag einer Figur; schließt die Runde ab, wenn jede Figur dran war (Zähler für den Erzähler und das Ende). */
     fun addLine(s: Story, member: String, text: String): Story {
         val withLine = s.copy(entries = s.entries + StoryEntry(EntryKind.LINE, speaker = member, text = text), nextSpeaker = "")
+        if (s.directed) return withLine // unter Regie endet die Runde mit der Überleitung des Erzählers
         val spoken = linesThisRound(withLine).map { it.speaker }.toSet()
         return if (spoken.size >= s.members.size) withLine.copy(roundsDone = s.roundsDone + 1, roundStart = withLine.entries.size) else withLine
     }
@@ -306,6 +339,11 @@ object StoryDirector {
 
     /** Rundenzähler aus dem Verlauf (nach dem Löschen). Zusammengefasste Runden bleiben gezählt. */
     fun recount(s: Story): Story {
+        if (s.directed) {
+            val last = s.entries.indexOfLast { it.boundary }
+            val rounds = s.entries.count { it.boundary }
+            return s.copy(roundsDone = rounds, roundStart = last + 1, transitions = rounds)
+        }
         var rounds = 0
         var start = 0
         val spoken = mutableSetOf<String>()
@@ -470,7 +508,8 @@ object StoryPrompts {
     fun narrateTask(s: Story, phase: StoryTurn.Phase): String {
         val who = s.firstPersonNarrator?.let { g(s, "Du bist der Erzähler (${it.name}, Ich-Form).", "You are the narrator (${it.name}, first person).") }
             ?: g(s, "Du bist der Erzähler.", "You are the narrator.")
-        val round = g(s, " Runde ${minOf(s.roundsDone + 1, s.setup.rounds)} von ${s.setup.rounds}.", " Round ${minOf(s.roundsDone + 1, s.setup.rounds)} of ${s.setup.rounds}.")
+        val round = if (s.directed) g(s, " Szene ${minOf(s.roundsDone + 2, s.setup.rounds)} von ${s.setup.rounds} beginnt.", " Scene ${minOf(s.roundsDone + 2, s.setup.rounds)} of ${s.setup.rounds} begins.")
+        else g(s, " Runde ${minOf(s.roundsDone + 1, s.setup.rounds)} von ${s.setup.rounds}.", " Round ${minOf(s.roundsDone + 1, s.setup.rounds)} of ${s.setup.rounds}.")
         val noSpeech = g(s, " Lass die Figuren nicht selbst sprechen; das tun sie gleich.", " Do not let the characters speak; they will do so next.")
         val outline = if (s.setup.outline.isNotBlank()) g(s, " Halte dich an den geplanten Verlauf und lenke die Figuren behutsam dorthin zurück, wenn sie abschweifen.",
             " Follow the planned story and gently steer the characters back to it if they stray.") else
@@ -490,9 +529,16 @@ object StoryPrompts {
     }
 
     fun chooseTask(s: Story, pool: List<String>): String {
-        val names = pool.mapNotNull { s.member(it)?.name }.joinToString(", ")
-        return g(s, "Du bist der Erzähler und führst Regie. Welche Figur soll als Nächstes handeln, damit die Geschichte vorankommt? Zur Wahl: $names. Antworte nur mit dem Namen.",
-            "You are the narrator and director. Which character should act next to move the story forward? Choose from: $names. Answer with the name only.")
+        val names = pool.mapNotNull { if (it == StoryDirector.NARRATOR_ID) s.narratorLabel() else s.member(it)?.name }.joinToString(", ")
+        val n = StoryDirector.linesThisRound(s).size
+        val last = s.member(StoryDirector.lastSpeaker(s))?.name
+        val narrator = if (StoryDirector.NARRATOR_ID in pool) g(s, " Wähle „${s.narratorLabel()}“, wenn die Szene ihr Ziel erreicht hat oder ein Szenenwechsel nötig ist.",
+            " Choose \"${s.narratorLabel()}\" when the scene has reached its goal or a change of scene is needed.") else ""
+        val repeat = if (last != null) g(s, " Wähle $last nicht noch einmal, außer $last ist allein in der Szene.", " Do not choose $last again unless $last is alone in the scene.") else ""
+        return g(s, "Du bist der Erzähler und führst Regie. Wer soll als Nächstes handeln, damit die Geschichte vorankommt? Figuren, die gerade nicht in der Szene sind, lässt du aus. " +
+            "In dieser Szene bisher $n Beiträge.$repeat$narrator Zur Wahl: $names. Antworte nur mit dem Namen.",
+            "You are the narrator and director. Who should act next to move the story forward? Leave out characters who are not in the scene right now. " +
+                "Contributions in this scene so far: $n.$repeat$narrator Choose from: $names. Answer with the name only.")
     }
 
     fun directTask(s: Story, member: String): String {
@@ -536,25 +582,25 @@ object StoryPrompts {
     }
 }
 
-/** Export als Markdown, Text oder DOCX; Regie und Sprechernamen wahlweise. */
+/** Export als Markdown, Text, HTML oder DOCX (EPUB baut die App aus dem Markdown); Regie und Sprechernamen wahlweise. */
 object StoryExport {
     private fun line(s: Story, e: StoryEntry, withNames: Boolean, withDirections: Boolean, md: Boolean): String? = when (e.kind) {
         EntryKind.NARRATION -> e.text.trim()
         EntryKind.LINE, EntryKind.USER -> if (withNames) (if (md) "**${s.label(e)}:** " else "${s.label(e)}: ") + e.text.trim() else e.text.trim()
         EntryKind.DIRECTION -> if (withDirections) {
             val text = (if (s.german) "Regie an " else "Direction to ") + (s.member(e.target)?.name ?: e.target) + ": " + e.text.trim()
-            if (md) "_[${text}]_" else "[$text]"
+            if (md) "*[${text}]*" else "[$text]"
         } else null
         EntryKind.USER_DIRECTION -> if (withDirections) {
             val text = (if (s.german) "Regie: " else "Direction: ") + e.text.trim()
-            if (md) "_[${text}]_" else "[$text]"
+            if (md) "*[${text}]*" else "[$text]"
         } else null
     }
 
     private fun castLine(s: Story): String = (if (s.german) "Mit " else "With ") + s.members.joinToString(", ") { it.name }
 
     fun markdown(s: Story, withNames: Boolean = false, withDirections: Boolean = false): String = buildString {
-        append("# ").append(s.title).append("\n\n_").append(castLine(s)).append("_\n\n")
+        append("# ").append(s.title).append("\n\n*").append(castLine(s)).append("*\n\n")
         for (e in s.entries) line(s, e, withNames, withDirections, true)?.let { append(it).append("\n\n") }
     }.trimEnd() + "\n"
 
@@ -562,6 +608,37 @@ object StoryExport {
         append(s.title).append("\n\n").append(castLine(s)).append("\n\n")
         for (e in s.entries) line(s, e, withNames, withDirections, false)?.let { append(it).append("\n\n") }
     }.trimEnd() + "\n"
+
+    private fun esc(t: String) = t.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;")
+
+    /**
+     * Eine eigenständige HTML-Seite. Mit [withNames] stehen Name und Bild ([avatars]: Kennung → `data:`-Adresse) vor jedem Beitrag, sonst liest
+     * sie sich wie ein Buch. Regie grau und kursiv, wenn [withDirections].
+     */
+    fun html(s: Story, withNames: Boolean = false, withDirections: Boolean = false, avatars: Map<String, String> = emptyMap(), languageCode: String = if (s.german) "de" else "en"): String = buildString {
+        append("<!DOCTYPE html>\n<html lang=\"").append(esc(languageCode)).append("\"><head><meta charset=\"utf-8\">")
+        append("<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"><title>").append(esc(s.title)).append("</title><style>")
+        append("body{font-family:Georgia,serif;max-width:42em;margin:2em auto;padding:0 1em;line-height:1.55;color:#222}h1{margin-bottom:.2em}")
+        append(".cast{color:#777;font-style:italic;margin-bottom:2em}.n{font-style:italic}.line{display:flex;gap:.7em;align-items:flex-start}")
+        append(".av{width:2.6em;height:2.6em;border-radius:50%;object-fit:cover;flex:none;margin-top:.9em}.who{font-weight:bold}.dir{color:#888;font-size:.9em;font-style:italic}")
+        append("</style></head><body>\n")
+        append("<h1>").append(esc(s.title)).append("</h1>\n<p class=\"cast\">").append(esc(castLine(s))).append("</p>\n")
+        fun paras(text: String, cls: String? = null) = text.split(Regex("\n+")).filter { it.isNotBlank() }.joinToString("") {
+            "<p" + (if (cls != null) " class=\"$cls\"" else "") + ">" + esc(it.trim()) + "</p>"
+        }
+        for (e in s.entries) {
+            when (e.kind) {
+                EntryKind.NARRATION -> append(paras(e.text, "n")).append("\n")
+                EntryKind.LINE, EntryKind.USER -> if (withNames) {
+                    append("<div class=\"line\">")
+                    avatars[e.speaker]?.takeIf { e.kind == EntryKind.LINE }?.let { append("<img class=\"av\" alt=\"\" src=\"").append(esc(it)).append("\">") }
+                    append("<div><p><span class=\"who\">").append(esc(s.label(e))).append(":</span> ").append(esc(e.text.trim()).replace("\n", "<br>")).append("</p></div></div>\n")
+                } else append(paras(e.text)).append("\n")
+                EntryKind.DIRECTION, EntryKind.USER_DIRECTION -> line(s, e, false, withDirections, false)?.let { append("<p class=\"dir\">").append(esc(it)).append("</p>\n") }
+            }
+        }
+        append("</body></html>\n")
+    }
 
     fun docx(s: Story, withNames: Boolean = false, withDirections: Boolean = false): ByteArray {
         val body = buildString {

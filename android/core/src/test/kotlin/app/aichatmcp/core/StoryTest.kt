@@ -16,7 +16,7 @@ import kotlin.test.assertTrue
 
 /** Ein Modell, das anhand der Aufgabe am Ende des Prompts antwortet; merkt sich alle Anfragen. */
 private class StoryBackend(
-    val choose: (List<String>) -> String = { "Ren" },
+    val choose: (String) -> String = { "Ren" },
     val narration: (String) -> String = { "Der Regen fiel auf die alte Brücke." },
     val line: (String) -> String = { name -> "$name sah auf. „Wir müssen weiter.“" },
     val cancelOnCall: Int = -1,
@@ -31,7 +31,7 @@ private class StoryBackend(
         stops += stop
         val task = messages.last().content.substringAfterLast("AUFGABE: ")
         val answer = when {
-            "Welche Figur" in task -> choose(task.substringAfter("Zur Wahl: ").substringBefore(". Antworte").split(", "))
+            "Wer soll als Nächstes handeln" in task -> choose(task)
             "Regieanweisung" in task -> "Regie: Sprich über die Karte."
             "Fasse BISHER" in task -> "Haruka und Ren trafen sich an der Brücke und fanden eine Karte."
             "Du bist der Erzähler" in task -> narration(task)
@@ -95,19 +95,50 @@ class StoryTest {
     }
 
     @Test
-    fun everyoneSpeaksOncePerRoundEvenWhenTheDirectorChooses() {
-        var s = story(members = listOf(haruka, ren, mia))
+    fun directorChoosesFreelyCanSkipCharactersAndEndsTheScene() {
+        var s = story(members = listOf(haruka, ren, mia), rounds = 3)
         s = StoryDirector.apply(s, StoryTurn.Narrate(StoryTurn.Phase.OPENING), "Nacht.")
+        // vor dem ersten Beitrag: alle Figuren, der Erzähler noch nicht
         assertEquals(StoryTurn.Choose(listOf("haruka", "ren", "mia")), StoryDirector.next(s, big))
         s = StoryDirector.apply(s, StoryTurn.Choose(listOf("haruka", "ren", "mia")), "Ren")
-        assertEquals("ren", s.nextSpeaker)
         s = StoryDirector.apply(s, StoryTurn.Speak("ren"), "Ren lachte.")
-        // Haruka und Mia fehlen noch, zwei Beiträge bleiben: beide stehen zur Wahl, Ren nicht (nicht zweimal hintereinander)
-        assertEquals(StoryTurn.Choose(listOf("haruka", "mia")), StoryDirector.next(s, big))
-        s = StoryDirector.apply(s, StoryTurn.Choose(listOf("haruka", "mia")), "Mia.")
-        s = StoryDirector.apply(s, StoryTurn.Speak("mia"), "Mia staunte.")
-        // nur noch Haruka fehlt: keine Wahl nötig
-        assertEquals(StoryTurn.Speak("haruka"), StoryDirector.next(s, big))
+        val pool = listOf("haruka", "ren", "mia", StoryDirector.NARRATOR_ID)
+        assertEquals(StoryTurn.Choose(pool), StoryDirector.next(s, big))
+        val task = StoryPrompts.chooseTask(s, pool)
+        assertTrue("Zur Wahl: Haruka, Ren, Mia, Erzähler." in task)
+        assertTrue("lässt du aus" in task && "Wähle Ren nicht noch einmal" in task)
+        // Mia wird ausgelassen: Haruka, dann beendet der Erzähler die Szene
+        s = StoryDirector.apply(s, StoryTurn.Choose(pool), "Haruka")
+        s = StoryDirector.apply(s, StoryTurn.Speak("haruka"), "Haruka schwieg.")
+        assertEquals(0, s.roundsDone) // unter Regie zählt die Runde erst mit der Überleitung
+        s = StoryDirector.apply(s, StoryTurn.Choose(pool), "**Erzähler**")
+        assertEquals(StoryDirector.NARRATOR_ID, s.nextSpeaker)
+        assertEquals(StoryTurn.Narrate(StoryTurn.Phase.TRANSITION), StoryDirector.next(s, big))
+        s = StoryDirector.apply(s, StoryTurn.Narrate(StoryTurn.Phase.TRANSITION), "Am Morgen erreichten sie das Dorf.")
+        assertEquals(1, s.roundsDone)
+        assertEquals("", s.nextSpeaker)
+        assertTrue(s.entries.last().boundary)
+        assertTrue(StoryDirector.linesThisRound(s).isEmpty())
+        // derselbe Sprecher darf wieder gewählt werden (z. B. allein in der Szene); ungültige Antwort: nicht der letzte Sprecher
+        s = StoryDirector.apply(s, StoryTurn.Choose(listOf("haruka", "ren", "mia")), "Haruka")
+        assertEquals("haruka", s.nextSpeaker)
+        val fallback = StoryDirector.apply(s.copy(nextSpeaker = ""), StoryTurn.Choose(listOf("haruka", "ren", "mia")), "???")
+        assertTrue(fallback.nextSpeaker != "haruka" && fallback.nextSpeaker != StoryDirector.NARRATOR_ID)
+        // Neuberechnen nach dem Löschen kennt die Szenengrenzen
+        assertEquals(1, StoryDirector.recount(s.copy(roundsDone = 0, transitions = 0)).roundsDone)
+    }
+
+    @Test
+    fun directorMustEndALongScene() {
+        var s = story(rounds = 2)
+        s = StoryDirector.apply(s, StoryTurn.Narrate(StoryTurn.Phase.OPENING), "Nacht.")
+        repeat(StoryDirector.maxSceneLines(s)) { i -> s = StoryDirector.apply(s, StoryTurn.Speak(if (i % 2 == 0) "haruka" else "ren"), "Beitrag $i") }
+        assertEquals(StoryTurn.Narrate(StoryTurn.Phase.TRANSITION), StoryDirector.next(s, big))
+        s = StoryDirector.apply(s, StoryTurn.Narrate(StoryTurn.Phase.TRANSITION), "Weiter.")
+        repeat(2) { i -> s = StoryDirector.apply(s, StoryTurn.Speak(if (i % 2 == 0) "haruka" else "ren"), "B$i") }
+        s = s.copy(nextSpeaker = StoryDirector.NARRATOR_ID)
+        assertEquals(StoryTurn.Narrate(StoryTurn.Phase.CLOSING), StoryDirector.next(s, big)) // die zweite Szene ist die letzte
+        assertTrue(StoryDirector.apply(s, StoryTurn.Narrate(StoryTurn.Phase.CLOSING), "Ende.").finished)
     }
 
     @Test
@@ -275,13 +306,15 @@ class StoryTest {
 
     @Test
     fun fullRunWithNarratorDirectorAndDirections() {
-        val backend = StoryBackend(choose = { pool -> pool.last() })
+        // Regie: zwei Beiträge je Szene (abwechselnd), dann beendet der Erzähler die Szene
+        val backend = StoryBackend(choose = { task -> if ("bisher 2 Beiträge" in task) "Erzähler" else if ("Wähle Haruka nicht" in task) "Ren" else "Haruka" })
         val s = run(story(directions = true, rounds = 2), backend)
         assertTrue(s.finished)
         val kinds = s.entries.map { it.kind }
         assertEquals(EntryKind.NARRATION, kinds.first())
         assertEquals(EntryKind.NARRATION, kinds.last()) // Schluss durch den Erzähler
-        assertEquals(4, kinds.count { it == EntryKind.LINE }) // 2 Runden × 2 Figuren
+        assertEquals(3, kinds.count { it == EntryKind.NARRATION }) // Eröffnung, Überleitung, Schluss
+        assertEquals(4, kinds.count { it == EntryKind.LINE }) // 2 Szenen × 2 Beiträge
         assertEquals(4, kinds.count { it == EntryKind.DIRECTION })
         assertEquals("Sprich über die Karte.", s.entries.first { it.kind == EntryKind.DIRECTION }.text)
         // keine Figur zweimal hintereinander
@@ -294,6 +327,11 @@ class StoryTest {
         assertFalse("Regie" in md)
         assertTrue("Regie an" in StoryExport.markdown(s, withDirections = true))
         assertTrue("**Ren:**" in StoryExport.markdown(s, withNames = true))
+        val html = StoryExport.html(s, withNames = true, avatars = mapOf("ren" to "data:image/png;base64,AAAA"))
+        assertTrue(html.startsWith("<!DOCTYPE html>") && "<span class=\"who\">Ren:</span>" in html && "data:image/png;base64,AAAA" in html)
+        assertFalse("Regie an" in StoryExport.html(s))
+        assertTrue("class=\"dir\"" in StoryExport.html(s, withDirections = true))
+        assertTrue("„Wir müssen weiter.“" in StoryExport.html(s)) // Anführungszeichen bleiben, < > & werden maskiert
     }
 
     @Test

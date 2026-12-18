@@ -152,7 +152,7 @@ class StoryViewModel(app: Application) : AndroidViewModel(app) {
         val personas = d.selected.mapNotNull { persona(it) }
         if (personas.size < 2) return false
         val members = personas.map { p -> StoryMember(p.id, p.name.trim(), d.sheets[p.id] ?: defaultSheet(p), d.thoughts[p.id] ?: false) }
-        val title = d.title.trim().ifEmpty { StoryPrompts.shorten(d.premise.trim().lines().first(), 50).removeSuffix(" …") }
+        val title = d.title.trim().ifEmpty { titleFrom(d.premise) }
         val setup = StorySetup(
             premise = d.premise.trim(), outline = d.outline.trim(), narrator = d.narrator,
             narratorMember = if (d.narrator == NarratorMode.FIRST_PERSON) d.narratorMember.takeIf { it in d.selected } ?: members.first().personaId else "",
@@ -167,6 +167,14 @@ class StoryViewModel(app: Application) : AndroidViewModel(app) {
         refresh()
         refreshContext()
         return true
+    }
+
+    /** Titel aus der Ausgangslage: der erste Satz, bei mehr als 60 Zeichen an einer Wortgrenze gekürzt. */
+    private fun titleFrom(premise: String): String {
+        val first = premise.trim().lines().first().trim().split(Regex("(?<=[.!?])\\s")).first().trim().trimEnd('.')
+        if (first.length <= 60) return first
+        val cut = first.take(60)
+        return cut.substring(0, cut.lastIndexOf(' ').takeIf { it > 20 } ?: 60).trimEnd(',', ';', ' ') + " …"
     }
 
     fun open(id: String) {
@@ -353,7 +361,8 @@ class StoryViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private fun describe(s: Story, turn: StoryTurn): String {
-        val round = tNow("round ${minOf(s.roundsDone + 1, s.setup.rounds)}/${s.setup.rounds}", "Runde ${minOf(s.roundsDone + 1, s.setup.rounds)}/${s.setup.rounds}")
+        val n = "${minOf(s.roundsDone + 1, s.setup.rounds)}/${s.setup.rounds}"
+        val round = if (s.directed) tNow("scene $n", "Szene $n") else tNow("round $n", "Runde $n")
         return when (turn) {
             is StoryTurn.Speak -> tNow("${name(s, turn.member)} is writing ($round)…", "${name(s, turn.member)} schreibt ($round)…")
             is StoryTurn.Narrate -> when (turn.phase) {
@@ -371,11 +380,23 @@ class StoryViewModel(app: Application) : AndroidViewModel(app) {
 
     // --- Export -------------------------------------------------------------------------------------------
 
+    /** Die Bilder der Figuren als `data:`-Adressen (für den HTML-Export mit Namen). */
+    private fun avatarUris(s: Story): Map<String, String> = s.members.mapNotNull { m ->
+        val file = avatarFile(m.personaId)?.takeIf { it.isFile } ?: return@mapNotNull null
+        val mime = when (file.extension.lowercase()) { "png" -> "image/png"; "webp" -> "image/webp"; "gif" -> "image/gif"; else -> "image/jpeg" }
+        runCatching { m.personaId to "data:$mime;base64," + android.util.Base64.encodeToString(file.readBytes(), android.util.Base64.NO_WRAP) }.getOrNull()
+    }.toMap()
+
     fun export(kind: String, names: Boolean, directions: Boolean): ByteArray {
         val s = story ?: return ByteArray(0)
+        val language = app.aichatmcp.core.Speech.languageTag(s.setup.language) ?: if (s.german) "de" else "en"
         return when (kind) {
             "docx" -> StoryExport.docx(s, names, directions)
             "txt" -> StoryExport.plainText(s, names, directions).toByteArray(Charsets.UTF_8)
+            "html" -> StoryExport.html(s, names, directions, if (names) avatarUris(s) else emptyMap(), language.substringBefore('-')).toByteArray(Charsets.UTF_8)
+            "epub" -> java.io.ByteArrayOutputStream().also { out ->
+                app.aichatmcp.translate.Exporters.export(app.aichatmcp.translate.ExportFormat.EPUB, StoryExport.markdown(s, names, directions), s.title, language, out)
+            }.toByteArray()
             else -> StoryExport.markdown(s, names, directions).toByteArray(Charsets.UTF_8)
         }
     }

@@ -10,6 +10,9 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
@@ -102,7 +105,8 @@ private fun StoryList(vm: StoryViewModel, chat: ChatViewModel, onBack: () -> Uni
                         Text(s.title, style = MaterialTheme.typography.titleSmall)
                         Text(
                             s.members.joinToString(", ") { it.name } + " · " +
-                                if (s.finished) t("finished", "fertig") else t("round ${s.roundsDone}/${s.setup.rounds}", "Runde ${s.roundsDone}/${s.setup.rounds}"),
+                                if (s.finished) t("finished", "fertig") else if (s.directed) t("scene ${s.roundsDone}/${s.setup.rounds}", "Szene ${s.roundsDone}/${s.setup.rounds}")
+                                else t("round ${s.roundsDone}/${s.setup.rounds}", "Runde ${s.roundsDone}/${s.setup.rounds}"),
                             style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.outline,
                         )
                     }
@@ -186,11 +190,16 @@ private fun NewStoryForm(vm: StoryViewModel, chat: ChatViewModel, onNewCompanion
         }
     }, raw = true)
     if (d.narrator != NarratorMode.NONE) {
-        SwitchRow(t("Narrator decides who acts next (one short extra call)", "Erzähler bestimmt, wer als Nächstes handelt (ein kurzer Zusatzaufruf)"), d.orchestrate, { vm.draft = vm.draft.copy(orchestrate = it) })
+        SwitchRow(t("Narrator directs: picks who acts next, may leave out characters who are not in the scene, and ends each scene (one short extra call per contribution)",
+            "Erzähler führt Regie: bestimmt, wer als Nächstes handelt, lässt Figuren aus, die gerade nicht in der Szene sind, und beendet jede Szene (ein kurzer Zusatzaufruf je Beitrag)"),
+            d.orchestrate, { vm.draft = vm.draft.copy(orchestrate = it) })
+        if (!d.orchestrate) Text(t("Without directing: the characters take turns, each once per round, and the narrator links the rounds.",
+            "Ohne Regie: Die Figuren sind reihum dran, jede einmal je Runde, und der Erzähler leitet nach jeder Runde über."),
+            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.outline)
         SwitchRow(t("Stage direction before every contribution (extra call; can be hidden later)", "Regieanweisung vor jedem Beitrag (Zusatzaufruf; später ausblendbar)"), d.directions, { vm.draft = vm.draft.copy(directions = it) })
     }
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        TextSetting(t("Rounds", "Runden"), d.rounds, { vm.draft = vm.draft.copy(rounds = it) }, modifier = Modifier.weight(1f), keyboard = KeyboardType.Number)
+        TextSetting(if (d.narrator != NarratorMode.NONE && d.orchestrate) t("Scenes", "Szenen") else t("Rounds", "Runden"), d.rounds, { vm.draft = vm.draft.copy(rounds = it) }, modifier = Modifier.weight(1f), keyboard = KeyboardType.Number)
         val short = tNow("Short (1–3 sentences)", "Kurz (1–3 Sätze)")
         val medium = tNow("Medium (up to 6)", "Mittel (bis 6 Sätze)")
         DropdownField(t("Length", "Länge"), listOf(short, medium), if (d.length == StoryLength.MEDIUM) medium else short,
@@ -248,7 +257,8 @@ private fun StoryView(vm: StoryViewModel, chat: ChatViewModel, story: Story, onB
         }
         HorizontalDivider()
         if (options) Card(Modifier.fillMaxWidth().padding(8.dp)) {
-            Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            // höchstens die halbe Höhe, damit die Geschichte darunter sichtbar bleibt
+            Column(Modifier.heightIn(max = 380.dp).verticalScroll(rememberScrollState()).padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 SwitchRow(t("Show stage directions", "Regieanweisungen anzeigen"), showDirections, { showDirections = it })
                 SwitchRow(t("Read new contributions aloud", "Neue Beiträge vorlesen"), autoRead, { autoRead = it; if (!it) chat.stopSpeaking() })
                 if (!vm.running) StoryModelChoice(vm)
@@ -260,6 +270,8 @@ private fun StoryView(vm: StoryViewModel, chat: ChatViewModel, story: Story, onB
                     OutlinedButton(onClick = { onSave("md", withNames, exportDirections) }) { Text("Markdown…") }
                     OutlinedButton(onClick = { onSave("docx", withNames, exportDirections) }) { Text("DOCX…") }
                     OutlinedButton(onClick = { onSave("txt", withNames, exportDirections) }) { Text(t("Text…", "Text…")) }
+                    OutlinedButton(onClick = { onSave("epub", withNames, exportDirections) }) { Text("EPUB…") }
+                    OutlinedButton(onClick = { onSave("html", withNames, exportDirections) }) { Text("HTML…") }
                 }
             }
         }
@@ -268,6 +280,14 @@ private fun StoryView(vm: StoryViewModel, chat: ChatViewModel, story: Story, onB
             if (vm.error.isNotEmpty()) Text(vm.error, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
         }
         LazyColumn(Modifier.weight(1f).fillMaxWidth(), state = listState, contentPadding = androidx.compose.foundation.layout.PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            if (story.entries.isEmpty() && !vm.running) item {
+                Text(
+                    if (story.hasNarrator) t("Tap Start: the narrator opens the story, then the companions take turns. You can step in at any time below.",
+                        "Tippe auf Starten: Der Erzähler eröffnet die Geschichte, danach sind die Companions am Zug. Unten kannst du jederzeit eingreifen.")
+                    else t("Tap Start: the companions take turns. You can step in at any time below.", "Tippe auf Starten: Die Companions sind abwechselnd am Zug. Unten kannst du jederzeit eingreifen."),
+                    style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.outline,
+                )
+            }
             if (story.summarized > 0 && story.summary.isNotBlank()) item {
                 Text(t("So far (summary for the model): ", "Bisher (Zusammenfassung für das Modell): ") + story.summary,
                     style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.outline)
@@ -302,20 +322,21 @@ private fun StoryView(vm: StoryViewModel, chat: ChatViewModel, story: Story, onB
                     Text(t("The story has reached its end. Continue with an idea (or without: just more rounds)?", "Die Geschichte ist am Ende. Mit einer Idee weitermachen (oder ohne: einfach weitere Runden)?"), style = MaterialTheme.typography.bodySmall)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                         OutlinedTextField(idea, { idea = it }, label = { Text(t("Idea (optional)", "Idee (optional)")) }, modifier = Modifier.weight(1f), maxLines = 3)
-                        OutlinedTextField(more, { more = it }, label = { Text(t("Rounds", "Runden")) }, modifier = Modifier.width(80.dp), singleLine = true)
+                        OutlinedTextField(more, { more = it }, label = { Text(if (story.directed) t("Scenes", "Szenen") else t("Rounds", "Runden")) }, modifier = Modifier.width(96.dp), singleLine = true)
                     }
                     Button(onClick = { vm.continueStory(idea, more.toIntOrNull() ?: 3); idea = "" }) { Text(t("Continue", "Weitermachen")) }
                 }
                 else -> Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                     Button(onClick = { vm.start() }) { Text(if (story.entries.isEmpty()) t("Start", "Starten") else t("Continue", "Weiter")) }
                     OutlinedButton(onClick = { vm.start(single = true) }) { Text(t("One step", "Ein Beitrag")) }
-                    val auto = tNow("Next: automatic", "Nächster: automatisch")
-                    val choices = listOf("" to auto) + story.members.map { it.personaId to tNow("Next: ${it.name}", "Nächster: ${it.name}") }
-                    DropdownField("", choices.map { it.second }, choices.firstOrNull { it.first == story.nextSpeaker }?.second ?: auto,
+                    val auto = tNow("auto", "auto")
+                    val choices = listOf("" to auto) + story.members.map { it.personaId to it.name }
+                    DropdownField(t("Next", "Nächster"), choices.map { it.second }, choices.firstOrNull { it.first == story.nextSpeaker }?.second ?: auto,
                         { c -> vm.setNext(choices.first { it.second == c }.first) }, modifier = Modifier.weight(1f), raw = true)
                 }
             }
-            if (!vm.running) {
+            val ended = story.finished || (!story.hasNarrator && story.roundsDone >= story.setup.rounds)
+            if (!vm.running && !ended) {
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     FilterChip(selected = asDirection, onClick = { asDirection = true }, label = { Text(t("Direction", "Regie")) })
                     FilterChip(selected = !asDirection, onClick = { asDirection = false }, label = { Text(t("Own line", "Eigene Zeile")) })

@@ -263,6 +263,8 @@ private fun RootContent(vm: ChatViewModel) {
     fun storyBytes() = storyVm.export(storySave.first, storySave.second, storySave.third)
     val saveStoryMd = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/markdown")) { uri -> uri?.let { writeBytes(it, storyBytes()) } }
     val saveStoryTxt = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/plain")) { uri -> uri?.let { writeBytes(it, storyBytes()) } }
+    val saveStoryHtml = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/html")) { uri -> uri?.let { writeBytes(it, storyBytes()) } }
+    val saveStoryEpub = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/epub+zip")) { uri -> uri?.let { writeBytes(it, storyBytes()) } }
     val saveStoryDocx = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/vnd.openxmlformats-officedocument.wordprocessingml.document")) { uri ->
         uri?.let { writeBytes(it, storyBytes()) }
     }
@@ -311,6 +313,8 @@ private fun RootContent(vm: ChatViewModel) {
                 when (kind) {
                     "docx" -> saveStoryDocx.launch(storyVm.fileName("docx"))
                     "txt" -> saveStoryTxt.launch(storyVm.fileName("txt"))
+                    "html" -> saveStoryHtml.launch(storyVm.fileName("html"))
+                    "epub" -> saveStoryEpub.launch(storyVm.fileName("epub"))
                     else -> saveStoryMd.launch(storyVm.fileName("md"))
                 }
             },
