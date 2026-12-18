@@ -371,6 +371,35 @@ class SearchServerTest(unittest.TestCase):
         self.assertEqual(len(parse_results(self.PAGE, 2)), 2)
         self.assertTrue(format_results(results).startswith("1. Titel A & Co (https://example.org/a?x=1)\n   Auszug"))
 
+    def test_excerpt_of_best_hit(self):
+        from websearch_server import excerpt, pick_excerpt_result, search
+
+        article = """<html><head><script>var x = "Gojo Satoru Gojo Satoru Gojo Satoru";</script></head><body>
+            <nav><a>Gojo Satoru Home</a> <a>Characters list of the whole series</a></nav>
+            <p>This wiki is maintained by fans of many different anime series and games.</p>
+            <p>Satoru Gojo is a special grade jujutsu sorcerer and a teacher at Tokyo Jujutsu High.</p>
+            <p>He is widely recognized as the strongest jujutsu sorcerer of the modern era.</p>
+            <p>Gojo uses the Limitless technique and the Six Eyes inherited from his clan.</p></body></html>"""
+        self.assertEqual("Satoru Gojo is a special grade jujutsu sorcerer and a teacher at Tokyo Jujutsu High.\n"
+                         "He is widely recognized as the strongest jujutsu sorcerer of the modern era.\n"
+                         "Gojo uses the Limitless technique and the Six Eyes inherited from his clan.",
+                         excerpt(article, "Gojo Satoru jujutsu", budget=400))
+        self.assertLessEqual(len(excerpt(article, "Gojo", budget=60)), 62)
+        # Wikipedia: ">" in Attributen, Fußnoten, Quellenabschnitt; Füllwörter der Frage zählen nicht
+        wiki = """<div data-mw='{"wt":"<ref name=x>{{cite web|title=Gojo Gojo Gojo}}</ref>"}'>x</div>
+            <p>Satoru Gojo is a fictional character from the manga series Jujutsu Kaisen.<sup>[1]</sup>[2]</p>
+            <p>Wer ist das? Er ist es, ist es, ist es, und das ist so, ist ja klar.</p>
+            <h2 id="References">References</h2><p>Gojo Gojo Gojo Satoru Satoru Jujutsu Kaisen citation entry here.</p>"""
+        self.assertEqual("Satoru Gojo is a fictional character from the manga series Jujutsu Kaisen.", excerpt(wiki, "Wer ist Gojo Satoru"))
+        hits = [("Video", "https://www.youtube.com/watch?v=1", ""), ("Blog", "https://blog.example.org/gojo", ""),
+                ("Wiki", "https://jujutsu-kaisen.fandom.com/wiki/Satoru_Gojo", "")]
+        self.assertEqual("Wiki", pick_excerpt_result(hits)[0])
+        self.assertEqual("Blog", pick_excerpt_result(hits[:2])[0])
+        ddg = self.PAGE.replace("https://example.org/b", "https://ja.wikipedia.org/wiki/Gojo")
+        answer = search({"query": "Gojo jujutsu"}, setting=("", False),
+                        get=lambda url, *a, **k: article if "wikipedia" in url else ddg)
+        self.assertIn("Excerpt from Titel B (https://ja.wikipedia.org/wiki/Gojo):\nSatoru Gojo is a special grade", answer)
+
     def test_bot_check_is_reported_not_hidden(self):
         from websearch_server import is_blocked
 
@@ -402,7 +431,8 @@ class SearchServerTest(unittest.TestCase):
         text = search({"query": "Manga news"}, ("http://pc:8888", True), get)
         self.assertTrue(text.startswith("1. Manga News (https://example.org/m)\n   Neu & frisch\n2. Zwei"), text)
         self.assertIn("format=json", calls[0])
-        self.assertEqual(1, len(calls))  # DuckDuckGo nicht gefragt
+        self.assertFalse(any("duckduckgo" in url for url in calls))  # DuckDuckGo nicht gefragt
+        self.assertEqual("https://example.org/m", calls[1])  # nur der Auszug aus dem ersten Treffer
         answer = None
         self.assertIn("Titel A", search({"query": "Manga news"}, ("http://pc:8888", True), get))  # Rückfall
         answer = "<html>403 Forbidden</html>"

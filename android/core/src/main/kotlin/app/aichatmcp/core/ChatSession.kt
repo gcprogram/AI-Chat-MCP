@@ -95,7 +95,8 @@ class ChatSession(var config: Config, var persona: Persona, var registry: ToolRe
                 }
                 val lines = if (m.kind != TOOL_RESULT && i > lastQuestion && isRetryableError(text)) // nur in der laufenden Runde: ältere Fehler blähen den Kontext nicht auf
                      registry.promptLines(toolNames, persona.toolChoices) else emptyList()
-                m = m.copy(content = resultMessage(m.tool, text, m.kind == TOOL_RESULT, config.userName, lines))
+                val question = history.subList(0, i).lastOrNull { it.role == "user" && !it.isTool }?.content.orEmpty()
+                m = m.copy(content = resultMessage(m.tool, text, m.kind == TOOL_RESULT, config.userName, lines, questionText(question), i > lastQuestion))
             } else if (shown.isNotEmpty()) {
                 if (m.role == "user") m = m.copy(content = shown.joinToString("\n") + "\n\n" + m.content)
                 shown.clear()

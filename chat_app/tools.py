@@ -304,7 +304,25 @@ def is_retryable_error(text: str) -> bool:
     return text.startswith(RETRYABLE_PREFIXES)
 
 
-def result_message(tool: str, text: str, ok: bool, user_name: str, tool_lines: list[str] | None = None) -> str:
+def answer_hint(user_name: str, question: str) -> str:
+    """Anweisung unter einem Ergebnis: mit den Fakten daraus antworten statt nur zu sagen, dass es Treffer gibt (wie answerHint)."""
+    q = " ".join(question.split())
+    if len(q) > 300:
+        q = q[:300].rstrip() + " …"
+    return ((f"{user_name} hatte gefragt: „{q}“\n" if q else "") +
+            f"Beantworte das jetzt für {user_name} mit den konkreten Angaben aus diesem Ergebnis (Namen, Titel, Zahlen, Daten, Einzelheiten) "
+            "statt nur zu sagen, dass es Treffer gibt. Steht die Antwort nicht darin, sag das offen und erfinde nichts. "
+            "Antworte in der Sprache des Gesprächs und bleib in deiner Rolle. "
+            "Schreibe keinen neuen Werkzeugaufruf, außer dir fehlt noch eine Information.")
+
+
+def question_text(text: str) -> str:
+    """Die Frage zu einem Ergebnis; ein getippter Aufruf zählt mit seinem Argument."""
+    return CALL_RE.sub(lambda m: (m["args"] or "").replace("|", " ").strip(), text).strip()
+
+
+def result_message(tool: str, text: str, ok: bool, user_name: str, tool_lines: list[str] | None = None, question: str = "",
+                   current: bool = True) -> str:
     """Text der Nachricht, mit der das Werkzeugergebnis an das Modell zurückgegeben wird. tool_lines: die Zeilen der freigeschalteten
     Werkzeuge (wie im Prompt): Bei einem falschen Namen steht die Liste noch einmal ganz unten, wo das kleine Modell sie sieht."""
     if not ok and tool_lines and is_retryable_error(text):
@@ -312,9 +330,8 @@ def result_message(tool: str, text: str, ok: bool, user_name: str, tool_lines: l
                 "Tools you can call (use exactly one of these names):\n" + "\n".join(tool_lines) + "\n"
                 "Write the corrected call now as one line [[mcp:NAME|ARGUMENT]]. Do not apologize and do not explain.")
     if ok:
-        return (f"[Ergebnis von {tool}]\n{text}\n[Ende des Ergebnisses]\n"
-                f"Antworte {user_name} jetzt kurz und in deinen eigenen Worten anhand dieses Ergebnisses. "
-                "Schreibe keinen neuen Werkzeugaufruf, außer dir fehlt noch eine Information.")
+        # alte Runden sind schon beantwortet: ohne Anweisung (spart Kontext)
+        return f"[Ergebnis von {tool}]\n{text}\n[Ende des Ergebnisses]" + ("\n" + answer_hint(user_name, question) if current else "")
     return (f"[Fehler bei {tool}] {text}\n"
             f"Sage {user_name} kurz, dass es nicht geklappt hat, oder versuche den Aufruf im richtigen Format erneut.")
 

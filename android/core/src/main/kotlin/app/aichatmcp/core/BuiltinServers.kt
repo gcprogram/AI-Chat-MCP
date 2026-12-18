@@ -487,7 +487,7 @@ class WebsearchServer(name: String, searxng: String? = null, private val fetcher
         if (searxngBase != null) {
             try {
                 val found = searchSearxng(searxngBase, query, limit)
-                if (found.isNotEmpty()) return formatResults(found)
+                if (found.isNotEmpty()) return formatResults(found) + pageExcerpt(found, query)
                 note = " SearXNG found nothing either."
             } catch (e: ToolError) {
                 note = " ${e.message}"
@@ -497,7 +497,19 @@ class WebsearchServer(name: String, searxng: String? = null, private val fetcher
         val results = parseResults(page, limit)
         if (results.isEmpty() && isBlocked(page)) throw ToolError("The search service asked for a human check (bot protection) and returned no results. Tell the user the web search is currently blocked; do not make up results." + note)
         if (results.isEmpty()) throw ToolError("No results (or the search service rejected the request)." + note)
-        return formatResults(results)
+        return formatResults(results) + pageExcerpt(results, query)
+    }
+
+    /**
+     * Auszug aus dem besten Treffer (Wikipedia/Fandom bevorzugt): Die Schnipsel der Suchmaschine reichen für Fragen zu einer Figur oder Serie
+     * kaum („Read 251 titles…“). Fehler bleiben still, dann gibt es nur die Liste.
+     */
+    private fun pageExcerpt(results: List<Result>, query: String): String {
+        for (hit in excerptCandidates(results).take(TRIES)) { // Fandom u. a. sperren Programme (403): dann der nächste Treffer
+            val text = runCatching { excerpt(fetcher.fetch(hit.url, null), query) }.getOrDefault("")
+            if (text.isNotEmpty()) return "\n\nExcerpt from ${hit.title} (${hit.url}):\n$text"
+        }
+        return ""
     }
 
     private fun searchSearxng(base: String, query: String, limit: Int): List<Result> {
@@ -562,6 +574,72 @@ class WebsearchServer(name: String, searxng: String? = null, private val fetcher
                 val snippet = SNIPPET_RE.find(page.substring(link.range.last + 1, end))
                 Result(clean(link.groups["title"]!!.value), realUrl(link.groups["url"]!!.value), snippet?.let { clean(it.groups["text"]!!.value) }.orEmpty())
             }
+        }
+
+        private val SKIP_HOSTS = listOf("youtube.", "youtu.be", "reddit.", "twitter.", "x.com", "instagram.", "tiktok.", "facebook.", "pinterest.")
+        private val PREFER_HOSTS = listOf("wikipedia.org", "fandom.com", "myanimelist.net", "anilist.co", "wiki")
+        // Attributwerte können ">" enthalten (Wikipedia: Wiki-Quelltext in data-mw), deshalb Tags mit Anführungszeichen lesen
+        private const val ATTRS = "(?:[^>\"']|\"[^\"]*\"|'[^']*')*"
+        private val DROP_BLOCKS = Regex("<(script|style|noscript|nav|header|footer|form|svg|template|textarea|sup)\\b$ATTRS>.*?</\\1\\s*>", setOf(RegexOption.DOT_MATCHES_ALL, RegexOption.IGNORE_CASE))
+        private val BLOCK_TAG = Regex("<(?:/?(?:p|div|li|h[1-6]|tr|td|th|dd|dt|section|article|blockquote|aside|figcaption)|br)\\b$ATTRS>", RegexOption.IGNORE_CASE)
+        private val ANY_TAG = Regex("<[a-zA-Z/!]$ATTRS>")
+        /** Ab hier kommen Quellen und Linklisten, kein Inhalt mehr. */
+        private val END_SECTION = Regex("id=\"(?:References|Notes|Citations|External_links|See_also|Einzelnachweise|Weblinks|Anmerkungen|Literatur)\"", RegexOption.IGNORE_CASE)
+        private val CITE_MARK = Regex("\\[(?:\\d{1,3}|[a-z]|citation needed|Anm\\. \\d+)\\]")
+        private val QUERY_WORD = Regex("[\\p{L}\\p{N}]{3,}")
+        /** Füllwörter von Fragen zählen nicht („Wer ist Ruffy?“: „ist“ stünde sonst in jedem Absatz). */
+        private val STOP_WORDS = setOf("about", "and", "any", "are", "auch", "can", "das", "dem", "den", "der", "des", "did", "die", "does", "ein", "eine", "einen", "einer", "erzähl", "erzähle", "for", "from", "für", "gibt", "has", "have", "her", "his", "how", "ihre", "ist", "mehr", "mich", "mir", "mit", "more", "noch", "oder", "sein", "seine", "sind", "some", "tell", "that", "the", "their", "there", "they", "this", "und", "von", "wann", "war", "waren", "warum", "was", "welche", "welcher", "welches", "wer", "were", "what", "when", "where", "which", "who", "wie", "with", "wo", "you", "your", "über")
+        const val EXCERPT_CHARS = 900
+        /** Höchstens so viel je Absatz: sonst füllt ein langer Handlungsabsatz den ganzen Auszug. */
+        private const val PARAGRAPH_CHARS = 450
+        private const val MIN_PARAGRAPH = 40
+        private const val TRIES = 2
+
+        /** Treffer für den Auszug, in Versuchsreihenfolge: Wikipedia/Fandom u. Ä. zuerst, Video- und Social-Media-Seiten nie. */
+        internal fun excerptCandidates(results: List<Result>): List<Result> {
+            val usable = results.filter { r -> r.url.startsWith("http") && SKIP_HOSTS.none { it in host(r.url) } }
+            return (usable.filter { r -> PREFER_HOSTS.any { it in host(r.url) } } + usable).distinct()
+        }
+
+        internal fun pickExcerptResult(results: List<Result>): Result? = excerptCandidates(results).firstOrNull()
+
+        private fun host(url: String) = url.substringAfter("://").substringBefore('/').lowercase()
+
+        private fun paragraphs(page: String): List<String> {
+            val body = END_SECTION.find(page)?.let { page.substring(0, it.range.first) } ?: page
+            return BLOCK_TAG.split(DROP_BLOCKS.replace(body, " "))
+                .map { clean(CITE_MARK.replace(ANY_TAG.replace(it, ""), "")) }
+                .map { if (it.length > PARAGRAPH_CHARS) it.take(PARAGRAPH_CHARS).substringBeforeLast(' ').trimEnd() + " …" else it }
+                .filter { p -> p.length >= MIN_PARAGRAPH && !p.startsWith("↑") && !p.startsWith("^") && "{{" !in p && "[[" !in p }
+                .distinct()
+        }
+
+        /**
+         * Die Absätze der Seite mit den meisten Suchwörtern, in Seitenreihenfolge, zusammen höchstens [budget] Zeichen. Der erste längere
+         * Absatz (bei Wikis die Zusammenfassung) zählt doppelt.
+         */
+        fun excerpt(page: String, query: String, budget: Int = EXCERPT_CHARS): String {
+            val paragraphs = paragraphs(page)
+            if (paragraphs.isEmpty()) return ""
+            val words = QUERY_WORD.findAll(query.lowercase()).map { it.value }.filter { it !in STOP_WORDS }.toSet()
+            val scores = paragraphs.map { p -> val lower = p.lowercase(); words.count { it in lower } }.toMutableList()
+            val lead = paragraphs.indexOfFirst { it.length >= 80 }
+            if (lead >= 0 && scores[lead] > 0) scores[lead] += 2
+            val order = if (scores.max() == 0) paragraphs.indices.toList()
+            else paragraphs.indices.filter { scores[it] > 0 }.sortedByDescending { scores[it] } // stabil: bei Gleichstand die frühere
+            val chosen = mutableListOf<Int>()
+            var used = 0
+            for (i in order) {
+                if (used >= budget) break
+                chosen += i
+                used += minOf(paragraphs[i].length, budget - used) + 1
+            }
+            var left = budget
+            return chosen.sorted().mapNotNull { i ->
+                if (left <= 0) return@mapNotNull null
+                val p = paragraphs[i]
+                (if (p.length > left) p.take(left).trimEnd() + " …" else p).also { left -= it.length + 1 }
+            }.joinToString("\n")
         }
 
         fun formatResults(results: List<Result>): String =

@@ -3,7 +3,7 @@ import unittest
 from chat_app.config import Config
 from chat_app.persona import Persona
 from chat_app.session import ChatSession
-from chat_app.tools import Param, ToolRegistry, ToolSpec, is_retryable_error, result_message
+from chat_app.tools import Param, ToolRegistry, ToolSpec, is_retryable_error, question_text, result_message
 
 
 def make_session():
@@ -41,8 +41,10 @@ class RetryHelpTest(unittest.TestCase):
         self.assertTrue(is_retryable_error("Es fehlt: text. Richtiges Format: [[mcp:todo-add|<text>]]"))
         self.assertTrue(is_retryable_error("Unbekannte Taste 'P99'. Erlaubt: P1."))
         self.assertFalse(is_retryable_error("Calendar access is not allowed."))
-        self.assertEqual("[Ergebnis von x]\nok\n[Ende des Ergebnisses]\nAntworte Tom jetzt kurz und in deinen eigenen Worten anhand dieses Ergebnisses. "
-                         "Schreibe keinen neuen Werkzeugaufruf, außer dir fehlt noch eine Information.", result_message("x", "ok", True, "Tom"))
+        message = result_message("x", "ok", True, "Tom", question=question_text("[mcp:websearch|Wer ist Gojo?]"))
+        self.assertTrue(message.startswith("[Ergebnis von x]\nok\n[Ende des Ergebnisses]\nTom hatte gefragt: „Wer ist Gojo?“\n"))
+        self.assertIn("konkreten Angaben", message)
+        self.assertNotIn("hatte gefragt", result_message("x", "ok", True, "Tom"))
 
 
 if __name__ == "__main__":

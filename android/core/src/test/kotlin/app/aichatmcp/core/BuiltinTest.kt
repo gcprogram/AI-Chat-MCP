@@ -4,6 +4,7 @@ import kotlinx.serialization.json.JsonObject
 import java.time.LocalDate
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
 
@@ -121,11 +122,45 @@ class BuiltinTest {
         val forms = mutableListOf<Map<String, String>?>()
         val server = WebsearchServer("websearch") { _, form -> forms += form; page }
         assertEquals(3, server.callTool("search", mapOf("query" to "KI Nachrichten", "count" to 3)).first.lines().count { it[0].isDigit() })
-        assertEquals(mapOf("q" to "KI Nachrichten", "kl" to "wt-wt"), forms.single())
+        assertEquals(mapOf("q" to "KI Nachrichten", "kl" to "wt-wt"), forms.first())
         assertTrue(server.callTool("search", mapOf("query" to " ")).second)
         val blocked = WebsearchServer("websearch") { _, _ -> "<div class=\"anomaly-modal\">Unfortunately, bots use DuckDuckGo too.</div>" }
             .callTool("search", mapOf("query" to "Manga news"))
         assertTrue(blocked.second && "bot protection" in blocked.first)
+    }
+
+    @Test
+    fun websearchAddsExcerptOfBestHit() {
+        val article = """<html><head><script>var x = "Gojo Satoru Gojo Satoru Gojo Satoru";</script></head><body>
+            <nav><a>Gojo Satoru Home</a> <a>Characters list of the whole series</a></nav>
+            <p>This wiki is maintained by fans of many different anime series and games.</p>
+            <p>Satoru Gojo is a special grade jujutsu sorcerer and a teacher at Tokyo Jujutsu High.</p>
+            <p>He is widely recognized as the strongest jujutsu sorcerer of the modern era.</p>
+            <p>Gojo uses the Limitless technique and the Six Eyes inherited from his clan.</p></body></html>"""
+        val text = WebsearchServer.excerpt(article, "Gojo Satoru jujutsu", budget = 400)
+        assertEquals("Satoru Gojo is a special grade jujutsu sorcerer and a teacher at Tokyo Jujutsu High.\n" +
+            "He is widely recognized as the strongest jujutsu sorcerer of the modern era.\n" +
+            "Gojo uses the Limitless technique and the Six Eyes inherited from his clan.", text)
+        assertTrue(WebsearchServer.excerpt(article, "Gojo", budget = 60).length <= 62)
+        // Wikipedia: ">" in Attributen, Fußnoten, Quellenabschnitt; Füllwörter der Frage zählen nicht
+        val wiki = """<div data-mw='{"wt":"<ref name=x>{{cite web|title=Gojo Gojo Gojo}}</ref>"}'>x</div>
+            <p>Satoru Gojo is a fictional character from the manga series Jujutsu Kaisen.<sup>[1]</sup>[2]</p>
+            <p>Wer ist das? Er ist es, ist es, ist es, und das ist so, ist ja klar.</p>
+            <h2 id="References">References</h2><p>Gojo Gojo Gojo Satoru Satoru Jujutsu Kaisen citation entry here.</p>"""
+        assertEquals("Satoru Gojo is a fictional character from the manga series Jujutsu Kaisen.", WebsearchServer.excerpt(wiki, "Wer ist Gojo Satoru"))
+        val hits = listOf(
+            WebsearchServer.Result("Video", "https://www.youtube.com/watch?v=1", ""),
+            WebsearchServer.Result("Blog", "https://blog.example.org/gojo", ""),
+            WebsearchServer.Result("Wiki", "https://jujutsu-kaisen.fandom.com/wiki/Satoru_Gojo", ""),
+        )
+        assertEquals("Wiki", WebsearchServer.pickExcerptResult(hits)?.title)
+        assertEquals("Blog", WebsearchServer.pickExcerptResult(hits.take(2))?.title)
+        val ddg = page.replace("https://example.org/b", "https://ja.wikipedia.org/wiki/Gojo")
+        val server = WebsearchServer("websearch") { url, _ -> if ("wikipedia" in url) article else ddg }
+        val answer = server.callTool("search", mapOf("query" to "Gojo jujutsu")).first
+        assertTrue("Excerpt from Titel B (https://ja.wikipedia.org/wiki/Gojo):\nSatoru Gojo is a special grade" in answer, answer)
+        val broken = WebsearchServer("websearch") { url, _ -> if ("example.org/a" in url) throw ToolError("weg") else page }
+        assertFalse("Excerpt" in broken.callTool("search", mapOf("query" to "x")).first) // Fehler: nur die Liste
     }
 
     @Test
@@ -140,7 +175,7 @@ class BuiltinTest {
         val server = WebsearchServer("websearch", "pc:8888/", fetcher)
         val text = server.callTool("search", mapOf("query" to "Manga news")).first
         assertTrue(text.startsWith("1. Manga News (https://example.org/m)\n   Neu & frisch\n2. Zwei"), text)
-        assertEquals(listOf("http://pc:8888/search?q=Manga+news&format=json"), urls)
+        assertEquals(listOf("http://pc:8888/search?q=Manga+news&format=json", "https://example.org/m"), urls) // DuckDuckGo nicht gefragt, nur der Auszug
         answer = null
         assertTrue("Titel A" in server.callTool("search", mapOf("query" to "Manga news")).first) // Rückfall auf DuckDuckGo
         val noJson = WebsearchServer("websearch", "http://pc:8888") { url, _ -> if ("duckduckgo" in url) "<div class=\"anomaly-modal\"></div>" else "<html>403</html>" }

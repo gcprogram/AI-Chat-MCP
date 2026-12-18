@@ -296,19 +296,37 @@ private val RETRYABLE_PREFIXES = listOf("Unbekanntes Werkzeug", "Es fehlt:", "Un
  * (wie im Prompt): Bei einem falschen Namen steht die Liste noch einmal ganz unten, wo das kleine Modell sie sieht. Es erfand sonst
  * "todo-update" statt "todo-add" und entschuldigte sich dann, statt den Aufruf zu korrigieren.
  */
-fun resultMessage(tool: String, text: String, ok: Boolean, userName: String, toolLines: List<String> = emptyList()): String =
+fun resultMessage(
+    tool: String, text: String, ok: Boolean, userName: String, toolLines: List<String> = emptyList(), question: String = "",
+    current: Boolean = true,
+): String =
     if (!ok && toolLines.isNotEmpty() && isRetryableError(text)) {
         "[Error from tool call $tool] $text\n" +
             "Tools you can call (use exactly one of these names):\n" + toolLines.joinToString("\n") + "\n" +
             "Write the corrected call now as one line [[mcp:NAME|ARGUMENT]]. Do not apologize and do not explain."
     } else if (ok) {
-        "[Ergebnis von $tool]\n$text\n[Ende des Ergebnisses]\n" +
-            "Antworte $userName jetzt kurz und in deinen eigenen Worten anhand dieses Ergebnisses. " +
-            "Schreibe keinen neuen Werkzeugaufruf, außer dir fehlt noch eine Information."
+        "[Ergebnis von $tool]\n$text\n[Ende des Ergebnisses]" + (if (current) "\n" + answerHint(userName, question) else "") // alte Runden: schon beantwortet
     } else {
         "[Fehler bei $tool] $text\n" +
             "Sage $userName kurz, dass es nicht geklappt hat, oder versuche den Aufruf im richtigen Format erneut."
     }
+
+/**
+ * Anweisung unter einem Ergebnis. Früher nur „Antworte kurz in deinen eigenen Worten“: das kleine Modell beschrieb dann bloß, DASS es
+ * Treffer gibt („so viele tolle Listen!“), und fragte zurück. Jetzt steht die Frage dabei, und es soll mit den Fakten daraus antworten.
+ */
+internal fun answerHint(userName: String, question: String): String {
+    val q = question.trim().replace(Regex("\\s+"), " ").let { if (it.length > 300) it.take(300).trimEnd() + " …" else it }
+    return (if (q.isNotEmpty()) "$userName hatte gefragt: „$q“\n" else "") +
+        "Beantworte das jetzt für $userName mit den konkreten Angaben aus diesem Ergebnis (Namen, Titel, Zahlen, Daten, Einzelheiten) " +
+        "statt nur zu sagen, dass es Treffer gibt. Steht die Antwort nicht darin, sag das offen und erfinde nichts. " +
+        "Antworte in der Sprache des Gesprächs und bleib in deiner Rolle. " +
+        "Schreibe keinen neuen Werkzeugaufruf, außer dir fehlt noch eine Information."
+}
+
+/** Die Frage zu einem Ergebnis: letzte eigene Nachricht des Nutzers davor; ein getippter Aufruf zählt mit seinem Argument. */
+internal fun questionText(text: String): String =
+    CALL_RE.replace(text) { (it.groups["args"]?.value ?: "").replace('|', ' ').trim() }.trim()
 
 /** Baut einen Server aus einem Eintrag der Konfiguration (Kommando, URL oder eingebaut). */
 fun interface ServerFactory {
