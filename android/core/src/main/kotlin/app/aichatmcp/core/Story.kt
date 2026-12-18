@@ -163,7 +163,7 @@ object StoryDirector {
     const val NARRATOR_ID = "#narrator"
 
     /** Höchstens so viele Beiträge je Szene, wenn der Erzähler Regie führt; danach leitet er auf jeden Fall über (gegen endlose Szenen). */
-    fun maxSceneLines(s: Story): Int = maxOf(4, s.members.size * 3)
+    fun maxSceneLines(s: Story): Int = maxOf(4, s.members.size * 2) // Qwen3.5 9B beendete Szenen nie selbst, 3 je Figur war zu lang
 
     /** Einträge, die das Modell im Verlauf sieht (Regie steht nie darin, sie geht nur in die Aufgabe). */
     fun visible(e: StoryEntry): Boolean = e.kind == EntryKind.NARRATION || e.kind == EntryKind.LINE || e.kind == EntryKind.USER
@@ -381,8 +381,21 @@ object StoryDirector {
         if (cut == 0) text = "" else if (cut > 0) text = lines.take(cut).joinToString("\n")
         val ended = END_RE.containsMatchIn(text)
         text = text.replace(END_RE, "").replace(Regex("[ \t]+\n"), "\n").replace(Regex("\n{3,}"), "\n\n").trim()
-        return text to ended
+        if (s.german) text = germanQuotes(text)
+        return dropFragment(text) to ended
     }
+
+    /** Endet der Text mitten im Satz (Token-Grenze erreicht), wird bis zum letzten Satzende gekürzt; ohne ein solches bleibt er stehen. */
+    fun dropFragment(text: String): String {
+        val t = text.trimEnd()
+        if (t.isEmpty() || t.last() in ".!?…“”\"»«*)’'") return t
+        val end = Regex("[.!?…][“”\"»«*)’']*(?=\\s)").findAll(t).lastOrNull() ?: return t
+        val kept = t.substring(0, end.range.last + 1)
+        return if (kept.length >= 10) kept else t
+    }
+
+    /** „…" → „…“: Modelle öffnen deutsch und schließen mit dem geraden Zeichen (gesehen bei Qwen3.5 9B). */
+    fun germanQuotes(text: String): String = text.replace(Regex("„([^„“\"\n]*)\""), "„$1“")
 
     /** Eine Regieanweisung: eine Zeile, ohne Präfix wie "Regie:". */
     fun cleanDirection(raw: String, s: Story, member: String): String {
@@ -494,9 +507,9 @@ object StoryPrompts {
 
     private fun lengthHint(s: Story, narrator: Boolean): String = when {
         narrator && s.setup.length == StoryLength.MEDIUM -> g(s, "4 bis 8 Sätze", "4 to 8 sentences")
-        narrator -> g(s, "2 bis 4 Sätze", "2 to 4 sentences")
+        narrator -> g(s, "2 bis 4 kurze Sätze", "2 to 4 short sentences")
         s.setup.length == StoryLength.MEDIUM -> g(s, "bis zu 6 Sätze", "up to 6 sentences")
-        else -> g(s, "1 bis 3 Sätze", "1 to 3 sentences")
+        else -> g(s, "1 bis 3 kurze Sätze", "1 to 3 short sentences")
     }
 
     private fun userNotes(s: Story): String {
@@ -532,19 +545,23 @@ object StoryPrompts {
         val names = pool.mapNotNull { if (it == StoryDirector.NARRATOR_ID) s.narratorLabel() else s.member(it)?.name }.joinToString(", ")
         val n = StoryDirector.linesThisRound(s).size
         val last = s.member(StoryDirector.lastSpeaker(s))?.name
-        val narrator = if (StoryDirector.NARRATOR_ID in pool) g(s, " Wähle „${s.narratorLabel()}“, wenn die Szene ihr Ziel erreicht hat oder ein Szenenwechsel nötig ist.",
-            " Choose \"${s.narratorLabel()}\" when the scene has reached its goal or a change of scene is needed.") else ""
+        val narrator = if (StoryDirector.NARRATOR_ID in pool) g(s, " Wähle „${s.narratorLabel()}“, wenn die Szene ihr Ziel erreicht hat oder ein Szenenwechsel nötig ist; eine Szene hat meist 3 bis 6 Beiträge.",
+            " Choose \"${s.narratorLabel()}\" when the scene has reached its goal or a change of scene is needed; a scene usually has 3 to 6 contributions.") else ""
+        val long = if (StoryDirector.NARRATOR_ID in pool && n >= StoryDirector.maxSceneLines(s) - 2)
+            g(s, " Die Szene ist schon lang: wähle jetzt „${s.narratorLabel()}“, wenn nichts Wichtiges mehr fehlt.", " The scene is already long: choose \"${s.narratorLabel()}\" now unless something important is missing.") else ""
         val repeat = if (last != null) g(s, " Wähle $last nicht noch einmal, außer $last ist allein in der Szene.", " Do not choose $last again unless $last is alone in the scene.") else ""
         return g(s, "Du bist der Erzähler und führst Regie. Wer soll als Nächstes handeln, damit die Geschichte vorankommt? Figuren, die gerade nicht in der Szene sind, lässt du aus. " +
-            "In dieser Szene bisher $n Beiträge.$repeat$narrator Zur Wahl: $names. Antworte nur mit dem Namen.",
+            "In dieser Szene bisher $n Beiträge.$repeat$narrator$long Zur Wahl: $names. Antworte nur mit dem Namen.",
             "You are the narrator and director. Who should act next to move the story forward? Leave out characters who are not in the scene right now. " +
-                "Contributions in this scene so far: $n.$repeat$narrator Choose from: $names. Answer with the name only.")
+                "Contributions in this scene so far: $n.$repeat$narrator$long Choose from: $names. Answer with the name only.")
     }
 
     fun directTask(s: Story, member: String): String {
         val name = s.member(member)?.name ?: member
-        return g(s, "Du bist der Erzähler und führst Regie. Gib $name eine kurze Regieanweisung (ein Satz, Befehlsform), was $name jetzt tun oder sagen soll, damit die Geschichte zur Ausgangslage passt und vorankommt. Schreibe nur die Anweisung.",
-            "You are the narrator and director. Give $name a short stage direction (one sentence, imperative) of what $name should do or say now so the story fits the premise and moves forward. Write only the direction.") + userNotes(s)
+        return g(s, "Du bist der Erzähler und führst Regie. Gib $name eine kurze Regieanweisung (ein Satz, höchstens 20 Wörter, Befehlsform, $name mit du angesprochen): " +
+            "was $name in der Geschichte jetzt tut oder sagt, damit sie zur Ausgangslage passt und vorankommt. Keine Frage, nichts übers Schreiben. Schreibe nur die Anweisung.",
+            "You are the narrator and director. Give $name a short stage direction (one sentence, at most 20 words, imperative, addressing $name as you): " +
+                "what $name does or says in the story now so it fits the premise and moves forward. No question, nothing about writing. Write only the direction.") + userNotes(s)
     }
 
     fun speakTask(s: Story, member: String): String {

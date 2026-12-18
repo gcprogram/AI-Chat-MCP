@@ -225,6 +225,21 @@ class StoryTest {
     }
 
     @Test
+    fun germanQuotesAreClosedProperly() {
+        val s = story()
+        assertEquals("Ren sagte: „Komm mit.“ Dann „Jetzt!“", StoryDirector.cleanReply("Ren sagte: „Komm mit.\" Dann „Jetzt!“", s, "ren").first)
+        assertEquals("He said \"go\".", StoryDirector.cleanReply("He said \"go\".", s, "ren").first)
+    }
+
+    @Test
+    fun unfinishedSentenceAtTheTokenLimitIsDropped() {
+        val s = story()
+        assertEquals("Mia nickte. „Komm.“", StoryDirector.cleanReply("Mia nickte. „Komm.“ Dann zeigte sie dem Dieb, dass er sofort in den", s, "mia").first)
+        assertEquals("Mia nickte und", StoryDirector.cleanReply("Mia nickte und", s, "mia").first) // kein Satzende davor: bleibt
+        assertEquals("Er lief. *Schnell weg.*", StoryDirector.cleanReply("Er lief. *Schnell weg.*", s, "ren").first)
+    }
+
+    @Test
     fun sheetFromPersonaIsThirdPersonAndShort() {
         val p = Persona(name = "Haruka", description = "Du bist Haruka, eine stille Schwertkämpferin. Sie wuchs in Kyoto auf.", personality = "Misstrauisch, loyal.")
         assertEquals("eine stille Schwertkämpferin. Sie wuchs in Kyoto auf. Misstrauisch, loyal.", StoryPrompts.sheetOf(p, "Tom"))
