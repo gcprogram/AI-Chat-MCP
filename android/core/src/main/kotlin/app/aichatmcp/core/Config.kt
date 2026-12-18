@@ -105,8 +105,15 @@ data class Config(
     val provider: String = "",
     /** Im Chatfenster das Bild des Companions als Hintergrund zeigen (abgedunkelt, damit der Text lesbar bleibt). */
     @SerialName("chat_background") val chatBackground: Boolean = true,
+    /** Antwortvorschläge über der Eingabe: [SUGGEST_OFF], [SUGGEST_BUTTON] (Glühbirne) oder [SUGGEST_AUTO] (still nach jeder Antwort, nur mit Server). */
+    @SerialName("suggest_replies") val suggestReplies: String = SUGGEST_AUTO,
+    /** Die Eingabetaste der Tastatur sendet (statt einer neuen Zeile). */
+    @SerialName("enter_sends") val enterSends: Boolean = false,
+    /** Die Tastatur im Chat bitten, nichts zu lernen (Inkognito, IME_FLAG_NO_PERSONALIZED_LEARNING). */
+    @SerialName("private_keyboard") val privateKeyboard: Boolean = false,
 ) {
     fun sanitize(): Config = copy(
+        suggestReplies = suggestReplies.takeIf { it == SUGGEST_OFF || it == SUGGEST_BUTTON } ?: SUGGEST_AUTO,
         baseUrl = baseUrl.trim().trimEnd('/').ifEmpty { "http://127.0.0.1:1234/v1" },
         caPem = caPem.trim(),
         userName = userName.trim().ifEmpty { "Nutzer" },

@@ -141,6 +141,9 @@ import app.aichatmcp.core.SoloState
 import app.aichatmcp.core.RoleplaySetup
 import app.aichatmcp.core.StreamEvent
 import app.aichatmcp.core.ThinkSplitter
+import app.aichatmcp.core.ReplySuggestions
+import app.aichatmcp.core.SUGGEST_AUTO
+import app.aichatmcp.core.SUGGEST_OFF
 import app.aichatmcp.core.ReportText
 import app.aichatmcp.core.DirStore
 import app.aichatmcp.core.StoredFile
@@ -294,6 +297,17 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
     var contextLabel by mutableStateOf("")
         private set
     var input by mutableStateOf("")
+        private set
+    /** Antwortvorschläge zur letzten Antwort (Glühbirne); leer = keine. */
+    var suggestions by mutableStateOf<List<String>>(emptyList())
+        private set
+    var suggesting by mutableStateOf(false)
+        private set
+    /** Die Vorschläge stehen über der Eingabe. */
+    var showSuggestions by mutableStateOf(false)
+        private set
+    private var suggestJob: Job? = null
+    private var suggestToken: CancelToken? = null
     var pendingConfirm by mutableStateOf<PendingConfirm?>(null)
         private set
     var tools by mutableStateOf(ToolsState())
@@ -411,6 +425,7 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Zeichnet Begrüßung und Verlauf neu (Companion-Wechsel, neuer Chat, geladener Chat). */
     private fun renderHistory() {
+        clearSuggestions()
         dismissDoc()
         messages.clear()
         live = null
@@ -438,9 +453,100 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /** Eingabe aus dem Textfeld: Wer selbst tippt, braucht keine Vorschläge mehr; eine laufende Erzeugung wird abgebrochen. */
+    fun updateInput(text: String) {
+        if (text != input) cancelSuggestionWork()
+        input = text
+    }
+
+    // --- Antwortvorschläge ---------------------------------------------------------------------------------
+
+    /** Glühbirne: Vorschläge zeigen oder ausblenden; gibt es noch keine, werden sie jetzt erzeugt (auch mit dem Modell auf dem Handy). */
+    fun toggleSuggestions() {
+        if (showSuggestions) {
+            showSuggestions = false
+            return
+        }
+        showSuggestions = true
+        if (suggestions.isEmpty() && !suggesting) requestSuggestions()
+    }
+
+    /** Ein Vorschlag kommt ins Eingabefeld (dort noch änderbar), gesendet wird wie sonst. */
+    fun useSuggestion(text: String) {
+        input = text
+        showSuggestions = false
+    }
+
+    private fun clearSuggestions() {
+        cancelSuggestionWork()
+        suggestions = emptyList()
+        showSuggestions = false
+    }
+
+    private fun cancelSuggestionWork() {
+        if (!suggesting) return
+        suggestToken?.stop()
+        suggestToken?.cancel()
+        suggestJob?.cancel()
+        suggesting = false
+        if (suggestions.isEmpty()) showSuggestions = false
+    }
+
+    /** Nach einer Antwort: im Modus "automatisch" still erzeugen, aber nur mit einem Server (das Modell auf dem Handy bremste sonst die nächste Anfrage). */
+    private fun suggestAfterReply() {
+        if (config.suggestReplies != SUGGEST_AUTO || config.backend == BACKEND_LOCAL || userStopped) return
+        if (roleplay?.setup?.solo == true) return // im Solo-Abenteuer gibt es eigene Entscheidungen
+        if (session.history.lastOrNull()?.role != "assistant") return
+        requestSuggestions()
+    }
+
+    private fun requestSuggestions() {
+        if (config.suggestReplies == SUGGEST_OFF || streaming || suggesting) return
+        val cfg = effectiveConfig(config)
+        if (cfg.backend == BACKEND_LOCAL && cfg.localModel.isEmpty()) return
+        if (cfg.backend != BACKEND_LOCAL && cfg.model.isEmpty()) return
+        val history = buildList {
+            if (persona.greeting.isNotEmpty()) add(Message("assistant", persona.fill(persona.greeting, config.userName)))
+            addAll(session.history)
+        }
+        if (history.none { it.role == "assistant" }) return
+        val prompt = ReplySuggestions.prompt(history, persona.name, persona.description, config.userName, persona.language)
+        val token = CancelToken()
+        suggestToken = token
+        suggesting = true
+        suggestJob = viewModelScope.launch {
+            try {
+                val raw = withContext(Dispatchers.IO) {
+                    runCatching {
+                        val backend = if (cfg.backend == BACKEND_LOCAL) localLlm.backend(cfg) else Providers.client(cfg.baseUrl, cfg.apiKey, cfg.caPem)
+                        val splitter = ThinkSplitter()
+                        val out = StringBuilder()
+                        backend.streamChat(cfg.model, prompt, 0.8, ReplySuggestions.MAX_TOKENS, emptyList(), token, emptyMap()).collect { event ->
+                            if (event is StreamEvent.Content) splitter.feed(event.text).filter { !it.reasoning }.forEach { out.append(it.text) }
+                        }
+                        out.toString()
+                    }.getOrNull()
+                }
+                if (token.cancelled || token.stopped || suggestToken !== token) return@launch
+                val parsed = ReplySuggestions.parse(raw.orEmpty(), persona.name)
+                suggestions = parsed
+                if (parsed.isEmpty() && showSuggestions) {
+                    showSuggestions = false
+                    status = tNow("No suggestions came back.", "Es kamen keine Vorschläge.")
+                }
+            } finally {
+                if (suggestToken === token) {
+                    suggesting = false
+                    suggestToken = null
+                }
+            }
+        }
+    }
+
     fun send() {
         val text = input.trim()
         if (streaming || text.isEmpty()) return
+        clearSuggestions()
         // Schlüsselwörter in der Eingabe lösen das Werkzeug direkt aus; das Modell wird dann nicht gefragt (Entlastung, deterministisch)
         if (config.keywordsEnabled && !keywordRules().isEmpty && keywordRules().match(text).isNotEmpty()) {
             input = ""
@@ -484,6 +590,7 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
                 saveChat()
                 updateContext()
                 afterRoleplayTurn()
+                suggestAfterReply()
             }
         }
     }

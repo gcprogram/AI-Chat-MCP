@@ -15,6 +15,9 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.Switch
 import androidx.compose.runtime.saveable.rememberSaveable
 import app.aichatmcp.core.LANGUAGE_DE
+import app.aichatmcp.core.SUGGEST_AUTO
+import app.aichatmcp.core.SUGGEST_BUTTON
+import app.aichatmcp.core.SUGGEST_OFF
 import app.aichatmcp.core.LANGUAGE_EN
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -61,6 +64,9 @@ fun SettingsScreen(
     var speakReplies by remember { mutableStateOf(c.speakReplies) }
     var voiceAutoSend by remember { mutableStateOf(c.voiceAutoSend) }
     var chatBackground by remember { mutableStateOf(c.chatBackground) }
+    var suggestReplies by remember { mutableStateOf(c.suggestReplies) }
+    var enterSends by remember { mutableStateOf(c.enterSends) }
+    var privateKeyboard by remember { mutableStateOf(c.privateKeyboard) }
     var speechOnline by remember { mutableStateOf(c.speechOnline) }
     var speechEngine by remember { mutableStateOf(c.speechEngine) }
     var whisperModel by remember { mutableStateOf(c.whisperModel) }
@@ -101,7 +107,7 @@ fun SettingsScreen(
                         frequencyPenalty = frequency.toDoubleOrNull() ?: c.frequencyPenalty,
                         presencePenalty = presence.toDoubleOrNull() ?: c.presencePenalty,
                         repeatPenalty = repeat.toDoubleOrNull() ?: c.repeatPenalty,
-                        confirmTools = confirmTools, chatBackground = chatBackground, speakReplies = speakReplies, voiceAutoSend = voiceAutoSend, speechOnline = speechOnline, keywordsEnabled = keywordsEnabled, dialogueJudge = dialogueJudge,
+                        confirmTools = confirmTools, chatBackground = chatBackground, suggestReplies = suggestReplies, enterSends = enterSends, privateKeyboard = privateKeyboard, speakReplies = speakReplies, voiceAutoSend = voiceAutoSend, speechOnline = speechOnline, keywordsEnabled = keywordsEnabled, dialogueJudge = dialogueJudge,
                         dailyReminder = dailyReminder, catchMessages = catchMessages, roleplayTurns = roleplayTurns.toIntOrNull() ?: c.roleplayTurns, dailyReminderTime = dailyReminderTime.trim(), speechEngine = speechEngine, whisperModel = whisperModel, whisperLanguage = whisperLanguage.trim().lowercase(),
                         speechRate = speechRate.toDoubleOrNull() ?: c.speechRate, defaultVoices = defaultVoices, dialogueVoices = dialogueVoices,
                         piperNoise = piperNoise.toDoubleOrNull() ?: c.piperNoise,
@@ -167,6 +173,34 @@ fun SettingsScreen(
                 Text(t("Show the companion’s picture as the chat background", "Bild des Companions als Hintergrund im Chat"), modifier = Modifier.weight(1f))
                 Switch(checked = chatBackground, onCheckedChange = { chatBackground = it })
             }
+            val suggestLabels = listOf(
+                SUGGEST_OFF to t("Off", "Aus"),
+                SUGGEST_BUTTON to t("When I tap the light bulb", "Erst beim Tippen auf die Glühbirne"),
+                SUGGEST_AUTO to t("Automatically after each reply", "Automatisch nach jeder Antwort"),
+            )
+            DropdownField(
+                t("Reply suggestions (💡)", "Antwortvorschläge (💡)"), suggestLabels.map { it.second },
+                suggestLabels.firstOrNull { it.first == suggestReplies }?.second.orEmpty(),
+                { label -> suggestLabels.firstOrNull { it.second == label }?.let { suggestReplies = it.first } },
+            )
+            Text(
+                t("The model suggests three short replies you can pick instead of typing; a tap puts one into the input field. \"Automatically\" asks the server after each reply; a model on the phone only works when you tap the bulb, so your next message is not slowed down.",
+                    "Das Modell schlägt drei kurze Antworten vor, die du wählen kannst statt zu tippen; ein Tipp setzt sie ins Eingabefeld. „Automatisch“ fragt den Server nach jeder Antwort; ein Modell auf dem Handy rechnet nur beim Tippen auf die Glühbirne, damit deine nächste Nachricht nicht warten muss."),
+                style = MaterialTheme.typography.bodySmall,
+            )
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text(t("Enter key on the keyboard sends", "Eingabetaste der Tastatur sendet"), modifier = Modifier.weight(1f))
+                Switch(checked = enterSends, onCheckedChange = { enterSends = it })
+            }
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text(t("Keyboard should not learn from the chat", "Tastatur soll aus dem Chat nichts lernen"), modifier = Modifier.weight(1f))
+                Switch(checked = privateKeyboard, onCheckedChange = { privateKeyboard = it })
+            }
+            Text(
+                t("Asks the keyboard not to store words or suggestions from the chat (Android standard; Gboard switches to incognito). Whether a keyboard honours it is up to the keyboard. Which keyboard is used can only be chosen in the Android settings.",
+                    "Bittet die Tastatur, Wörter und Vorschläge aus dem Chat nicht zu speichern (Android-Standard; Gboard schaltet auf Inkognito). Ob sich eine Tastatur daran hält, entscheidet sie selbst. Welche Tastatur benutzt wird, lässt sich nur in den Android-Einstellungen wählen."),
+                style = MaterialTheme.typography.bodySmall,
+            )
             NumberSetting("Temperatur", temperature) { temperature = it }
             NumberSetting("Max. Antwort-Tokens", maxReply) { maxReply = it }
             NumberSetting("Kontext-Tokens (Fenster des Modells)", contextTokens) { contextTokens = it }

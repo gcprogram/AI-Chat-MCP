@@ -19,7 +19,21 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.SuggestionChip
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.ExperimentalComposeUiApi
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.platform.InterceptPlatformTextInput
+import androidx.compose.ui.platform.PlatformTextInputInterceptor
+import androidx.compose.ui.platform.PlatformTextInputMethodRequest
+import androidx.compose.ui.text.input.ImeAction
+import android.view.inputmethod.EditorInfo
+import android.view.inputmethod.InputConnection
+import app.aichatmcp.core.SUGGEST_OFF
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -130,12 +144,20 @@ fun ChatScreen(
             Text(vm.status, style = MaterialTheme.typography.bodySmall, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
             Text(vm.contextLabel, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(start = 8.dp))
         }
+        if (vm.showSuggestions) SuggestionRow(vm)
         Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 6.dp), verticalAlignment = Alignment.Bottom) {
-            OutlinedTextField(
-                value = vm.input, onValueChange = { vm.input = it }, modifier = Modifier.weight(1f),
-                placeholder = { Text("Nachricht") }, maxLines = 4,
-                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
-            )
+            Box(Modifier.weight(1f)) { PrivateKeyboard(vm.config.privateKeyboard) {
+                OutlinedTextField(
+                    value = vm.input, onValueChange = vm::updateInput, modifier = Modifier.fillMaxWidth(),
+                    placeholder = { Text("Nachricht") }, maxLines = 4,
+                    trailingIcon = if (vm.config.suggestReplies == SUGGEST_OFF) null else ({ SuggestionBulb(vm) }),
+                    keyboardOptions = KeyboardOptions(
+                        capitalization = KeyboardCapitalization.Sentences,
+                        imeAction = if (vm.config.enterSends) ImeAction.Send else ImeAction.Default,
+                    ),
+                    keyboardActions = KeyboardActions(onSend = { if (!vm.streaming) vm.send() }),
+                )
+            } }
             Spacer(Modifier.padding(4.dp))
             OutlinedButton(onClick = onUpload, enabled = !vm.streaming && !vm.docBusy, contentPadding = PaddingValues(horizontal = 12.dp)) {
                 Text(if (vm.docBusy) "…" else "📎")
@@ -453,3 +475,51 @@ private fun LiveItem(live: ChatEvent.Live, personaName: String) {
         }
     }
 }
+
+/** Glühbirne im Eingabefeld: leuchtet, wenn Vorschläge bereitliegen; "…" während sie entstehen. */
+@Composable
+private fun SuggestionBulb(vm: ChatViewModel) {
+    val ready = vm.suggestions.isNotEmpty()
+    IconButton(onClick = vm::toggleSuggestions, enabled = !vm.streaming) {
+        if (vm.suggesting && !ready) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+        else Text("💡", fontSize = 18.sp, modifier = Modifier.alpha(if (ready || vm.showSuggestions) 1f else 0.4f))
+    }
+}
+
+/** Die Vorschläge über der Eingabe; ein Tipp setzt den Text ins Feld. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun SuggestionRow(vm: ChatViewModel) {
+    FlowRow(Modifier.fillMaxWidth().padding(horizontal = 10.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        if (vm.suggestions.isEmpty()) {
+            Text(t("Thinking of replies…", "Vorschläge entstehen…"), style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(vertical = 8.dp))
+        }
+        vm.suggestions.forEach { text ->
+            SuggestionChip(onClick = { vm.useSuggestion(text) }, label = { Text(text, maxLines = 3) })
+        }
+    }
+}
+
+/**
+ * Bittet die Tastatur, aus dieser Eingabe nichts zu lernen (Android-Standard IME_FLAG_NO_PERSONALIZED_LEARNING; Gboard schaltet dann auf Inkognito).
+ * Ob sich eine Tastatur daran hält, entscheidet sie selbst.
+ */
+@OptIn(ExperimentalComposeUiApi::class)
+@Composable
+private fun PrivateKeyboard(enabled: Boolean, content: @Composable () -> Unit) {
+    val on by rememberUpdatedState(enabled)
+    val interceptor = remember {
+        PlatformTextInputInterceptor { request, next ->
+            if (!on) return@PlatformTextInputInterceptor next.startInputMethod(request)
+            next.startInputMethod(object : PlatformTextInputMethodRequest {
+                override fun createInputConnection(outAttributes: EditorInfo): InputConnection {
+                    val connection = request.createInputConnection(outAttributes)
+                    outAttributes.imeOptions = outAttributes.imeOptions or EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING
+                    return connection
+                }
+            })
+        }
+    }
+    InterceptPlatformTextInput(interceptor, content)
+}
+
