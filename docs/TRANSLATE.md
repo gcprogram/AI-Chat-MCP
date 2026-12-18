@@ -174,6 +174,9 @@ Gescannte Dokumente (PDF aus Bildseiten, EPUB/DOCX mit Seitenbildern, JPG/PNG, O
 
 - **Merkliste des Besitzers:** durchsuchbares PDF (Scan mit unsichtbarer Textebene) als Export der Texterkennung; zuerst in AI-Translator, dann hier.
 - OCR: Bildordner werden seit 18.12. nach gedruckter Seitenzahl sortiert (`OcrLayout.pageOrder`, `OcrImage.pageNumberBoxes`, `OcrDocuments.recognizeImages`; Seiten ohne Zahl in die nächste freie Nummer).
+- OCR: Tesseract4Android liest Ziffern im Seitenzusammenhang manchmal falsch („3. Kapitel“ → „5. Kapitel“, Seitenzahl 63 → 65). Seitenzahl-Ausschnitte
+  laufen mit `PSM_SINGLE_WORD`; Zeilen mit Ziffern werden mit `PSM_SINGLE_LINE` einzeln nachgelesen (`OcrEngine.rereadDigits`), übernommen nur Ziffern an
+  gleicher Stelle (`OcrLayout.fixDigits`, Test in `OcrLayoutTest`). Geprüft in der Translator-App im Emulator; hier nur kompiliert und Kern-Tests.
 - OCR: gewölbte Seiten werden seit 17.12. entzerrt (`OcrDewarp.kt`, Gegenstück `translator/dewarp.py`; Engine misst je Seite und rückt auch Vorschau/Abbildungsbild gerade). Perspektive bleibt offen. Initialen werden neu erkannt (`OcrLayout.findInitials/applyInitial`, `setRectangle`).
 - **Schnellerer Start des Mitlesens:** der erste Abschnitt ist 3.300 Zeichen groß, das Vorlesen beginnt erst nach 2 bis 3 Minuten. Ein kleiner erster Abschnitt (z. B. 800 Zeichen)
   würde das auf unter eine Minute drücken.
