@@ -2,6 +2,8 @@ package app.aichatmcp.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -158,15 +160,20 @@ fun ChatScreen(
                     keyboardActions = KeyboardActions(onSend = { if (!vm.streaming) vm.send() }),
                 )
             } }
-            Spacer(Modifier.padding(4.dp))
-            OutlinedButton(onClick = onUpload, enabled = !vm.streaming && !vm.docBusy, contentPadding = PaddingValues(horizontal = 12.dp)) {
-                Text(if (vm.docBusy) "…" else "📎")
+            Spacer(Modifier.width(6.dp))
+            // Büroklammer und Mikrofon über dem Senden-Knopf: so bleibt dem Nachrichtenfeld die Breite
+            Column(Modifier.width(IntrinsicSize.Max), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    OutlinedButton(onClick = onUpload, enabled = !vm.streaming && !vm.docBusy, contentPadding = PaddingValues(horizontal = 10.dp),
+                        modifier = Modifier.weight(1f)) {
+                        Text(if (vm.docBusy) "…" else "📎")
+                    }
+                    OutlinedButton(onClick = onMic, enabled = !vm.streaming && !vm.recognizing, contentPadding = PaddingValues(horizontal = 10.dp),
+                        modifier = Modifier.weight(1f)) { Text(if (vm.listening) "■" else "🎤") }
+                }
+                if (vm.streaming) Button(onClick = vm::stop, modifier = Modifier.fillMaxWidth()) { Text("Stopp") }
+                else Button(onClick = vm::send, enabled = vm.input.isNotBlank(), modifier = Modifier.fillMaxWidth()) { Text("Senden") }
             }
-            Spacer(Modifier.padding(2.dp))
-            OutlinedButton(onClick = onMic, enabled = !vm.streaming && !vm.recognizing, contentPadding = PaddingValues(horizontal = 12.dp)) { Text(if (vm.listening) "■" else "🎤") }
-            Spacer(Modifier.padding(2.dp))
-            if (vm.streaming) Button(onClick = vm::stop) { Text("Stopp") }
-            else Button(onClick = vm::send, enabled = vm.input.isNotBlank()) { Text("Senden") }
         }
     }
     VoicePromptDialog(vm)
