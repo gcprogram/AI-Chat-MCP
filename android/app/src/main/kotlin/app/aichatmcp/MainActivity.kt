@@ -38,6 +38,7 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.viewmodel.compose.viewModel
 import app.aichatmcp.core.ChatLog
 import app.aichatmcp.ui.BookScreen
+import app.aichatmcp.ui.StoryScreen
 import app.aichatmcp.ui.PlayScreen
 import app.aichatmcp.ui.ReadScreen
 import app.aichatmcp.ui.ChatScreen
@@ -93,6 +94,8 @@ private fun RootContent(vm: ChatViewModel) {
     var screen by remember { mutableStateOf(if (vm.config.onboardingDone) Screen.CHAT else Screen.INTRO) }
     // Der Companion-Editor ist vom Chat (Menü ⋮) und von der Übersicht aus erreichbar; "Zurück" führt dorthin zurück, woher man kam
     var companionsBack by remember { mutableStateOf(Screen.GALLERY) }
+    // Aus der gemeinsamen Geschichte: der Editor öffnet mit einem leeren Formular für einen neuen Companion
+    var companionsNew by remember { mutableStateOf(false) }
     // Die Einstellungen (Setup) führen beim Speichern und mit "Zurück" auf die Karte zurück, von der aus sie geöffnet wurden (z. B. Vorlesen)
     var settingsBack by remember { mutableStateOf(Screen.CHAT) }
     BackHandler(enabled = screen != Screen.CHAT && screen != Screen.INTRO) {
@@ -100,6 +103,7 @@ private fun RootContent(vm: ChatViewModel) {
             Screen.MODELS, Screen.TOOLS -> Screen.SETTINGS
             Screen.COMPANIONS -> companionsBack
             Screen.SETTINGS -> settingsBack
+            Screen.STORY -> Screen.BOOK
             else -> Screen.CHAT
         }
     }
@@ -218,6 +222,7 @@ private fun RootContent(vm: ChatViewModel) {
     }
 
     val bookVm: BookViewModel = viewModel()
+    val storyVm: StoryViewModel = viewModel()
     val translateVm: TranslateViewModel = viewModel()
     val pickTranslateFile = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> uri?.let(translateVm::selectFile) }
     val translateExports = ExportFormat.entries.associateWith { format ->
@@ -254,6 +259,14 @@ private fun RootContent(vm: ChatViewModel) {
         uri?.let { writeBytes(it, bookVm.docx(bookSave)) }
     }
 
+    var storySave by remember { mutableStateOf(Triple("md", false, false)) }
+    fun storyBytes() = storyVm.export(storySave.first, storySave.second, storySave.third)
+    val saveStoryMd = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/markdown")) { uri -> uri?.let { writeBytes(it, storyBytes()) } }
+    val saveStoryTxt = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/plain")) { uri -> uri?.let { writeBytes(it, storyBytes()) } }
+    val saveStoryDocx = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/vnd.openxmlformats-officedocument.wordprocessingml.document")) { uri ->
+        uri?.let { writeBytes(it, storyBytes()) }
+    }
+
     DownloadQuestion(vm)
 
     // Das Start-Menü (Chat, Companions, Schreiben, Vorlesen, Spielen) steht unter den Hauptbildschirmen
@@ -287,8 +300,20 @@ private fun RootContent(vm: ChatViewModel) {
         )
         Screen.MODELS -> ModelsScreen(vm, onBack = { screen = Screen.SETTINGS }, folders = folders)
         Screen.BOOK -> BookScreen(
-            bookVm, onBack = { screen = Screen.CHAT },
+            bookVm, onBack = { screen = Screen.CHAT }, onOpenStory = { screen = Screen.STORY },
             onSave = { kind, plan -> bookSave = plan; if (kind == "md") saveMarkdown.launch(bookVm.fileName("md")) else saveDocx.launch(bookVm.fileName("docx")) },
+        )
+        Screen.STORY -> StoryScreen(
+            storyVm, vm, onBack = { screen = Screen.BOOK },
+            onNewCompanion = { companionsBack = Screen.STORY; companionsNew = true; screen = Screen.COMPANIONS },
+            onSave = { kind, names, directions ->
+                storySave = Triple(kind, names, directions)
+                when (kind) {
+                    "docx" -> saveStoryDocx.launch(storyVm.fileName("docx"))
+                    "txt" -> saveStoryTxt.launch(storyVm.fileName("txt"))
+                    else -> saveStoryMd.launch(storyVm.fileName("md"))
+                }
+            },
         )
         Screen.READ -> ReadScreen(
             vm, onBack = { screen = Screen.CHAT }, onLoad = { pickDocument.launch(arrayOf("*/*")) },
@@ -306,7 +331,8 @@ private fun RootContent(vm: ChatViewModel) {
         Screen.OCR -> OcrScreen(translateVm, onBack = { screen = Screen.CHAT }, onTranslate = { screen = Screen.TRANSLATE })
         Screen.INTRO -> OnboardingScreen(vm, onDone = { vm.finishOnboarding(); screen = Screen.CHAT }, folders = folders)
         Screen.COMPANIONS -> CompanionsScreen(
-            vm, onBack = { screen = companionsBack }, onImport = { importPersona.launch("*/*") },
+            vm, onBack = { companionsNew = false; screen = companionsBack }, onImport = { importPersona.launch("*/*") },
+            startNew = companionsNew,
             onImportFolder = { pickPersonaFolder.launch(null) },
             onExport = { id -> exportPersonaId = id; exportPersona.launch("$id.json") },
             onExportCard = { id -> exportPersonaId = id; exportCard.launch("${vm.personaLabel(id)}.png") },

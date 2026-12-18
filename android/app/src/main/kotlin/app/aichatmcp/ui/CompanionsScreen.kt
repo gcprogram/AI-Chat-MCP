@@ -39,8 +39,11 @@ private const val NEW_ENTRY = "(Neu)"
 fun CompanionsScreen(
     vm: ChatViewModel, onBack: () -> Unit, onImport: () -> Unit, onImportFolder: () -> Unit, onExport: (String) -> Unit, onImportAvatars: () -> Unit,
     onPickAvatar: (String) -> Unit, onExportCard: (String) -> Unit,
+    /** Mit einem leeren Formular für einen neuen Companion beginnen (z. B. aus der gemeinsamen Geschichte). */
+    startNew: Boolean = false,
 ) {
-    var selected by remember { mutableStateOf(vm.persona.id) }
+    var selected by remember { mutableStateOf(if (startNew) "" else vm.persona.id) }
+    var skipFirst by remember { mutableStateOf(startNew) }
     var shortenNow by remember { mutableStateOf("") } // Kennung, deren Formular gleich Kürzen startet
     var askUrl by remember { mutableStateOf(false) }
     var cardUrl by remember { mutableStateOf("") }
@@ -50,7 +53,10 @@ fun CompanionsScreen(
     LaunchedEffect(Unit) { vm.refreshCredentials() }
     // Ein Import macht den neuen Companion aktiv (vm.persona): das Formular muss ihn zeigen, sonst bleibt der alte darin stehen
     // (mit seinen Werkzeugen) und ein Speichern würde den alten überschreiben.
-    LaunchedEffect(vm.persona.id) { if (vm.persona.id.isNotEmpty()) selected = vm.persona.id }
+    LaunchedEffect(vm.persona.id) {
+        if (skipFirst) { skipFirst = false; return@LaunchedEffect } // das leere Formular für einen neuen Companion stehen lassen
+        if (vm.persona.id.isNotEmpty()) selected = vm.persona.id
+    }
     ScreenFrame("Companions", onBack) {
         // Namen statt Kennungen (gleiche Namen bekommen die Kennung dazu, damit die Zeilen unterscheidbar bleiben)
         val labels = vm.personaIds.associateWith { id -> vm.personaLabel(id).let { l -> if (vm.personaIds.count { vm.personaLabel(it) == l } > 1) "$l ($id)" else l } }

@@ -2,6 +2,7 @@ package app.aichatmcp.ui
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.ui.graphics.Color
@@ -48,7 +49,7 @@ import app.aichatmcp.core.BookStep
 
 /** Autorenmodus: Liste der Bücher mit Formular für ein neues, darunter die Ansicht eines Buches. [onSave] = "markdown" oder "docx" (mit/ohne Planung). */
 @Composable
-fun BookScreen(vm: BookViewModel, onBack: () -> Unit, onSave: (kind: String, includePlan: Boolean) -> Unit) {
+fun BookScreen(vm: BookViewModel, onBack: () -> Unit, onSave: (kind: String, includePlan: Boolean) -> Unit, onOpenStory: () -> Unit = {}) {
     val project = vm.project
     BackHandler(enabled = project != null && !vm.running) { vm.close() }
     // Während das Modell schreibt, soll der Bildschirm nicht ausgehen (bei dunklem Bildschirm drosselt Samsung die Rechenleistung stark)
@@ -57,7 +58,7 @@ fun BookScreen(vm: BookViewModel, onBack: () -> Unit, onSave: (kind: String, inc
         view.keepScreenOn = vm.running
         onDispose { view.keepScreenOn = false }
     }
-    if (project == null) BookList(vm, onBack) else BookView(vm, project, onBack = { vm.close() }, onSave = onSave)
+    if (project == null) BookList(vm, onBack, onOpenStory) else BookView(vm, project, onBack = { vm.close() }, onSave = onSave)
 }
 
 /** Eine Schreibsprache: Anzeigename, Name im Prompt (die Anweisungen an das Modell sind englisch, nur Deutsch hat deutsche) und Aurelias Begrüßung in dieser Sprache. */
@@ -111,11 +112,22 @@ private fun AureliaHeader(vm: BookViewModel, language: WriteLanguage, onLanguage
 }
 
 @Composable
-private fun BookList(vm: BookViewModel, onBack: () -> Unit) {
+private fun BookList(vm: BookViewModel, onBack: () -> Unit, onOpenStory: () -> Unit) {
     var creating by remember { mutableStateOf(vm.projects.isEmpty()) }
     var explain by remember { mutableStateOf(false) }
     var language by remember { mutableStateOf(WRITE_LANGUAGES.firstOrNull { it.brief == vm.defaultLanguage() } ?: WRITE_LANGUAGES[0]) }
     ScreenFrame(t("Write a book", "Buch schreiben"), onBack) {
+        // zweiter Eintrag der Karte Schreiben: Companions erzählen gemeinsam (eigene Seite)
+        Card(Modifier.fillMaxWidth().clickable(onClick = onOpenStory)) {
+            Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(t("Shared story", "Gemeinsame Geschichte"), style = MaterialTheme.typography.titleSmall)
+                    Text(t("Several companions develop a story together, with a narrator if you like.", "Mehrere Companions entwickeln gemeinsam eine Geschichte, auf Wunsch mit Erzähler."),
+                        style = MaterialTheme.typography.bodySmall)
+                }
+                Text("›", style = MaterialTheme.typography.titleLarge)
+            }
+        }
         AureliaHeader(vm, language) { language = it }
         TextButton(onClick = { explain = !explain }) { Text(if (explain) t("Hide how it works", "Ablauf ausblenden") else t("How does it work?", "Wie funktioniert das?")) }
         if (explain) Text(

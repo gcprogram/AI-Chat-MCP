@@ -37,3 +37,6 @@ Grenzen: Kontext 4096 Tokens (deshalb nur Szenenfenster, nicht das Buch), Du/Ich
 1. Nachrichten vorlesen (klein, etwa ein Tag).
 2. Buch schreiben (mittel; liefert die Bausteine für 3).
 3. Rollenspiel mit Buchvorlage (groß; Stufe 1 zuerst).
+
+## Vorgemerkt (18.12.2026)
+- **Companion aus einer Buchfigur:** einen Companion auf Grundlage einer bestehenden Romanfigur schreiben lassen. Zwei Wege: (a) schnell über die Websuche (Werkzeug `websearch`: Beschreibung, Wesen, Sprechweise aus Artikeln), (b) genauer, aber langsam: psychologische Analyse der Figur aus einem hochgeladenen Text/Buch, in dem sie vorkommt (Stellen mit der Figur sammeln, kapitelweise auswerten wie bei der Zusammenfassung, daraus Beschreibung, Wesen, Beispieldialoge). Passt zur gemeinsamen Geschichte (Figuren eines Buches gemeinsam weiterspielen lassen).

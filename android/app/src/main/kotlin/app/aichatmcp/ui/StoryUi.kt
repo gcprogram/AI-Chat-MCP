@@ -1,0 +1,373 @@
+package app.aichatmcp.ui
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
+import app.aichatmcp.ChatViewModel
+import app.aichatmcp.StoryViewModel
+import app.aichatmcp.core.EntryKind
+import app.aichatmcp.core.NarratorMode
+import app.aichatmcp.core.Story
+import app.aichatmcp.core.StoryDirector
+import app.aichatmcp.core.StoryEntry
+import app.aichatmcp.core.StoryLength
+
+/**
+ * Gemeinsame Geschichte (Karte Schreiben): Liste und Formular, darunter die Ansicht einer Geschichte mit Mitlesen, Anhalten, Eingreifen und Export.
+ * [onNewCompanion] öffnet den Companion-Editor mit einem leeren Formular; [onSave] = Format ("md", "docx", "txt"), mit Namen, mit Regie.
+ */
+@Composable
+fun StoryScreen(vm: StoryViewModel, chat: ChatViewModel, onBack: () -> Unit, onNewCompanion: () -> Unit, onSave: (String, Boolean, Boolean) -> Unit) {
+    val story = vm.story
+    BackHandler(enabled = story != null && !vm.running) { vm.close() }
+    val view = LocalView.current
+    DisposableEffect(vm.running) {
+        view.keepScreenOn = vm.running // bei dunklem Bildschirm drosseln manche Handys die Rechenleistung stark
+        onDispose { view.keepScreenOn = false }
+    }
+    LaunchedEffect(Unit) { vm.refreshContext() }
+    if (story == null) StoryList(vm, chat, onBack, onNewCompanion) else StoryView(vm, chat, story, onBack = { vm.close() }, onSave = onSave)
+}
+
+@Composable
+private fun StoryModelChoice(vm: StoryViewModel) {
+    val same = t("As in the settings", "Wie in den Einstellungen")
+    val local = tNow("On this phone", "Auf diesem Handy") + vm.localLabel().let { if (it.isNotBlank()) ": $it" else "" }
+    val server = tNow("External model", "Externes Modell") + vm.externalLabel().let { if (it.isNotBlank()) ": $it" else "" }
+    val options = listOf("" to same, "local" to local, "server" to server)
+    DropdownField(
+        t("Model for the story", "Modell für die Geschichte"), options.map { it.second }, options.firstOrNull { it.first == vm.modelChoice }?.second ?: same,
+        { chosen -> vm.setModel(options.first { it.second == chosen }.first) }, raw = true,
+    )
+    if (vm.contextInfo.isNotEmpty()) Text(vm.contextInfo, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.outline)
+}
+
+@Composable
+private fun StoryList(vm: StoryViewModel, chat: ChatViewModel, onBack: () -> Unit, onNewCompanion: () -> Unit) {
+    var explain by remember { mutableStateOf(false) }
+    var creating by remember { mutableStateOf(vm.stories.isEmpty() || vm.draft.selected.isNotEmpty()) }
+    ScreenFrame(t("Shared story", "Gemeinsame Geschichte"), onBack) {
+        TypewriterText(tNow("Pick two to four companions and a situation: they take turns and develop a story together.",
+            "Wähle zwei bis vier Companions und eine Ausgangslage: Sie sind abwechselnd am Zug und entwickeln gemeinsam eine Geschichte."))
+        TextButton(onClick = { explain = !explain }) { Text(if (explain) t("Hide how it works", "Ablauf ausblenden") else t("How does it work?", "Wie funktioniert das?")) }
+        if (explain) Text(
+            t("Every companion writes in their own character. An optional narrator opens the story, moves it on after each round, keeps the characters on track and decides who acts next; he can also give each character a stage direction first (hidden in the final version if you like). You read along, pause, add your own line or a direction, choose who is next and let it continue. Long stories are summarized as they go, so the prompt stays within the model's context. Small models on the phone are slow and get short character sheets; an external model handles rich characters much better.",
+                "Jeder Companion schreibt in seinem eigenen Charakter. Ein optionaler Erzähler eröffnet die Geschichte, führt sie nach jeder Runde weiter, hält die Figuren auf der Spur und bestimmt, wer als Nächstes handelt; auf Wunsch gibt er jeder Figur vorher eine Regieanweisung (in der fertigen Fassung ausblendbar). Du liest mit, hältst an, wirfst eine eigene Zeile oder eine Regieanweisung ein, bestimmst den nächsten Sprecher und lässt weiterlaufen. Lange Geschichten werden unterwegs zusammengefasst, damit der Prompt in den Kontext des Modells passt. Kleine Modelle auf dem Handy sind langsam und bekommen kurze Figurenblätter; ein externes Modell kann reiche Figuren deutlich besser."),
+            style = MaterialTheme.typography.bodySmall,
+        )
+        vm.stories.forEach { s ->
+            Card(Modifier.fillMaxWidth()) {
+                Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(s.title, style = MaterialTheme.typography.titleSmall)
+                        Text(
+                            s.members.joinToString(", ") { it.name } + " · " +
+                                if (s.finished) t("finished", "fertig") else t("round ${s.roundsDone}/${s.setup.rounds}", "Runde ${s.roundsDone}/${s.setup.rounds}"),
+                            style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.outline,
+                        )
+                    }
+                    OutlinedButton(onClick = { vm.open(s.id) }) { Text(t("Open", "Öffnen")) }
+                    TextButton(onClick = { vm.delete(s.id) }) { Text(t("Delete", "Löschen")) }
+                }
+            }
+        }
+        StoryModelChoice(vm)
+        if (!creating) OutlinedButton(onClick = { creating = true }) { Text(t("New story…", "Neue Geschichte…")) }
+        else NewStoryForm(vm, chat, onNewCompanion)
+    }
+}
+
+@Composable
+private fun SwitchRow(label: String, checked: Boolean, onChange: (Boolean) -> Unit, enabled: Boolean = true) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Text(label, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+        Switch(checked = checked, onCheckedChange = onChange, enabled = enabled)
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun NewStoryForm(vm: StoryViewModel, chat: ChatViewModel, onNewCompanion: () -> Unit) {
+    val d = vm.draft
+    val personas = remember(chat.personaIds, chat.avatarVersion) { vm.personas() }
+    SectionTitle(t("New story", "Neue Geschichte"))
+    Text(t("Companions (2 to 4)", "Companions (2 bis 4)"), style = MaterialTheme.typography.labelLarge)
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        personas.forEach { p ->
+            val on = p.id in d.selected
+            FilterChip(
+                selected = on, onClick = { vm.toggleMember(p) }, enabled = on || d.selected.size < StoryViewModel.MAX_MEMBERS,
+                label = { Text(p.name) }, leadingIcon = { AvatarView(chat.avatarFile(p), p.name, 24.dp) },
+            )
+        }
+        OutlinedButton(onClick = onNewCompanion) { Text(t("+ New companion…", "+ Neuer Companion…")) }
+    }
+    d.selected.forEach { id ->
+        val p = personas.firstOrNull { it.id == id } ?: return@forEach
+        Card(Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    AvatarView(chat.avatarFile(p), p.name, 32.dp)
+                    Spacer(Modifier.width(8.dp))
+                    Text(p.name, style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+                    Text(t("Thoughts visible", "Gedanken zeigen"), style = MaterialTheme.typography.labelSmall)
+                    Switch(checked = d.thoughts[id] ?: false, onCheckedChange = { vm.draft = vm.draft.copy(thoughts = vm.draft.thoughts + (id to it)) })
+                }
+                TextSetting(
+                    t("Character sheet (only for this story; shortened for small models)", "Figurenblatt (nur für diese Geschichte; für kleine Modelle gekürzt)"),
+                    d.sheets[id].orEmpty(), { v -> vm.draft = vm.draft.copy(sheets = vm.draft.sheets + (id to v)) }, minLines = 2, maxLines = 6,
+                )
+            }
+        }
+    }
+    Text(
+        t("Thoughts visible: the companion may share inner thoughts (omniscient). Otherwise thoughts stay hidden and show only through action, expression and speech.",
+            "Gedanken zeigen: Der Companion darf innere Gedanken teilen (allwissend). Sonst bleiben sie verborgen und zeigen sich nur in Handlung, Mimik und wörtlicher Rede."),
+        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.outline,
+    )
+    TextSetting(t("Topic or starting situation", "Thema oder Ausgangslage"), d.premise, { vm.draft = vm.draft.copy(premise = it) }, minLines = 3, maxLines = 8)
+    TextSetting(t("Planned story (optional; the narrator keeps to it)", "Geplanter Verlauf (optional; der Erzähler hält sich daran)"), d.outline, { vm.draft = vm.draft.copy(outline = it) }, minLines = 2, maxLines = 6)
+    TextSetting(t("Title (optional)", "Titel (optional)"), d.title, { vm.draft = vm.draft.copy(title = it) })
+
+    val names = d.selected.mapNotNull { id -> personas.firstOrNull { it.id == id }?.let { id to it.name } }
+    val none = tNow("No narrator", "Kein Erzähler")
+    val omni = tNow("Omniscient narrator", "Allwissender Erzähler")
+    val firstPerson = names.map { (id, n) -> id to tNow("First-person narrator: $n", "Ich-Erzähler: $n") }
+    val narratorLabel = when (d.narrator) {
+        NarratorMode.NONE -> none
+        NarratorMode.OMNISCIENT -> omni
+        NarratorMode.FIRST_PERSON -> firstPerson.firstOrNull { it.first == d.narratorMember }?.second ?: firstPerson.firstOrNull()?.second ?: omni
+    }
+    DropdownField(t("Narrator", "Erzähler"), listOf(none, omni) + firstPerson.map { it.second }, narratorLabel, { chosen ->
+        vm.draft = when (chosen) {
+            none -> vm.draft.copy(narrator = NarratorMode.NONE)
+            omni -> vm.draft.copy(narrator = NarratorMode.OMNISCIENT)
+            else -> vm.draft.copy(narrator = NarratorMode.FIRST_PERSON, narratorMember = firstPerson.firstOrNull { it.second == chosen }?.first.orEmpty())
+        }
+    }, raw = true)
+    if (d.narrator != NarratorMode.NONE) {
+        SwitchRow(t("Narrator decides who acts next (one short extra call)", "Erzähler bestimmt, wer als Nächstes handelt (ein kurzer Zusatzaufruf)"), d.orchestrate, { vm.draft = vm.draft.copy(orchestrate = it) })
+        SwitchRow(t("Stage direction before every contribution (extra call; can be hidden later)", "Regieanweisung vor jedem Beitrag (Zusatzaufruf; später ausblendbar)"), d.directions, { vm.draft = vm.draft.copy(directions = it) })
+    }
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        TextSetting(t("Rounds", "Runden"), d.rounds, { vm.draft = vm.draft.copy(rounds = it) }, modifier = Modifier.weight(1f), keyboard = KeyboardType.Number)
+        val short = tNow("Short (1–3 sentences)", "Kurz (1–3 Sätze)")
+        val medium = tNow("Medium (up to 6)", "Mittel (bis 6 Sätze)")
+        DropdownField(t("Length", "Länge"), listOf(short, medium), if (d.length == StoryLength.MEDIUM) medium else short,
+            { vm.draft = vm.draft.copy(length = if (it == medium) StoryLength.MEDIUM else StoryLength.SHORT) }, modifier = Modifier.weight(1.4f), raw = true)
+    }
+    if (vm.contextTokens in 1..4096) Text(
+        t("With ${vm.contextTokens} tokens of context the character sheets are cut to a few sentences, and every narrator call (direction, choice) takes extra time on the phone. For rich characters choose an external model.",
+            "Mit ${vm.contextTokens} Token Kontext werden die Figurenblätter auf wenige Sätze gekürzt, und jeder Erzähler-Aufruf (Regie, Wahl) kostet auf dem Handy zusätzlich Zeit. Für reiche Figuren ein externes Modell wählen."),
+        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.outline,
+    )
+    Button(onClick = { vm.create() }, enabled = d.selected.size >= 2 && d.premise.isNotBlank()) { Text(t("Create story", "Geschichte anlegen")) }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun StoryView(vm: StoryViewModel, chat: ChatViewModel, story: Story, onBack: () -> Unit, onSave: (String, Boolean, Boolean) -> Unit) {
+    var showDirections by remember { mutableStateOf(true) }
+    var options by remember { mutableStateOf(false) }
+    var autoRead by remember { mutableStateOf(false) }
+    var withNames by remember { mutableStateOf(false) }
+    var exportDirections by remember { mutableStateOf(false) }
+    var selected by remember { mutableIntStateOf(-1) }
+    var input by remember { mutableStateOf("") }
+    var asDirection by remember { mutableStateOf(true) }
+    var idea by remember { mutableStateOf("") }
+    var more by remember { mutableStateOf("3") }
+    val listState = rememberLazyListState()
+    val shown = story.entries.withIndex().filter { (_, e) -> showDirections || (e.kind != EntryKind.DIRECTION && e.kind != EntryKind.USER_DIRECTION) }
+
+    fun speak(e: StoryEntry) {
+        val speaker = when (e.kind) {
+            EntryKind.LINE -> vm.persona(e.speaker)
+            EntryKind.NARRATION -> story.firstPersonNarrator?.let { vm.persona(it.personaId) }
+            else -> null
+        }
+        chat.speakStory(e.text, speaker, story.setup.language)
+    }
+
+    // neue Beiträge: nach unten rollen und (wenn gewünscht) vorlesen
+    var spokenCount by remember(story.id) { mutableIntStateOf(story.entries.size) }
+    LaunchedEffect(story.entries.size, vm.live.length > 0) {
+        if (shown.isNotEmpty()) listState.animateScrollToItem(shown.size + (if (vm.running) 1 else 0) - 1)
+        if (story.entries.size > spokenCount) {
+            val e = story.entries.last()
+            if (autoRead && (e.kind == EntryKind.LINE || e.kind == EntryKind.NARRATION)) speak(e)
+        }
+        spokenCount = story.entries.size
+    }
+
+    Column(Modifier.fillMaxSize().imePadding()) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            TextButton(onClick = onBack, enabled = !vm.running) { Text(t("‹ Back", "‹ Zurück")) }
+            Text(story.title, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f), maxLines = 1)
+            TextButton(onClick = { options = !options }) { Text(if (options) t("Close", "Schließen") else t("Options", "Optionen")) }
+        }
+        HorizontalDivider()
+        if (options) Card(Modifier.fillMaxWidth().padding(8.dp)) {
+            Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                SwitchRow(t("Show stage directions", "Regieanweisungen anzeigen"), showDirections, { showDirections = it })
+                SwitchRow(t("Read new contributions aloud", "Neue Beiträge vorlesen"), autoRead, { autoRead = it; if (!it) chat.stopSpeaking() })
+                if (!vm.running) StoryModelChoice(vm)
+                if (vm.promptInfo.isNotEmpty()) Text(vm.promptInfo, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.outline)
+                SectionTitle(t("Save", "Speichern"))
+                SwitchRow(t("Names before the contributions", "Namen vor den Beiträgen"), withNames, { withNames = it })
+                SwitchRow(t("Include stage directions", "Mit Regieanweisungen"), exportDirections, { exportDirections = it })
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(onClick = { onSave("md", withNames, exportDirections) }) { Text("Markdown…") }
+                    OutlinedButton(onClick = { onSave("docx", withNames, exportDirections) }) { Text("DOCX…") }
+                    OutlinedButton(onClick = { onSave("txt", withNames, exportDirections) }) { Text(t("Text…", "Text…")) }
+                }
+            }
+        }
+        if (vm.status.isNotEmpty() || vm.error.isNotEmpty()) Column(Modifier.padding(horizontal = 12.dp, vertical = 4.dp)) {
+            if (vm.status.isNotEmpty()) Text(vm.status, style = MaterialTheme.typography.bodySmall)
+            if (vm.error.isNotEmpty()) Text(vm.error, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+        }
+        LazyColumn(Modifier.weight(1f).fillMaxWidth(), state = listState, contentPadding = androidx.compose.foundation.layout.PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            if (story.summarized > 0 && story.summary.isNotBlank()) item {
+                Text(t("So far (summary for the model): ", "Bisher (Zusammenfassung für das Modell): ") + story.summary,
+                    style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.outline)
+            }
+            itemsIndexed(shown, key = { _, it -> it.index }) { _, (index, e) ->
+                Column(Modifier.fillMaxWidth().clickable { selected = if (selected == index) -1 else index }) {
+                    EntryView(vm, chat, story, e)
+                    if (selected == index) Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        if (e.kind == EntryKind.LINE || e.kind == EntryKind.NARRATION || e.kind == EntryKind.USER) TextButton(onClick = { speak(e) }) { Text(t("Read aloud", "Vorlesen")) }
+                        if (!vm.running && index >= story.summarized) TextButton(onClick = { vm.removeEntry(index); selected = -1 }) { Text(t("Delete", "Löschen")) }
+                    }
+                }
+            }
+            if (vm.running) item {
+                Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant), modifier = Modifier.fillMaxWidth()) {
+                    Column(Modifier.padding(10.dp)) {
+                        Text(vm.liveWho, style = MaterialTheme.typography.labelMedium)
+                        if (vm.live.isEmpty()) WaitText(t("thinking", "denkt nach"), style = MaterialTheme.typography.bodySmall)
+                        else Text(vm.live, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.outline)
+                    }
+                }
+            }
+        }
+        HorizontalDivider()
+        Column(Modifier.padding(horizontal = 12.dp, vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            when {
+                vm.running -> Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(onClick = vm::stop) { Text(t("Stop", "Anhalten")) }
+                    OutlinedButton(onClick = vm::pauseAfterTurn) { Text(t("After this one", "Nach diesem Beitrag")) }
+                }
+                story.finished || (!story.hasNarrator && story.roundsDone >= story.setup.rounds) -> {
+                    Text(t("The story has reached its end. Continue with an idea (or without: just more rounds)?", "Die Geschichte ist am Ende. Mit einer Idee weitermachen (oder ohne: einfach weitere Runden)?"), style = MaterialTheme.typography.bodySmall)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        OutlinedTextField(idea, { idea = it }, label = { Text(t("Idea (optional)", "Idee (optional)")) }, modifier = Modifier.weight(1f), maxLines = 3)
+                        OutlinedTextField(more, { more = it }, label = { Text(t("Rounds", "Runden")) }, modifier = Modifier.width(80.dp), singleLine = true)
+                    }
+                    Button(onClick = { vm.continueStory(idea, more.toIntOrNull() ?: 3); idea = "" }) { Text(t("Continue", "Weitermachen")) }
+                }
+                else -> Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Button(onClick = { vm.start() }) { Text(if (story.entries.isEmpty()) t("Start", "Starten") else t("Continue", "Weiter")) }
+                    OutlinedButton(onClick = { vm.start(single = true) }) { Text(t("One step", "Ein Beitrag")) }
+                    val auto = tNow("Next: automatic", "Nächster: automatisch")
+                    val choices = listOf("" to auto) + story.members.map { it.personaId to tNow("Next: ${it.name}", "Nächster: ${it.name}") }
+                    DropdownField("", choices.map { it.second }, choices.firstOrNull { it.first == story.nextSpeaker }?.second ?: auto,
+                        { c -> vm.setNext(choices.first { it.second == c }.first) }, modifier = Modifier.weight(1f), raw = true)
+                }
+            }
+            if (!vm.running) {
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    FilterChip(selected = asDirection, onClick = { asDirection = true }, label = { Text(t("Direction", "Regie")) })
+                    FilterChip(selected = !asDirection, onClick = { asDirection = false }, label = { Text(t("Own line", "Eigene Zeile")) })
+                }
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    OutlinedTextField(
+                        input, { input = it }, modifier = Modifier.weight(1f), maxLines = 4,
+                        placeholder = {
+                            Text(if (asDirection) t("e.g. A storm breaks out; Ren hides something", "z. B. Ein Sturm bricht los; Ren verheimlicht etwas")
+                            else t("What you say or do in the story", "Was du in der Geschichte sagst oder tust"))
+                        },
+                    )
+                    Button(onClick = {
+                        if (asDirection) vm.addDirection(input) else vm.addUserLine(input)
+                        input = ""
+                    }, enabled = input.isNotBlank()) { Text(t("Add", "Einwerfen")) }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun EntryView(vm: StoryViewModel, chat: ChatViewModel, story: Story, e: StoryEntry) {
+    when (e.kind) {
+        EntryKind.NARRATION -> Column {
+            Text(story.firstPersonNarrator?.let { "${story.narratorLabel()} (${it.name})" } ?: story.narratorLabel(),
+                style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.outline)
+            SelectionContainer { Text(e.text, style = MaterialTheme.typography.bodyMedium, fontStyle = FontStyle.Italic) }
+        }
+        EntryKind.LINE -> Row {
+            val name = story.member(e.speaker)?.name ?: e.speaker
+            AvatarView(vm.avatarFile(e.speaker), name, 36.dp)
+            Spacer(Modifier.width(8.dp))
+            Column(Modifier.weight(1f)) {
+                Text(name, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+                SelectionContainer { Text(e.text, style = MaterialTheme.typography.bodyMedium) }
+            }
+        }
+        EntryKind.USER -> Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)) {
+            Column(Modifier.padding(8.dp)) {
+                Text(story.label(e), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+                Text(e.text, style = MaterialTheme.typography.bodyMedium)
+            }
+        }
+        EntryKind.DIRECTION -> Text(
+            "🎬 " + t("Direction to ", "Regie an ") + (story.member(e.target)?.name ?: e.target) + ": " + e.text,
+            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.outline,
+        )
+        EntryKind.USER_DIRECTION -> Text(
+            "🎬 " + t("Your direction: ", "Deine Regie: ") + e.text + (if (StoryDirector.pendingUserDirections(story).contains(e.text)) t(" (next)", " (kommt als Nächstes)") else ""),
+            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.tertiary,
+        )
+    }
+}

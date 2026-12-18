@@ -1085,6 +1085,24 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
         summary.start(doc.name, doc.text, level, readerLanguageName())
     }
 
+    /**
+     * Liest einen Beitrag einer gemeinsamen Geschichte vor: mit der Stimme des Companions [speaker] (seine eigene oder die Standardstimme seines
+     * Geschlechts), ohne [speaker] mit der Erzählerstimme. [languageName] ist die Sprache der Geschichte. Unterbricht, was gerade gesprochen wird.
+     */
+    fun speakStory(text: String, speaker: Persona?, languageName: String) {
+        if (docReading) return
+        val spoken = Speech.spokenText(text)
+        if (spoken.isEmpty()) return
+        val tag = Speech.languageTag(languageName) ?: languageTag()
+        val voice = if (speaker != null) voiceOf(speaker, tag) else config.defaultVoice(tag, null)
+        speechOut.speak(spoken, tag, voice) { status = it }
+    }
+
+    /** Hält das Vorlesen an (z. B. in der gemeinsamen Geschichte). */
+    fun stopSpeaking() {
+        if (!docReading) speechOut.stop()
+    }
+
     /** Liest einen Text (z. B. eine Zusammenfassung) mit der Stimme des Companions vor. */
     fun speakText(text: String) {
         if (docReading) return

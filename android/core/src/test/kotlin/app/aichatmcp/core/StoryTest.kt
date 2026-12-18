@@ -1,0 +1,355 @@
+package app.aichatmcp.core
+
+import com.sun.net.httpserver.HttpServer
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.runBlocking
+import java.net.InetSocketAddress
+import java.nio.file.Files
+import java.util.zip.ZipInputStream
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+/** Ein Modell, das anhand der Aufgabe am Ende des Prompts antwortet; merkt sich alle Anfragen. */
+private class StoryBackend(
+    val choose: (List<String>) -> String = { "Ren" },
+    val narration: (String) -> String = { "Der Regen fiel auf die alte Brücke." },
+    val line: (String) -> String = { name -> "$name sah auf. „Wir müssen weiter.“" },
+    val cancelOnCall: Int = -1,
+) : LlmBackend {
+    val seen = mutableListOf<List<WireMessage>>()
+    val stops = mutableListOf<List<String>>()
+
+    override fun streamChat(
+        model: String, messages: List<WireMessage>, temperature: Double, maxTokens: Int, stop: List<String>, cancel: CancelToken, extra: Map<String, Double>,
+    ): Flow<StreamEvent> = flow {
+        seen += messages
+        stops += stop
+        val task = messages.last().content.substringAfterLast("AUFGABE: ")
+        val answer = when {
+            "Welche Figur" in task -> choose(task.substringAfter("Zur Wahl: ").substringBefore(". Antworte").split(", "))
+            "Regieanweisung" in task -> "Regie: Sprich über die Karte."
+            "Fasse BISHER" in task -> "Haruka und Ren trafen sich an der Brücke und fanden eine Karte."
+            "Du bist der Erzähler" in task -> narration(task)
+            "nächsten Beitrag von" in task -> line(task.substringAfter("nächsten Beitrag von ").substringBefore(" ("))
+            else -> "?"
+        }
+        emit(StreamEvent.Usage(messages.sumOf { it.content.length } / 3))
+        for (piece in answer.chunked(12)) emit(StreamEvent.Content(piece))
+        if (seen.size == cancelOnCall) cancel.cancel()
+    }
+}
+
+class StoryTest {
+    private val haruka = StoryMember("haruka", "Haruka", "Eine stille Schwertkämpferin aus Kyoto, misstrauisch, spricht knapp.")
+    private val ren = StoryMember("ren", "Ren", "Ein redseliger Dieb mit gutem Herzen.", thoughts = true)
+    private val mia = StoryMember("mia", "Mia", "Eine neugierige Studentin.")
+
+    private fun story(
+        narrator: NarratorMode = NarratorMode.OMNISCIENT, orchestrate: Boolean = true, directions: Boolean = false, rounds: Int = 2,
+        members: List<StoryMember> = listOf(haruka, ren),
+    ) = Story(
+        "s", "Die Brücke", setup = StorySetup("Zwei Fremde treffen sich nachts an einer Brücke.", narrator = narrator, orchestrate = orchestrate,
+            directions = directions, rounds = rounds, userName = "Tom", narratorMember = "haruka"),
+        members = members,
+    )
+
+    private val big = StoryBudget(8192)
+
+    private fun run(s0: Story, backend: StoryBackend, maxSteps: Int = 60): Story = runBlocking {
+        val engine = StoryEngine({ backend }, { Config() }, { "m" })
+        var s = s0
+        repeat(maxSteps) {
+            if (s.finished) return@runBlocking s
+            s = engine.step(s, 8192) ?: return@runBlocking s
+        }
+        s
+    }
+
+    // --- Sprecherwahl -----------------------------------------------------------------------------------
+
+    @Test
+    fun narratorOpensThenCharactersInEachRoundThenTransition() {
+        var s = story(orchestrate = false)
+        assertEquals(StoryTurn.Narrate(StoryTurn.Phase.OPENING), StoryDirector.next(s, big))
+        s = StoryDirector.apply(s, StoryTurn.Narrate(StoryTurn.Phase.OPENING), "Nacht an der Brücke.")
+        val first = StoryDirector.next(s, big)
+        assertEquals(StoryTurn.Speak("haruka"), first) // ohne Regisseur: wer am längsten nicht dran war, in Reihenfolge
+        s = StoryDirector.apply(s, first, "Haruka zog das Schwert.")
+        assertEquals(StoryTurn.Speak("ren"), StoryDirector.next(s, big))
+        s = StoryDirector.apply(s, StoryTurn.Speak("ren"), "Ren hob die Hände.")
+        assertEquals(1, s.roundsDone)
+        assertEquals(StoryTurn.Narrate(StoryTurn.Phase.TRANSITION), StoryDirector.next(s, big))
+    }
+
+    @Test
+    fun addressedCharacterGoesFirst() {
+        var s = story(orchestrate = false, members = listOf(haruka, ren, mia))
+        s = StoryDirector.apply(s, StoryTurn.Narrate(StoryTurn.Phase.OPENING), "Nacht.")
+        s = StoryDirector.apply(s, StoryTurn.Speak("haruka"), "„Mia, komm her“, sagte Haruka.")
+        assertEquals(StoryTurn.Speak("mia"), StoryDirector.next(s, big))
+    }
+
+    @Test
+    fun everyoneSpeaksOncePerRoundEvenWhenTheDirectorChooses() {
+        var s = story(members = listOf(haruka, ren, mia))
+        s = StoryDirector.apply(s, StoryTurn.Narrate(StoryTurn.Phase.OPENING), "Nacht.")
+        assertEquals(StoryTurn.Choose(listOf("haruka", "ren", "mia")), StoryDirector.next(s, big))
+        s = StoryDirector.apply(s, StoryTurn.Choose(listOf("haruka", "ren", "mia")), "Ren")
+        assertEquals("ren", s.nextSpeaker)
+        s = StoryDirector.apply(s, StoryTurn.Speak("ren"), "Ren lachte.")
+        // Haruka und Mia fehlen noch, zwei Beiträge bleiben: beide stehen zur Wahl, Ren nicht (nicht zweimal hintereinander)
+        assertEquals(StoryTurn.Choose(listOf("haruka", "mia")), StoryDirector.next(s, big))
+        s = StoryDirector.apply(s, StoryTurn.Choose(listOf("haruka", "mia")), "Mia.")
+        s = StoryDirector.apply(s, StoryTurn.Speak("mia"), "Mia staunte.")
+        // nur noch Haruka fehlt: keine Wahl nötig
+        assertEquals(StoryTurn.Speak("haruka"), StoryDirector.next(s, big))
+    }
+
+    @Test
+    fun parseChoiceAcceptsOnlyNamesFromThePool() {
+        val s = story(members = listOf(haruka, ren, mia))
+        assertEquals("ren", StoryDirector.parseChoice("**Ren**", s, listOf("ren", "mia")))
+        assertEquals("mia", StoryDirector.parseChoice("Als Nächstes sollte Mia handeln.", s, listOf("ren", "mia")))
+        assertNull(StoryDirector.parseChoice("Haruka", s, listOf("ren", "mia")))
+        assertNull(StoryDirector.parseChoice("", s, listOf("ren", "mia")))
+        // ungültige Wahl: Rückfall auf die Regel
+        val applied = StoryDirector.apply(s, StoryTurn.Choose(listOf("ren", "mia")), "Niemand")
+        assertEquals("ren", applied.nextSpeaker)
+    }
+
+    @Test
+    fun userChoiceAndDirectionsGoIntoTheNextTask() {
+        var s = story(orchestrate = true)
+        s = StoryDirector.apply(s, StoryTurn.Narrate(StoryTurn.Phase.OPENING), "Nacht.")
+        s = s.copy(nextSpeaker = "ren", entries = s.entries + StoryEntry(EntryKind.USER_DIRECTION, text = "Ren soll lügen."))
+        assertEquals(StoryTurn.Speak("ren"), StoryDirector.next(s, big))
+        assertTrue("Ren soll lügen." in StoryPrompts.speakTask(s, "ren"))
+        // ohne festgelegten Sprecher baut der Erzähler den Wunsch ein
+        val t = s.copy(nextSpeaker = "")
+        assertEquals(StoryTurn.Narrate(StoryTurn.Phase.DIRECTED), StoryDirector.next(t, big))
+        assertTrue("Ren soll lügen." in StoryPrompts.narrateTask(t, StoryTurn.Phase.DIRECTED))
+        val after = StoryDirector.apply(t, StoryTurn.Narrate(StoryTurn.Phase.DIRECTED), "Ren wirkte plötzlich nervös.")
+        assertTrue(StoryDirector.pendingUserDirections(after).isEmpty())
+    }
+
+    @Test
+    fun directionsComeBeforeTheLineAndStayOutOfTheHistory() {
+        var s = story(orchestrate = false, directions = true)
+        s = StoryDirector.apply(s, StoryTurn.Narrate(StoryTurn.Phase.OPENING), "Nacht.")
+        assertEquals(StoryTurn.Direct("haruka"), StoryDirector.next(s, big))
+        s = StoryDirector.apply(s, StoryTurn.Direct("haruka"), "Regie an Haruka: Frag nach seinem Namen.\nNoch eine Zeile.")
+        assertEquals("Frag nach seinem Namen.", s.entries.last().text)
+        assertEquals(StoryTurn.Speak("haruka"), StoryDirector.next(s, big))
+        assertTrue("Regie für Haruka: Frag nach seinem Namen." in StoryPrompts.speakTask(s, "haruka"))
+        assertFalse("Frag nach seinem Namen" in StoryPrompts.history(s))
+    }
+
+    @Test
+    fun withoutNarratorTheStoryStopsAfterTheRounds() {
+        var s = story(narrator = NarratorMode.NONE, rounds = 1)
+        assertEquals(StoryTurn.Speak("haruka"), StoryDirector.next(s, big))
+        s = StoryDirector.apply(s, StoryTurn.Speak("haruka"), "A")
+        s = StoryDirector.apply(s, StoryTurn.Speak("ren"), "B")
+        assertEquals(StoryTurn.Done, StoryDirector.next(s, big))
+        val more = StoryDirector.continueWith(StoryDirector.apply(s, StoryTurn.Done, ""), "", 2)
+        assertEquals(3, more.setup.rounds)
+        assertFalse(more.finished)
+        assertEquals(StoryTurn.Speak("haruka"), StoryDirector.next(more, big))
+    }
+
+    @Test
+    fun closingAfterTheLastRoundAndEndMarkFinishesEarly() {
+        var s = story(orchestrate = false, rounds = 1)
+        s = StoryDirector.apply(s, StoryTurn.Narrate(StoryTurn.Phase.OPENING), "Nacht. [ENDE]")
+        assertFalse(s.finished) // die Eröffnung beendet nichts
+        s = StoryDirector.apply(s, StoryTurn.Speak("haruka"), "A")
+        s = StoryDirector.apply(s, StoryTurn.Speak("ren"), "B")
+        assertEquals(StoryTurn.Narrate(StoryTurn.Phase.CLOSING), StoryDirector.next(s, big))
+        val closed = StoryDirector.apply(s, StoryTurn.Narrate(StoryTurn.Phase.CLOSING), "Am Morgen trennten sie sich. [ENDE]")
+        assertTrue(closed.finished)
+        assertEquals("Am Morgen trennten sie sich.", closed.entries.last().text)
+
+        val early = StoryDirector.apply(story(rounds = 5).copy(roundsDone = 1), StoryTurn.Narrate(StoryTurn.Phase.TRANSITION), "Alles war gesagt. [ENDE]")
+        assertTrue(early.finished)
+        // weitermachen mit einer Idee: der Erzähler baut sie ein
+        val cont = StoryDirector.continueWith(early, "Ein Brief taucht auf.", 3)
+        assertEquals(StoryTurn.Narrate(StoryTurn.Phase.DIRECTED), StoryDirector.next(cont, big))
+        assertEquals(8, cont.setup.rounds)
+    }
+
+    // --- Bereinigen -------------------------------------------------------------------------------------
+
+    @Test
+    fun cleanReplyRemovesPrefixesAndOtherCharactersLines() {
+        val s = story()
+        assertEquals("Sie nickte. „Gut.“", StoryDirector.cleanReply("Haruka: Sie nickte. „Gut.“\nRen: „Und jetzt?“\nHaruka: …", s, "haruka").first)
+        assertEquals("", StoryDirector.cleanReply("Ren: „Ich bin dran.“", s, "haruka").first)
+        assertEquals("Der Morgen kam." to true, StoryDirector.cleanReply("**Erzähler:** Der Morgen kam. [ENDE]", s, null))
+        assertEquals("Sie ging.", StoryDirector.cleanReply("Sie ging.\nTom: Hallo", s, "haruka").first)
+    }
+
+    @Test
+    fun sheetFromPersonaIsThirdPersonAndShort() {
+        val p = Persona(name = "Haruka", description = "Du bist Haruka, eine stille Schwertkämpferin. Sie wuchs in Kyoto auf.", personality = "Misstrauisch, loyal.")
+        assertEquals("eine stille Schwertkämpferin. Sie wuchs in Kyoto auf. Misstrauisch, loyal.", StoryPrompts.sheetOf(p, "Tom"))
+        assertEquals("eine stille Schwertkämpferin.", StoryPrompts.sheetOf(p, "Tom", 40))
+    }
+
+    // --- Prompt -----------------------------------------------------------------------------------------
+
+    @Test
+    fun allTasksShareTheSamePromptPrefix() {
+        var s = story(directions = true, members = listOf(haruka, ren, mia))
+        s = StoryDirector.apply(s, StoryTurn.Narrate(StoryTurn.Phase.OPENING), "Nacht.")
+        s = StoryDirector.apply(s, StoryTurn.Speak("haruka"), "Haruka wartete.")
+        val tasks = listOf(StoryTurn.Speak("ren"), StoryTurn.Speak("mia"), StoryTurn.Choose(listOf("ren", "mia")), StoryTurn.Direct("ren"), StoryTurn.Narrate(StoryTurn.Phase.TRANSITION))
+        val prompts = tasks.map { StoryPrompts.messages(s, big, StoryPrompts.task(s, it)) }
+        val system = prompts.map { it[0].content }.toSet()
+        assertEquals(1, system.size) // ein System-Prompt für alle Sprecher
+        val user = prompts.map { it[1].content.substringBefore("AUFGABE: ") }.toSet()
+        assertEquals(1, user.size) // gleicher Verlauf, nur die Aufgabe wechselt
+        // der Verlauf wächst nur hinten: der alte ist Anfang des neuen
+        val before = StoryPrompts.history(s)
+        val later = StoryPrompts.history(StoryDirector.apply(s, StoryTurn.Speak("ren"), "Ren kam."))
+        assertTrue(later.startsWith(before))
+        assertTrue("Haruka: Eine stille Schwertkämpferin" in system.first())
+        assertTrue("Gedanken dürfen sichtbar sein" in system.first()) // Ren
+        assertTrue("Gedanken bleiben verborgen" in system.first()) // Haruka
+    }
+
+    @Test
+    fun smallContextGetsShortSheets() {
+        val long = haruka.copy(sheet = "Sehr lange Beschreibung. ".repeat(80))
+        val s = story(members = listOf(long, ren))
+        assertTrue(StoryPrompts.system(s, StoryBudget(4096)).length < StoryPrompts.system(s, StoryBudget(32768)).length)
+        assertTrue(StoryPrompts.system(s, StoryBudget(4096)).length < 2200)
+    }
+
+    @Test
+    fun firstPersonNarratorWritesAsTheCompanion() {
+        val s = story(narrator = NarratorMode.FIRST_PERSON)
+        assertTrue("Haruka erzählt die Geschichte in der Ich-Form" in StoryPrompts.system(s, big))
+        assertTrue("Ich-Form" in StoryPrompts.speakTask(s, "haruka"))
+        assertTrue("dritte Person" in StoryPrompts.speakTask(s, "ren"))
+        assertTrue("(Haruka, Ich-Form)" in StoryPrompts.narrateTask(s, StoryTurn.Phase.TRANSITION))
+    }
+
+    @Test
+    fun stopsCoverOtherSpeakersButNotTheOwnName() {
+        val stops = StoryPrompts.stops(story(), StoryTurn.Speak("haruka"))
+        assertTrue("\nRen:" in stops)
+        assertTrue("\nErzähler:" in stops)
+        assertFalse("\nHaruka:" in stops)
+        assertTrue(stops.size <= 4)
+    }
+
+    // --- Zusammenfassung --------------------------------------------------------------------------------
+
+    @Test
+    fun summaryFoldsTheOlderHalfWhenTheContextFillsUp() {
+        var s = story(narrator = NarratorMode.NONE, rounds = 100)
+        repeat(30) { i -> s = StoryDirector.apply(s, StoryTurn.Speak(if (i % 2 == 0) "haruka" else "ren"), "Beitrag $i: " + "Worte und noch mehr Worte. ".repeat(12)) }
+        val small = StoryBudget(4096)
+        val turn = StoryDirector.next(s, small)
+        assertTrue(turn is StoryTurn.Summarize, "fällig: $turn")
+        val until = turn.until
+        assertTrue(until in 1..(s.entries.size - StoryDirector.KEEP_RECENT))
+        val done = StoryDirector.apply(s, turn, "BISHER: Sie stritten lange.")
+        assertEquals("Sie stritten lange.", done.summary)
+        assertEquals(until, done.summarized)
+        assertTrue("BISHER: Sie stritten lange." in StoryPrompts.history(done))
+        assertFalse("Beitrag 0:" in StoryPrompts.history(done))
+        // mit großem Kontext ist bei 30 Einträgen nichts fällig
+        assertNull(StoryDirector.summaryUntil(s, StoryBudget(131072), 200))
+        // gelöscht werden können nur nicht zusammengefasste Einträge
+        assertEquals(done, StoryDirector.removeEntry(done, 0))
+        assertEquals(done.entries.size - 1, StoryDirector.removeEntry(done, done.entries.size - 1).entries.size)
+    }
+
+    // --- Ablauf mit dem Modell --------------------------------------------------------------------------
+
+    @Test
+    fun fullRunWithNarratorDirectorAndDirections() {
+        val backend = StoryBackend(choose = { pool -> pool.last() })
+        val s = run(story(directions = true, rounds = 2), backend)
+        assertTrue(s.finished)
+        val kinds = s.entries.map { it.kind }
+        assertEquals(EntryKind.NARRATION, kinds.first())
+        assertEquals(EntryKind.NARRATION, kinds.last()) // Schluss durch den Erzähler
+        assertEquals(4, kinds.count { it == EntryKind.LINE }) // 2 Runden × 2 Figuren
+        assertEquals(4, kinds.count { it == EntryKind.DIRECTION })
+        assertEquals("Sprich über die Karte.", s.entries.first { it.kind == EntryKind.DIRECTION }.text)
+        // keine Figur zweimal hintereinander
+        val speakers = s.entries.filter { it.kind == EntryKind.LINE }.map { it.speaker }
+        assertTrue(speakers.zipWithNext().none { (a, b) -> a == b })
+        // Stop-Sequenzen gingen mit
+        assertTrue(backend.stops.any { "\nRen:" in it })
+        val md = StoryExport.markdown(s)
+        assertTrue(md.startsWith("# Die Brücke"))
+        assertFalse("Regie" in md)
+        assertTrue("Regie an" in StoryExport.markdown(s, withDirections = true))
+        assertTrue("**Ren:**" in StoryExport.markdown(s, withNames = true))
+    }
+
+    @Test
+    fun cancelReturnsNull() = runBlocking {
+        val backend = StoryBackend(cancelOnCall = 1)
+        val engine = StoryEngine({ backend }, { Config() }, { "m" })
+        assertNull(engine.step(story(), 8192))
+    }
+
+    @Test
+    fun emptyLineIsRetriedOnce() = runBlocking {
+        var calls = 0
+        val backend = StoryBackend(line = { _ -> if (calls++ == 0) "Ren: „Ich zuerst.“" else "Haruka nickte." })
+        val engine = StoryEngine({ backend }, { Config() }, { "m" })
+        val s0 = StoryDirector.apply(story(orchestrate = false), StoryTurn.Narrate(StoryTurn.Phase.OPENING), "Nacht.")
+        val s = engine.step(s0, 8192)
+        assertNotNull(s)
+        assertEquals("Haruka nickte.", s.entries.last().text)
+        assertTrue(engine.charsPerToken in 2.0..4.0) // aus den gemeldeten Prompt-Token kalibriert
+    }
+
+    // --- Speichern, Export, Kontext ---------------------------------------------------------------------
+
+    @Test
+    fun storeRoundTripAndDocx() {
+        val dir = Files.createTempDirectory("stories").toFile()
+        val store = StoryStore(dir)
+        val s = run(story(rounds = 1), StoryBackend()).copy(id = store.newId("Die Brücke"))
+        store.save(s)
+        assertEquals(s, store.load(s.id))
+        assertTrue(store.newId("Die Brücke") != s.id) // belegte Kennung: neue mit Zähler
+        val names = ZipInputStream(StoryExport.docx(s).inputStream()).use { zip -> generateSequence { zip.nextEntry?.name }.toList() }
+        assertTrue("word/document.xml" in names)
+        store.delete(s.id)
+        assertNull(store.load(s.id))
+    }
+
+    @Test
+    fun contextProbeReadsLmStudioAndLlamaServer() {
+        assertEquals(8192, ContextProbe.parse("""{"id":"gemma","state":"loaded","max_context_length":131072,"loaded_context_length":8192}"""))
+        assertNull(ContextProbe.parse("""{"id":"gemma","state":"not-loaded","max_context_length":131072}"""))
+        assertEquals(4096, ContextProbe.parse("""{"default_generation_settings":{"n_ctx":4096}}"""))
+        assertNull(ContextProbe.parse("kein json"))
+        assertEquals("http://pc:1234", ContextProbe.root("http://pc:1234/v1/"))
+
+        val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+        server.createContext("/props") { ex ->
+            val body = """{"default_generation_settings":{"n_ctx":16384}}""".toByteArray()
+            ex.sendResponseHeaders(200, body.size.toLong()); ex.responseBody.use { it.write(body) }
+        }
+        server.start()
+        try {
+            assertEquals(16384, ContextProbe.probe("http://127.0.0.1:${server.address.port}/v1", "", "gemma"))
+        } finally {
+            server.stop(0)
+        }
+        assertNull(ContextProbe.probe("https://api.openai.com/v1", "", "gpt")) // fremde Anbieter werden nicht gefragt
+    }
+}

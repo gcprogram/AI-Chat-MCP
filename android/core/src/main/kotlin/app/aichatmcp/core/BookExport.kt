@@ -35,7 +35,8 @@ object BookExport {
 
     private fun esc(s: String) = s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
 
-    private fun para(style: String?, text: String): String =
+    /** Ein Absatz in WordprocessingML ([style] z. B. "Title", "Heading1"; null = Normal). */
+    fun para(style: String?, text: String): String =
         "<w:p>" + (if (style != null) "<w:pPr><w:pStyle w:val=\"$style\"/></w:pPr>" else "") +
             "<w:r><w:t xml:space=\"preserve\">${esc(text)}</w:t></w:r></w:p>"
 
@@ -52,7 +53,10 @@ object BookExport {
         }
     }
 
-    fun docx(p: BookProject, includePlan: Boolean = false): ByteArray {
+    fun docx(p: BookProject, includePlan: Boolean = false): ByteArray = docxDocument(body(p, includePlan))
+
+    /** Eine DOCX-Datei aus fertigen Absätzen ([para]); auch für die gemeinsamen Geschichten. */
+    fun docxDocument(bodyXml: String): ByteArray {
         val out = ByteArrayOutputStream()
         ZipOutputStream(out).use { zip ->
             fun put(name: String, content: String) {
@@ -99,7 +103,7 @@ object BookExport {
                 "word/document.xml",
                 """<?xml version="1.0" encoding="UTF-8" standalone="yes"?>""" +
                     """<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>""" +
-                    body(p, includePlan) + """</w:body></w:document>""",
+                    bodyXml + """</w:body></w:document>""",
             )
         }
         return out.toByteArray()

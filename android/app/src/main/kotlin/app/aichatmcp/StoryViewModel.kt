@@ -1,0 +1,393 @@
+package app.aichatmcp
+
+import android.app.Application
+import android.content.Context
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import app.aichatmcp.core.BACKEND_LOCAL
+import app.aichatmcp.core.BACKEND_SERVER
+import app.aichatmcp.core.Config
+import app.aichatmcp.core.ContextProbe
+import app.aichatmcp.core.EntryKind
+import app.aichatmcp.core.LlmBackend
+import app.aichatmcp.core.LlmException
+import app.aichatmcp.core.NarratorMode
+import app.aichatmcp.core.OwnCa
+import app.aichatmcp.core.Persona
+import app.aichatmcp.core.Providers
+import app.aichatmcp.core.Story
+import app.aichatmcp.core.StoryDirector
+import app.aichatmcp.core.StoryEngine
+import app.aichatmcp.core.StoryEntry
+import app.aichatmcp.core.StoryExport
+import app.aichatmcp.core.StoryLength
+import app.aichatmcp.core.StoryMember
+import app.aichatmcp.core.StoryPrompts
+import app.aichatmcp.core.StorySetup
+import app.aichatmcp.core.StoryStore
+import app.aichatmcp.core.StoryTurn
+import app.aichatmcp.local.LocalLlm
+import app.aichatmcp.local.effectiveConfig
+import app.aichatmcp.ui.tNow
+import app.aichatmcp.work.GenerationService
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import okhttp3.OkHttpClient
+import java.io.File
+
+/** Das Formular "Neue Geschichte": liegt im ViewModel, damit es den Abstecher zum Anlegen eines Companions übersteht. */
+data class StoryDraft(
+    val title: String = "",
+    val selected: List<String> = emptyList(),
+    val sheets: Map<String, String> = emptyMap(),
+    val thoughts: Map<String, Boolean> = emptyMap(),
+    val premise: String = "",
+    val outline: String = "",
+    val narrator: NarratorMode = NarratorMode.OMNISCIENT,
+    val narratorMember: String = "",
+    val orchestrate: Boolean = true,
+    val directions: Boolean = false,
+    val rounds: String = "6",
+    val length: StoryLength = StoryLength.SHORT,
+)
+
+/**
+ * Gemeinsame Geschichten: anlegen, Schritt für Schritt vom Modell schreiben lassen (im Hintergrunddienst, jedes Ergebnis sofort gespeichert),
+ * eingreifen (eigene Zeile, Regie, nächster Sprecher), fortsetzen und exportieren. Die Logik steht in `core/Story.kt`.
+ */
+class StoryViewModel(app: Application) : AndroidViewModel(app) {
+    private val storage = openStorage(app)
+    private val store = StoryStore(File(app.filesDir, "stories"))
+    private val localLlm = LocalLlm.shared(app)
+    private val prefs = app.getSharedPreferences("story_models", Context.MODE_PRIVATE)
+
+    var stories by mutableStateOf<List<Story>>(emptyList())
+        private set
+    var story by mutableStateOf<Story?>(null)
+        private set
+    var running by mutableStateOf(false)
+        private set
+    var status by mutableStateOf("")
+        private set
+    var error by mutableStateOf("")
+        private set
+
+    /** Wer gerade schreibt ("Haruka", "Erzähler", "Regie") und der wachsende Text. */
+    var liveWho by mutableStateOf("")
+        private set
+    var live by mutableStateOf("")
+        private set
+
+    /** Kontextgröße des gewählten Modells und woher sie stammt (z. B. "8192 Token, vom Server gemeldet"). */
+    var contextTokens by mutableStateOf(0)
+        private set
+    var contextInfo by mutableStateOf("")
+        private set
+
+    /** Größe des letzten Prompts (laut Server, sonst geschätzt). */
+    var promptInfo by mutableStateOf("")
+        private set
+
+    var draft by mutableStateOf(StoryDraft())
+
+    /** Modell: "" = wie in den Einstellungen, "local" = auf dem Handy, "server" = externes Modell. Alle Aufrufe einer Geschichte nutzen dasselbe (gemeinsamer Prompt-Anfang). */
+    var modelChoice by mutableStateOf(prefs.getString("model", "").orEmpty())
+        private set
+
+    private var job: Job? = null
+    private var engine: StoryEngine? = null
+    private var stopAfterTurn = false
+
+    init {
+        refresh()
+    }
+
+    fun refresh() {
+        stories = store.list()
+    }
+
+    fun setModel(choice: String) {
+        modelChoice = choice
+        prefs.edit().putString("model", choice).apply()
+        refreshContext()
+    }
+
+    fun externalLabel(): String {
+        val c = storage.loadConfig()
+        val host = runCatching { java.net.URI(c.baseUrl).host }.getOrNull().orEmpty()
+        return listOf(c.model, host).filter { it.isNotBlank() }.joinToString(" @ ")
+    }
+
+    fun localLabel(): String = storage.loadConfig().let { it.localModelName.ifEmpty { it.localModel.substringAfterLast('/') } }
+
+    fun personas(): List<Persona> = storage.personas.list().map { storage.personas.load(it) }.sortedBy { it.name.lowercase() }
+
+    fun avatarFile(personaId: String): File? = runCatching { storage.avatarFile(storage.personas.load(personaId)) }.getOrNull()
+
+    fun persona(id: String): Persona? = runCatching { storage.personas.load(id) }.getOrNull()
+
+    fun userName(): String = storage.loadConfig().userName
+
+    /** Figurenblatt für das Formular (ausführlich; der Prompt kürzt es je nach Kontext). */
+    fun defaultSheet(p: Persona): String = StoryPrompts.sheetOf(p, userName(), 1500)
+
+    // --- Formular ----------------------------------------------------------------------------------------
+
+    fun toggleMember(p: Persona) {
+        val d = draft
+        draft = if (p.id in d.selected) d.copy(selected = d.selected - p.id)
+        else if (d.selected.size >= MAX_MEMBERS) d
+        else d.copy(selected = d.selected + p.id, sheets = d.sheets + (p.id to (d.sheets[p.id] ?: defaultSheet(p))))
+    }
+
+    fun create(): Boolean {
+        val d = draft
+        if (d.selected.size < 2 || d.premise.isBlank()) return false
+        val personas = d.selected.mapNotNull { persona(it) }
+        if (personas.size < 2) return false
+        val members = personas.map { p -> StoryMember(p.id, p.name.trim(), d.sheets[p.id] ?: defaultSheet(p), d.thoughts[p.id] ?: false) }
+        val title = d.title.trim().ifEmpty { StoryPrompts.shorten(d.premise.trim().lines().first(), 50).removeSuffix(" …") }
+        val setup = StorySetup(
+            premise = d.premise.trim(), outline = d.outline.trim(), narrator = d.narrator,
+            narratorMember = if (d.narrator == NarratorMode.FIRST_PERSON) d.narratorMember.takeIf { it in d.selected } ?: members.first().personaId else "",
+            orchestrate = d.orchestrate, directions = d.directions, rounds = (d.rounds.toIntOrNull() ?: 6).coerceIn(1, 100), length = d.length,
+            language = personas.first().language.ifBlank { "Deutsch" }, userName = userName(),
+        )
+        val s = Story(store.newId(title), title, System.currentTimeMillis(), setup, members)
+        store.save(s)
+        story = s
+        draft = StoryDraft()
+        error = ""
+        refresh()
+        refreshContext()
+        return true
+    }
+
+    fun open(id: String) {
+        story = store.load(id)
+        error = ""
+        status = ""
+        refreshContext()
+    }
+
+    fun close() {
+        if (running) return
+        story = null
+        refresh()
+    }
+
+    fun delete(id: String) {
+        if (running && story?.id == id) return
+        store.delete(id)
+        if (story?.id == id) story = null
+        refresh()
+    }
+
+    private fun update(change: (Story) -> Story) {
+        val s = story ?: return
+        val updated = change(s)
+        story = updated
+        runCatching { store.save(updated) }
+    }
+
+    // --- Eingreifen ---------------------------------------------------------------------------------------
+
+    /** Eigene Zeile des Nutzers (unter seinem Namen). */
+    fun addUserLine(text: String) {
+        if (text.isBlank() || running) return
+        update { it.copy(entries = it.entries + StoryEntry(EntryKind.USER, text = text.trim())) }
+    }
+
+    /** Regie des Nutzers: geht an den Erzähler (oder ohne Erzähler an die nächste Figur), steht nicht in der Geschichte. */
+    fun addDirection(text: String) {
+        if (text.isBlank() || running) return
+        update { it.copy(entries = it.entries + StoryEntry(EntryKind.USER_DIRECTION, text = text.trim())) }
+    }
+
+    /** Legt fest, wer als Nächstes dran ist ("" = der Erzähler bzw. die Regel entscheidet). */
+    fun setNext(memberId: String) {
+        if (running) return
+        update { it.copy(nextSpeaker = memberId) }
+    }
+
+    fun removeEntry(index: Int) {
+        if (running) return
+        update { StoryDirector.removeEntry(it, index) }
+    }
+
+    /** Weitermachen nach dem Ende: [more] Runden dazu, [idea] (optional) als Regie für den Erzähler. Startet den Lauf. */
+    fun continueStory(idea: String, more: Int) {
+        if (running) return
+        update { StoryDirector.continueWith(it, idea, more) }
+        start()
+    }
+
+    // --- Modell und Kontext -------------------------------------------------------------------------------
+
+    private fun chosenConfig(): Config {
+        val base = storage.loadConfig()
+        val chosen = when (modelChoice) {
+            "local" -> base.copy(backend = BACKEND_LOCAL)
+            "server" -> base.copy(backend = BACKEND_SERVER)
+            else -> base
+        }
+        return effectiveConfig(chosen)
+    }
+
+    private fun backendFor(cfg: Config): LlmBackend = if (cfg.backend == BACKEND_LOCAL) localLlm.backend(cfg) else Providers.client(cfg.baseUrl, cfg.apiKey, cfg.caPem)
+
+    /** Fragt die aktuelle Kontextgröße ab: am Handy die feste Grenze, bei eigenen Servern deren Angabe, sonst die Einstellung. */
+    fun refreshContext() {
+        viewModelScope.launch { measureContext() }
+    }
+
+    private suspend fun measureContext(): Int {
+        val cfg = chosenConfig()
+        val (tokens, source) = if (cfg.backend == BACKEND_LOCAL) {
+            cfg.contextTokens to tNow("model on this phone", "Modell auf dem Handy")
+        } else {
+            val probed = withContext(Dispatchers.IO) { runCatching { ContextProbe.probe(cfg.baseUrl, cfg.apiKey, cfg.model, OwnCa.client(OkHttpClient(), cfg.caPem)) }.getOrNull() }
+            if (probed != null) probed to tNow("reported by the server", "vom Server gemeldet") else cfg.contextTokens to tNow("from the settings", "aus den Einstellungen")
+        }
+        contextTokens = tokens
+        contextInfo = tNow("Context: $tokens tokens ($source)", "Kontext: $tokens Token ($source)")
+        story?.let { updatePromptInfo(it) }
+        return tokens
+    }
+
+    private fun updatePromptInfo(s: Story) {
+        val e = engine
+        val budget = (e?.budget(contextTokens.coerceAtLeast(1024))) ?: app.aichatmcp.core.StoryBudget(contextTokens.coerceAtLeast(1024))
+        val estimate = StoryPrompts.messages(s, budget, "").sumOf { budget.estimate(it.content) }
+        val reported = e?.lastPromptTokens ?: 0
+        promptInfo = if (reported > 0) tNow("Last prompt: $reported tokens", "Letzter Prompt: $reported Token")
+        else tNow("Prompt ≈ $estimate tokens", "Prompt ≈ $estimate Token")
+    }
+
+    // --- Ablauf -------------------------------------------------------------------------------------------
+
+    /** Lässt die Geschichte laufen, bis sie fertig ist, der Nutzer anhält oder (mit [single]) nach einem sichtbaren Beitrag. */
+    fun start(single: Boolean = false) {
+        if (running || story == null) return
+        val cfg = chosenConfig()
+        if (cfg.backend == BACKEND_LOCAL && cfg.localModel.isEmpty()) {
+            error = tNow("Please choose a model on this phone in the settings first.", "Bitte zuerst in den Einstellungen ein Modell auf dem Handy wählen.")
+            return
+        }
+        if (cfg.backend == BACKEND_SERVER && cfg.baseUrl.isBlank()) {
+            error = tNow("Please enter the external model (URL) in the settings first.", "Bitte zuerst in den Einstellungen das externe Modell (URL) eintragen.")
+            return
+        }
+        error = ""
+        running = true
+        stopAfterTurn = single
+        GenerationService.start(getApplication())
+        job = viewModelScope.launch {
+            val e = engine ?: StoryEngine({ backendFor(chosenConfig()) }, { chosenConfig() }, { chosenConfig().model }).also { engine = it }
+            try {
+                val ctx = measureContext() // bei jedem Start neu: der Server kann das Modell mit anderem Kontext geladen haben
+                while (true) {
+                    val s = story ?: break
+                    val turn = StoryDirector.next(s, e.budget(ctx))
+                    if (turn == StoryTurn.Done) {
+                        if (!s.finished) update { it.copy(finished = true) }
+                        break
+                    }
+                    status = describe(s, turn)
+                    liveWho = who(s, turn)
+                    live = ""
+                    val updated = e.step(s, ctx) { _, text -> live = text.takeLast(800) } ?: break // abgebrochen
+                    story = updated
+                    withContext(Dispatchers.IO) { store.save(updated) }
+                    updatePromptInfo(updated)
+                    val visible = turn is StoryTurn.Speak || turn is StoryTurn.Narrate
+                    if (updated.finished || (stopAfterTurn && visible)) break
+                }
+                status = when {
+                    story?.finished == true -> tNow("The story is finished. You can continue it or save it.", "Die Geschichte ist fertig. Du kannst sie fortsetzen oder speichern.")
+                    else -> tNow("Paused.", "Angehalten.")
+                }
+            } catch (ex: CancellationException) {
+                throw ex
+            } catch (ex: LlmException) {
+                error = ex.message.orEmpty()
+                status = tNow("Stopped by an error.", "Durch einen Fehler angehalten.")
+            } catch (ex: Throwable) {
+                error = ex.message ?: ex::class.simpleName.orEmpty()
+                status = tNow("Stopped by an error.", "Durch einen Fehler angehalten.")
+            } finally {
+                running = false
+                live = ""
+                liveWho = ""
+                GenerationService.stop(getApplication())
+                refresh()
+            }
+        }
+    }
+
+    /** Sofort anhalten (der halb geschriebene Beitrag wird verworfen). */
+    fun stop() {
+        engine?.cancel()
+    }
+
+    /** Nach dem laufenden Beitrag anhalten. */
+    fun pauseAfterTurn() {
+        stopAfterTurn = true
+        status = tNow("Pausing after this contribution…", "Halte nach diesem Beitrag an…")
+    }
+
+    private fun name(s: Story, id: String) = s.member(id)?.name ?: id
+
+    private fun who(s: Story, turn: StoryTurn): String = when (turn) {
+        is StoryTurn.Speak -> name(s, turn.member)
+        is StoryTurn.Narrate -> s.firstPersonNarrator?.let { "${s.narratorLabel()} (${it.name})" } ?: s.narratorLabel()
+        is StoryTurn.Choose, is StoryTurn.Direct -> tNow("Director", "Regie")
+        is StoryTurn.Summarize -> tNow("Summary", "Zusammenfassung")
+        StoryTurn.Done -> ""
+    }
+
+    private fun describe(s: Story, turn: StoryTurn): String {
+        val round = tNow("round ${minOf(s.roundsDone + 1, s.setup.rounds)}/${s.setup.rounds}", "Runde ${minOf(s.roundsDone + 1, s.setup.rounds)}/${s.setup.rounds}")
+        return when (turn) {
+            is StoryTurn.Speak -> tNow("${name(s, turn.member)} is writing ($round)…", "${name(s, turn.member)} schreibt ($round)…")
+            is StoryTurn.Narrate -> when (turn.phase) {
+                StoryTurn.Phase.OPENING -> tNow("The narrator opens the story…", "Der Erzähler eröffnet die Geschichte…")
+                StoryTurn.Phase.CLOSING -> tNow("The narrator brings the story to an end…", "Der Erzähler führt die Geschichte zum Schluss…")
+                StoryTurn.Phase.DIRECTED -> tNow("The narrator works in your direction…", "Der Erzähler baut deine Regie ein…")
+                StoryTurn.Phase.TRANSITION -> tNow("The narrator moves the story on ($round)…", "Der Erzähler führt die Handlung weiter ($round)…")
+            }
+            is StoryTurn.Choose -> tNow("The narrator decides who acts next…", "Der Erzähler wählt, wer als Nächstes handelt…")
+            is StoryTurn.Direct -> tNow("Stage direction for ${name(s, turn.member)}…", "Regieanweisung für ${name(s, turn.member)}…")
+            is StoryTurn.Summarize -> tNow("Summarizing the story so far (keeps the prompt short)…", "Fasse den bisherigen Verlauf zusammen (hält den Prompt kurz)…")
+            StoryTurn.Done -> ""
+        }
+    }
+
+    // --- Export -------------------------------------------------------------------------------------------
+
+    fun export(kind: String, names: Boolean, directions: Boolean): ByteArray {
+        val s = story ?: return ByteArray(0)
+        return when (kind) {
+            "docx" -> StoryExport.docx(s, names, directions)
+            "txt" -> StoryExport.plainText(s, names, directions).toByteArray(Charsets.UTF_8)
+            else -> StoryExport.markdown(s, names, directions).toByteArray(Charsets.UTF_8)
+        }
+    }
+
+    fun fileName(extension: String): String = (story?.id ?: "geschichte") + "." + extension
+
+    override fun onCleared() {
+        engine?.cancel()
+        GenerationService.stop(getApplication())
+    }
+
+    companion object {
+        const val MAX_MEMBERS = 4
+    }
+}
