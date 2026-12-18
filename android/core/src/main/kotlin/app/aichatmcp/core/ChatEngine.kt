@@ -52,10 +52,16 @@ class ChatEngine(
         session.addUser(text)
         emit(ChatEvent.Added(session.history.last()))
         var rounds = 0
+        // Schreibt der Nutzer selbst einen Aufruf ([mcp:websearch|…]), läuft das Werkzeug sofort (ohne Rückfrage, er hat es
+        // ja ausdrücklich verlangt) und das Modell antwortet erst auf das Ergebnis. Vorher ging der Marker nur ans Modell,
+        // das ihn je nach Laune nachschrieb oder einfach weiterplauderte.
+        var userCall: ToolCall? = findCall(text)?.takeIf { normalizeName(it.name) in session.toolNames }
         while (true) {
             val config = session.config
             val persona = session.persona
             val toolNames = session.toolNames
+            val byUser = userCall != null
+            val (call, note) = userCall?.let { (it to "").also { userCall = null } } ?: run {
             val messages = session.requestMessages()
             val cancelToken = CancelToken().also { round = it }
             if (userCancelled) cancelToken.cancel()
@@ -129,10 +135,13 @@ class ChatEngine(
                 emit(ChatEvent.Finished)
                 return@flow
             }
+            call to note
+            }
             val alias = normalizeName(call.name)
             val spec = session.registry.tools[alias]
             var ask = spec?.confirm ?: config.confirmTools
             if (alias in persona.approvedTools.map { normalizeName(it) }) ask = false // beim Companion vorab genehmigt
+            if (byUser) ask = false
             val outcome = if (alias in toolNames && ask && !confirm(call, spec)) {
                 ToolOutcome(call.name, false, "Der Nutzer hat die Ausführung abgelehnt.")
             } else {

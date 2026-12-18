@@ -72,6 +72,23 @@ class EngineTest {
     }
 
     @Test
+    fun callTypedByTheUserRunsDirectlyAndModelAnswersOnTheResult() {
+        val config = Config(model = "m", userName = "Alex", confirmTools = true)
+        val r = rig(listOf("calc"), config = config) { llm, req ->
+            if (llm.lastUserContent(req).startsWith("[Ergebnis von")) listOf("Das macht 42.") else listOf("Ich plaudere nur.")
+        }
+        r.ask("[mcp:calc|6*7]")
+        assertEquals(listOf(CHAT, TOOL_RESULT, CHAT), r.history().map { it.kind })
+        assertEquals(listOf("[mcp:calc|6*7]", "42", "Das macht 42."), r.history().map { it.content })
+        assertEquals(1, r.llm.requests.size) // keine Modellrunde vor dem Werkzeug
+        assertEquals(emptyList(), r.confirms) // selbst verlangt: keine Rückfrage
+        // nicht freigeschaltetes Werkzeug: nur Text fürs Modell
+        val other = rig(emptyList()) { _, _ -> listOf("Ich plaudere nur.") }
+        other.ask("[mcp:calc|6*7]")
+        assertEquals(listOf(CHAT, CHAT), other.history().map { it.kind })
+    }
+
+    @Test
     fun showModePrintsResultWithoutSecondRoundAndModelSeesItLater() {
         val r = rig(listOf("seven")) { llm, req -> if (llm.lastUserContent(req).contains("Danke")) listOf("Gern.") else listOf("Ich schaue nach. [[mcp:seven]] erfunden") }
         r.ask("Was ist 6 mal 7?")
