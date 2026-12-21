@@ -201,6 +201,8 @@ Modellvergleich fuer Sekretariatsaufgaben gegen LM Studio: `set PYTHONPATH=. && 
   Android: `DefaultServerFactory`), PC ohne Eintrag probiert still `http://127.0.0.1:8888`. Einrichtung `tools/searxng/` (Docker Compose,
   `settings.yml` mit JSON an und Begrenzer aus, `start_searxng.ps1` legt `.env` mit Schlüssel an). Nur mit gespieltem Server getestet,
   echtes SearXNG lief hier nie (kein Docker auf diesem PC).
+  **Galaxy A57** (SM-A576B, `adb -s RZGLB0WDFWL`, arm64; seit 08.12.2026): AI-Chat, AI-Translator und Stimmen-Studio als Debug-APK installiert (nur auf Wunsch).
+  Das Gerät hat ein zweites Benutzerprofil (150, z. B. Sicherer Ordner): `adb shell pm list packages` scheitert mit SecurityException, `adb install -r` geht.
   **Dokumente hochladen** (`core/Documents.kt`, `app/PdfText.kt`, `ChatViewModel.loadDocument/docAsInput/docRead/docSummarize`, `DocCard` in `ChatScreen`): TXT/MD (UTF-8, sonst Windows-1252), DOCX
   (Zip + `word/document.xml`, ohne Bibliothek), PDF per `pdfbox-android` (MIME-Filter bewusst `*/*`: Dateimanager melden .md mit unbekanntem Typ; Format am Namen). Die Rückfrage stellt die App, nicht das
   Modell (4B-Modell unzuverlässig, Text soll nicht unnötig in den Kontext). Budget `ChatSession.documentBudgetTokens` = Fenster − Antwort − System-Prompt − 150; `Documents.fit` kürzt an Absatz/Satz.
