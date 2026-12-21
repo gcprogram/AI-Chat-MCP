@@ -46,5 +46,6 @@ espeak-ng-data.tar.bz2
 stimme-fertig/
 kaggle*.log
 *.ckpt
+Meine_Piper_Stimme_Training/
 tools/searxng/.env
 OCR+TEXT/

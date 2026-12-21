@@ -76,6 +76,18 @@ uebergibt sie dem Training als Text (`--data.phoneme_type text`). Dann hoert die
 - Das Werkzeug allein: `python tools/voice/sherpa_phonemes.py <espeak-ng-data> de saetze.txt laute.txt` (braucht `pip install sherpa-onnx onnx`).
 - Nicht geprueft: ein ganzes Training mit `PHONEMES = "app"` auf der GPU.
 
+### Kaggle: Stolperfallen (aus dem ersten echten Lauf, 300 Epochen)
+
+- **Nur ein Commit-Lauf („Save & Run All“) behält die Ergebnisse.** Dateien einer interaktiven Sitzung (`/kaggle/working`) sind weg, sobald die Sitzung endet. Nach einem
+  Lauf die Stimme sofort aus dem Reiter *Output* laden (dort einzelne Dateien; `.onnx`, `.onnx.json`, `tokens.txt`) und die `.ckpt` mitnehmen.
+- **Ein Lauf darf höchstens 9 Stunden dauern, pro Woche gibt es 30 GPU-Stunden.** Etwa 81 s je Epoche (T4, 821 Sätze, Batch 16): 300 Epochen = 6,8 h. `MAX_HOURS` im Notebook
+  steht deshalb auf 8, damit der Export noch in die Grenze passt. Die Ausgabe eines fehlgeschlagenen Laufs lässt sich nicht als Input eines anderen Notebooks einhängen;
+  ein Zwischenstand muss als eigener privater Datensatz hochgeladen werden.
+- **Internet muss an sein** (Piper, Ausgangsstimme und espeak-ng-Daten werden geladen). Piper schreibt die Fortschrittsleiste ohne Zeilenumbruch: das Notebook gibt deshalb alle
+  10 Minuten eine Zeile `[Stand] …` aus, sonst wirkt ein laufender Lauf wie hängend.
+- **`tokens.txt`** darf nur Einzelzeichen enthalten (Piper 1.5 führt Doppellaute wie `aɪ` auf, die sherpa-onnx nicht liest); Notebook und `voicelib.tokens_from_config` lassen sie weg.
+- Mit `val_mos` ≈ 3,3 klingt eine Stimme brauchbar, aber nicht natürlich; der beste Stand nach `val_mos` (hier Epoche 119) muss nicht am besten klingen: zum Vergleich je ein ONNX exportieren.
+
 ## 4. Wichtig
 
 - **Nur deine eigene Stimme** oder die einer Person, die ausdrücklich zugestimmt hat. Die Aufnahmen und das Modell bleiben bei dir; die App
