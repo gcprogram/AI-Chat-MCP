@@ -54,6 +54,7 @@ import app.aichatmcp.core.Story
 import app.aichatmcp.core.StoryDirector
 import app.aichatmcp.core.StoryEntry
 import app.aichatmcp.core.StoryLength
+import app.aichatmcp.core.StoryPlanner
 
 /**
  * Gemeinsame Geschichte (Karte Schreiben): Liste und Formular, darunter die Ansicht einer Geschichte mit Mitlesen, Anhalten, Eingreifen und Export.
@@ -105,7 +106,7 @@ private fun StoryList(vm: StoryViewModel, chat: ChatViewModel, onBack: () -> Uni
                         Text(s.title, style = MaterialTheme.typography.titleSmall)
                         Text(
                             s.members.joinToString(", ") { it.name } + " · " +
-                                if (s.finished) t("finished", "fertig") else if (s.directed) t("scene ${s.roundsDone}/${s.setup.rounds}", "Szene ${s.roundsDone}/${s.setup.rounds}")
+                                if (s.finished) t("finished", "fertig") else if (s.plan.isNotEmpty()) t("chapter ${StoryPlanner.current(s) + 1}/${s.plan.size}", "Kapitel ${StoryPlanner.current(s) + 1}/${s.plan.size}") else if (s.directed) t("scene ${s.roundsDone}/${s.setup.rounds}", "Szene ${s.roundsDone}/${s.setup.rounds}")
                                 else t("round ${s.roundsDone}/${s.setup.rounds}", "Runde ${s.roundsDone}/${s.setup.rounds}"),
                             style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.outline,
                         )
@@ -197,9 +198,16 @@ private fun NewStoryForm(vm: StoryViewModel, chat: ChatViewModel, onNewCompanion
             "Ohne Regie: Die Figuren sind reihum dran, jede einmal je Runde, und der Erzähler leitet nach jeder Runde über."),
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.outline)
         SwitchRow(t("Stage direction before every contribution (extra call; can be hidden later)", "Regieanweisung vor jedem Beitrag (Zusatzaufruf; später ausblendbar)"), d.directions, { vm.draft = vm.draft.copy(directions = it) })
+        SwitchRow(t("Plan the chapters first (story mode)", "Kapitel vorab planen (Story-Modus)"), d.planned, { vm.draft = vm.draft.copy(planned = it) })
+        Text(
+            if (d.planned) t("First the model plans a foundation (goal, opponent with motive, ending) and every chapter in a few paragraphs. You check and change the plan, let single chapters be planned again, then the story is played chapter by chapter: the narrator only follows the current and the next chapter.",
+                "Zuerst plant das Modell eine Grundlage (Ziel, Gegenspieler mit Motiv, Ende) und jedes Kapitel in wenigen Absätzen. Du prüfst und änderst den Plan, lässt einzelne Kapitel neu planen, dann wird die Geschichte Kapitel für Kapitel gespielt: Der Erzähler folgt nur dem laufenden und dem nächsten Kapitel.")
+            else t("Without a plan the story develops freely from the starting situation.", "Ohne Plan entwickelt sich die Geschichte frei aus der Ausgangslage."),
+            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.outline,
+        )
     }
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        TextSetting(if (d.narrator != NarratorMode.NONE && d.orchestrate) t("Scenes", "Szenen") else t("Rounds", "Runden"), d.rounds, { vm.draft = vm.draft.copy(rounds = it) }, modifier = Modifier.weight(1f), keyboard = KeyboardType.Number)
+        TextSetting(if (d.narrator != NarratorMode.NONE && d.planned) t("Chapters", "Kapitel") else if (d.narrator != NarratorMode.NONE && d.orchestrate) t("Scenes", "Szenen") else t("Rounds", "Runden"), d.rounds, { vm.draft = vm.draft.copy(rounds = it) }, modifier = Modifier.weight(1f), keyboard = KeyboardType.Number)
         val short = tNow("Short (1–3 sentences)", "Kurz (1–3 Sätze)")
         val medium = tNow("Medium (up to 6)", "Mittel (bis 6 Sätze)")
         DropdownField(t("Length", "Länge"), listOf(short, medium), if (d.length == StoryLength.MEDIUM) medium else short,
@@ -226,6 +234,8 @@ private fun StoryView(vm: StoryViewModel, chat: ChatViewModel, story: Story, onB
     var asDirection by remember { mutableStateOf(true) }
     var idea by remember { mutableStateOf("") }
     var more by remember { mutableStateOf("3") }
+    val started = story.entries.any { it.kind == EntryKind.NARRATION || it.kind == EntryKind.LINE }
+    var showPlan by remember(story.id) { mutableStateOf(story.planned && !started) }
     val listState = rememberLazyListState()
     val shown = story.entries.withIndex().filter { (_, e) -> showDirections || (e.kind != EntryKind.DIRECTION && e.kind != EntryKind.USER_DIRECTION) }
 
@@ -253,8 +263,12 @@ private fun StoryView(vm: StoryViewModel, chat: ChatViewModel, story: Story, onB
         Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             TextButton(onClick = onBack, enabled = !vm.running) { Text(t("‹ Back", "‹ Zurück")) }
             Text(story.title, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f), maxLines = 1)
+            if (story.planned) TextButton(onClick = { showPlan = !showPlan }) { Text(if (showPlan) t("Story", "Geschichte") else t("Plan", "Plan")) }
             TextButton(onClick = { options = !options }) { Text(if (options) t("Close", "Schließen") else t("Options", "Optionen")) }
         }
+        val authors = story.authors()
+        if (authors.isNotEmpty()) Text(t("Author: ", "Autor: ") + authors.joinToString(", "), Modifier.padding(horizontal = 12.dp),
+            style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.outline, maxLines = 2)
         HorizontalDivider()
         if (options) Card(Modifier.fillMaxWidth().padding(8.dp)) {
             // höchstens die halbe Höhe, damit die Geschichte darunter sichtbar bleibt
@@ -272,6 +286,7 @@ private fun StoryView(vm: StoryViewModel, chat: ChatViewModel, story: Story, onB
                     OutlinedButton(onClick = { onSave("txt", withNames, exportDirections) }) { Text(t("Text…", "Text…")) }
                     OutlinedButton(onClick = { onSave("epub", withNames, exportDirections) }) { Text("EPUB…") }
                     OutlinedButton(onClick = { onSave("html", withNames, exportDirections) }) { Text("HTML…") }
+                    if (story.plan.isNotEmpty()) OutlinedButton(onClick = { onSave("plan", false, false) }) { Text(t("Plan (Markdown)…", "Plan (Markdown)…")) }
                 }
             }
         }
@@ -279,10 +294,13 @@ private fun StoryView(vm: StoryViewModel, chat: ChatViewModel, story: Story, onB
             if (vm.status.isNotEmpty()) Text(vm.status, style = MaterialTheme.typography.bodySmall)
             if (vm.error.isNotEmpty()) Text(vm.error, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
         }
-        LazyColumn(Modifier.weight(1f).fillMaxWidth(), state = listState, contentPadding = androidx.compose.foundation.layout.PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        if (showPlan) PlanView(vm, story, Modifier.weight(1f).fillMaxWidth())
+        else LazyColumn(Modifier.weight(1f).fillMaxWidth(), state = listState, contentPadding = androidx.compose.foundation.layout.PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             if (story.entries.isEmpty() && !vm.running) item {
                 Text(
-                    if (story.hasNarrator) t("Tap Start: the narrator opens the story, then the companions take turns. You can step in at any time below.",
+                    if (story.planned && story.plan.isEmpty()) t("Tap \"Plan chapters\": first the chapter plan is made, you check it, then the story starts.",
+                        "Tippe auf „Kapitel planen“: Zuerst entsteht der Kapitelplan, du prüfst ihn, dann beginnt die Geschichte.")
+                    else if (story.hasNarrator) t("Tap Start: the narrator opens the story, then the companions take turns. You can step in at any time below.",
                         "Tippe auf Starten: Der Erzähler eröffnet die Geschichte, danach sind die Companions am Zug. Unten kannst du jederzeit eingreifen.")
                     else t("Tap Start: the companions take turns. You can step in at any time below.", "Tippe auf Starten: Die Companions sind abwechselnd am Zug. Unten kannst du jederzeit eingreifen."),
                     style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.outline,
@@ -327,8 +345,11 @@ private fun StoryView(vm: StoryViewModel, chat: ChatViewModel, story: Story, onB
                     Button(onClick = { vm.continueStory(idea, more.toIntOrNull() ?: 3); idea = "" }) { Text(t("Continue", "Weitermachen")) }
                 }
                 else -> Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Button(onClick = { vm.start() }) { Text(if (story.entries.isEmpty()) t("Start", "Starten") else t("Continue", "Weiter")) }
-                    OutlinedButton(onClick = { vm.start(single = true) }) { Text(t("One step", "Ein Beitrag")) }
+                    if (story.planned && story.plan.isEmpty()) Button(onClick = { vm.start(); showPlan = true }) { Text(t("Plan chapters", "Kapitel planen")) }
+                    else {
+                        Button(onClick = { vm.start(); showPlan = false }) { Text(if (story.entries.isEmpty()) t("Start", "Starten") else t("Continue", "Weiter")) }
+                        OutlinedButton(onClick = { vm.start(single = true); showPlan = false }) { Text(t("One step", "Ein Beitrag")) }
+                    }
                     val auto = tNow("auto", "auto")
                     val choices = listOf("" to auto) + story.members.map { it.personaId to it.name }
                     DropdownField(t("Next", "Nächster"), choices.map { it.second }, choices.firstOrNull { it.first == story.nextSpeaker }?.second ?: auto,
@@ -359,6 +380,62 @@ private fun StoryView(vm: StoryViewModel, chat: ChatViewModel, story: Story, onB
     }
 }
 
+/** Der Kapitelplan: Grundlage und Kapitel, änderbar solange nicht gespielt; einzelne Kapitel neu planen (auch alle folgenden). */
+@Composable
+private fun PlanView(vm: StoryViewModel, story: Story, modifier: Modifier) {
+    val started = story.entries.any { it.kind == EntryKind.NARRATION || it.kind == EntryKind.LINE }
+    val cur = StoryPlanner.current(story)
+    var rewrite by remember(story.id) { mutableIntStateOf(-1) }
+    var hint by remember { mutableStateOf("") }
+    var cascade by remember { mutableStateOf(false) }
+    Column(modifier.verticalScroll(rememberScrollState()).padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (story.plan.isEmpty()) {
+            if (vm.running && vm.live.isNotEmpty()) Text(vm.live, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.outline)
+            else if (vm.running) WaitText(t("planning", "plant"), style = MaterialTheme.typography.bodySmall)
+            else Text(t("No plan yet. Tap \"Plan chapters\" below.", "Noch kein Plan. Tippe unten auf „Kapitel planen“."), style = MaterialTheme.typography.bodyMedium)
+            return@Column
+        }
+        Text(
+            t("Read the plan and change what does not fit. Chapters already played are fixed. Each chapter becomes one scene of the story.",
+                "Lies den Plan und ändere, was nicht passt. Schon gespielte Kapitel stehen fest. Jedes Kapitel wird eine Szene der Geschichte."),
+            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.outline,
+        )
+        Text(t("Foundation", "Grundlage"), style = MaterialTheme.typography.titleSmall)
+        if (!vm.running && !story.finished) TextSetting(t("Goal, opponent with motive, conflict, ending", "Ziel, Gegenspieler mit Motiv, Konflikt, Ende"), story.basis, { vm.editBasis(it) }, minLines = 3, maxLines = 10)
+        else SelectionContainer { Text(story.basis, style = MaterialTheme.typography.bodyMedium) }
+        story.plan.forEachIndexed { i, c ->
+            val here = started && i == cur && !story.finished
+            Card(
+                Modifier.fillMaxWidth(),
+                colors = if (here) CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer) else CardDefaults.cardColors(),
+            ) {
+                Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(t("Chapter ", "Kapitel ") + (i + 1) + ": " + c.title + (if (here) t("  ◀ here", "  ◀ hier") else ""), style = MaterialTheme.typography.titleSmall)
+                    if (c.model.isNotBlank()) Text(t("Planned by ", "Geplant von ") + c.model, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.outline)
+                    if (StoryPlanner.editable(story, i) && !vm.running) {
+                        TextSetting(t("Title", "Titel"), c.title, { vm.editChapter(i, it, c.text) })
+                        TextSetting(t("What happens", "Was geschieht"), c.text, { vm.editChapter(i, c.title, it) }, minLines = 3, maxLines = 12)
+                        if (rewrite == i) {
+                            TextSetting(t("What should change? (optional)", "Was soll sich ändern? (optional)"), hint, { hint = it }, minLines = 2, maxLines = 4)
+                            if (i < story.plan.size - 1) SwitchRow(t("Also plan all later chapters again (so they fit)", "Auch alle folgenden Kapitel neu planen (damit sie passen)"), cascade, { cascade = it })
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Button(onClick = { vm.rewriteChapter(i, hint, cascade); rewrite = -1; hint = "" }) { Text(t("Plan again", "Neu planen")) }
+                                TextButton(onClick = { rewrite = -1 }) { Text(t("Cancel", "Abbrechen")) }
+                            }
+                        } else TextButton(onClick = { rewrite = i; cascade = false }) { Text(t("Plan this chapter again…", "Dieses Kapitel neu planen…")) }
+                    } else {
+                        SelectionContainer {
+                            Text(c.text, style = MaterialTheme.typography.bodyMedium, color = if (started && i < cur) MaterialTheme.colorScheme.outline else MaterialTheme.colorScheme.onSurface)
+                        }
+                    }
+                }
+            }
+        }
+        if (vm.running && vm.live.isNotEmpty()) Text(vm.live, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.outline)
+        if (!started && !vm.running) OutlinedButton(onClick = vm::replan) { Text(t("Create the whole plan again", "Ganzen Plan neu erstellen")) }
+    }
+}
+
 @Composable
 private fun EntryView(vm: StoryViewModel, chat: ChatViewModel, story: Story, e: StoryEntry) {
     when (e.kind) {
@@ -372,7 +449,11 @@ private fun EntryView(vm: StoryViewModel, chat: ChatViewModel, story: Story, e: 
             AvatarView(vm.avatarFile(e.speaker), name, 36.dp)
             Spacer(Modifier.width(8.dp))
             Column(Modifier.weight(1f)) {
-                Text(name, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(name, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+                    // bei mehreren Modellen in einer Geschichte steht der Verfasser an jedem Beitrag
+                    if (e.model.isNotBlank() && story.authors().size > 1) Text("  · " + e.model, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.outline, maxLines = 1)
+                }
                 SelectionContainer { Text(e.text, style = MaterialTheme.typography.bodyMedium) }
             }
         }

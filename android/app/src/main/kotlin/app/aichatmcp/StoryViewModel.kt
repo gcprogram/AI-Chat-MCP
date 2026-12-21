@@ -25,7 +25,9 @@ import app.aichatmcp.core.StoryEntry
 import app.aichatmcp.core.StoryExport
 import app.aichatmcp.core.StoryLength
 import app.aichatmcp.core.StoryMember
+import app.aichatmcp.core.StoryPlanner
 import app.aichatmcp.core.StoryPrompts
+import app.aichatmcp.core.StoryChapter
 import app.aichatmcp.core.StorySetup
 import app.aichatmcp.core.StoryStore
 import app.aichatmcp.core.StoryTurn
@@ -55,6 +57,8 @@ data class StoryDraft(
     val directions: Boolean = false,
     val rounds: String = "6",
     val length: StoryLength = StoryLength.SHORT,
+    /** Story-Modus: erst einen Kapitelplan erstellen (prüfen, ändern), dann Kapitel für Kapitel spielen. */
+    val planned: Boolean = false,
 )
 
 /**
@@ -158,6 +162,7 @@ class StoryViewModel(app: Application) : AndroidViewModel(app) {
             narratorMember = if (d.narrator == NarratorMode.FIRST_PERSON) d.narratorMember.takeIf { it in d.selected } ?: members.first().personaId else "",
             orchestrate = d.orchestrate, directions = d.directions, rounds = (d.rounds.toIntOrNull() ?: 6).coerceIn(1, 100), length = d.length,
             language = personas.first().language.ifBlank { "Deutsch" }, userName = userName(),
+            planned = d.planned && d.narrator != NarratorMode.NONE,
         )
         val s = Story(store.newId(title), title, System.currentTimeMillis(), setup, members)
         store.save(s)
@@ -236,6 +241,64 @@ class StoryViewModel(app: Application) : AndroidViewModel(app) {
         start()
     }
 
+    // --- Kapitelplan (Story-Modus) ------------------------------------------------------------------------
+
+    fun editBasis(text: String) {
+        if (running) return
+        update { it.copy(basis = text) }
+    }
+
+    fun editChapter(index: Int, title: String, text: String) {
+        if (running) return
+        update { s -> if (StoryPlanner.editable(s, index)) StoryPlanner.replaceChapter(s, index, StoryChapter(title, text, "")) else s }
+    }
+
+    /** Den ganzen Plan verwerfen und neu erstellen (nur bevor die Geschichte begonnen hat). */
+    fun replan() {
+        if (running) return
+        val s = story ?: return
+        if (s.entries.any { it.kind == EntryKind.NARRATION || it.kind == EntryKind.LINE }) return
+        update { it.copy(plan = emptyList(), basis = "") }
+        start()
+    }
+
+    /** Kapitel [index] neu planen lassen, mit [cascade] auch alle folgenden (jedes sieht die schon neu geplanten davor). */
+    fun rewriteChapter(index: Int, hint: String, cascade: Boolean) {
+        val s0 = story ?: return
+        if (running || !StoryPlanner.editable(s0, index)) return
+        error = ""
+        running = true
+        GenerationService.start(getApplication())
+        job = viewModelScope.launch {
+            val e = engine()
+            try {
+                val last = if (cascade) s0.plan.size - 1 else index
+                for (i in index..last) {
+                    val s = story ?: break
+                    status = tNow("Planning chapter ${i + 1} again…", "Plane Kapitel ${i + 1} neu…")
+                    liveWho = tNow("Plan", "Plan")
+                    live = ""
+                    val updated = e.rewriteChapter(s, i, if (i == index) hint else "") { live = it.takeLast(800) } ?: break
+                    story = updated
+                    withContext(Dispatchers.IO) { store.save(updated) }
+                }
+                status = tNow("Plan updated. Check it, then start.", "Plan geändert. Prüfe ihn, dann starten.")
+            } catch (ex: CancellationException) {
+                throw ex
+            } catch (ex: Throwable) {
+                error = ex.message ?: ex::class.simpleName.orEmpty()
+                status = tNow("Stopped by an error.", "Durch einen Fehler angehalten.")
+            } finally {
+                running = false
+                live = ""
+                liveWho = ""
+                GenerationService.stop(getApplication())
+            }
+        }
+    }
+
+    private fun engine(): StoryEngine = engine ?: StoryEngine({ backendFor(chosenConfig()) }, { chosenConfig() }, { chosenConfig().model }).also { engine = it }
+
     // --- Modell und Kontext -------------------------------------------------------------------------------
 
     private fun chosenConfig(): Config {
@@ -295,9 +358,10 @@ class StoryViewModel(app: Application) : AndroidViewModel(app) {
         error = ""
         running = true
         stopAfterTurn = single
+        var planReady = false
         GenerationService.start(getApplication())
         job = viewModelScope.launch {
-            val e = engine ?: StoryEngine({ backendFor(chosenConfig()) }, { chosenConfig() }, { chosenConfig().model }).also { engine = it }
+            val e = engine()
             try {
                 val ctx = measureContext() // bei jedem Start neu: der Server kann das Modell mit anderem Kontext geladen haben
                 while (true) {
@@ -315,9 +379,12 @@ class StoryViewModel(app: Application) : AndroidViewModel(app) {
                     withContext(Dispatchers.IO) { store.save(updated) }
                     updatePromptInfo(updated)
                     val visible = turn is StoryTurn.Speak || turn is StoryTurn.Narrate
+                    if (turn == StoryTurn.Plan) { planReady = true; break } // erst prüfen lassen
                     if (updated.finished || (stopAfterTurn && visible)) break
                 }
                 status = when {
+                    planReady -> tNow("The chapter plan is ready. Read it, change it or let single chapters be planned again, then start.",
+                        "Der Kapitelplan steht. Lies ihn, ändere ihn oder lass einzelne Kapitel neu planen, dann starten.")
                     story?.finished == true -> tNow("The story is finished. You can continue it or save it.", "Die Geschichte ist fertig. Du kannst sie fortsetzen oder speichern.")
                     else -> tNow("Paused.", "Angehalten.")
                 }
@@ -357,12 +424,13 @@ class StoryViewModel(app: Application) : AndroidViewModel(app) {
         is StoryTurn.Narrate -> s.firstPersonNarrator?.let { "${s.narratorLabel()} (${it.name})" } ?: s.narratorLabel()
         is StoryTurn.Choose, is StoryTurn.Direct -> tNow("Director", "Regie")
         is StoryTurn.Summarize -> tNow("Summary", "Zusammenfassung")
+        StoryTurn.Plan -> tNow("Plan", "Plan")
         StoryTurn.Done -> ""
     }
 
     private fun describe(s: Story, turn: StoryTurn): String {
         val n = "${minOf(s.roundsDone + 1, s.setup.rounds)}/${s.setup.rounds}"
-        val round = if (s.directed) tNow("scene $n", "Szene $n") else tNow("round $n", "Runde $n")
+        val round = if (s.plan.isNotEmpty()) tNow("chapter $n", "Kapitel $n") else if (s.directed) tNow("scene $n", "Szene $n") else tNow("round $n", "Runde $n")
         return when (turn) {
             is StoryTurn.Speak -> tNow("${name(s, turn.member)} is writing ($round)…", "${name(s, turn.member)} schreibt ($round)…")
             is StoryTurn.Narrate -> when (turn.phase) {
@@ -374,6 +442,7 @@ class StoryViewModel(app: Application) : AndroidViewModel(app) {
             is StoryTurn.Choose -> tNow("The narrator decides who acts next…", "Der Erzähler wählt, wer als Nächstes handelt…")
             is StoryTurn.Direct -> tNow("Stage direction for ${name(s, turn.member)}…", "Regieanweisung für ${name(s, turn.member)}…")
             is StoryTurn.Summarize -> tNow("Summarizing the story so far (keeps the prompt short)…", "Fasse den bisherigen Verlauf zusammen (hält den Prompt kurz)…")
+            StoryTurn.Plan -> tNow("Planning the chapters…", "Plane die Kapitel…")
             StoryTurn.Done -> ""
         }
     }
@@ -393,6 +462,7 @@ class StoryViewModel(app: Application) : AndroidViewModel(app) {
         return when (kind) {
             "docx" -> StoryExport.docx(s, names, directions)
             "txt" -> StoryExport.plainText(s, names, directions).toByteArray(Charsets.UTF_8)
+            "plan" -> StoryPlanner.markdown(s).toByteArray(Charsets.UTF_8)
             "html" -> StoryExport.html(s, names, directions, if (names) avatarUris(s) else emptyMap(), language.substringBefore('-')).toByteArray(Charsets.UTF_8)
             "epub" -> java.io.ByteArrayOutputStream().also { out ->
                 app.aichatmcp.translate.Exporters.export(app.aichatmcp.translate.ExportFormat.EPUB, StoryExport.markdown(s, names, directions), s.title, language, out)

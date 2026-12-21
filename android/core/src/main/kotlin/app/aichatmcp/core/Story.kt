@@ -57,6 +57,8 @@ data class StoryEntry(
     val target: String = "",
     /** Erzählung, die eine Szene (Runde) abschließt und die nächste beginnt; zählt beim Neuberechnen der Runden. */
     val boundary: Boolean = false,
+    /** Modell, das den Text geschrieben hat (leer beim Nutzer); zum Vergleichen der Ergebnisse verschiedener Modelle. */
+    val model: String = "",
 )
 
 @Serializable
@@ -81,6 +83,8 @@ data class StorySetup(
     val length: StoryLength = StoryLength.SHORT,
     val language: String = "Deutsch",
     val userName: String = "",
+    /** Story-Modus: vor dem ersten Beitrag einen Kapitelplan erstellen ([StoryPlanner]); ein Kapitel = eine Szene, [rounds] = Zahl der Kapitel. Nur mit Erzähler. */
+    val planned: Boolean = false,
 )
 
 @Serializable
@@ -103,7 +107,17 @@ data class Story(
     /** Wer als Nächstes dran ist (vom Erzähler gewählt oder vom Nutzer festgelegt); leer = noch offen. */
     val nextSpeaker: String = "",
     val finished: Boolean = false,
+    /** Story-Modus: Grundlage des Plans (Ziel, Gegenspieler mit Motiv, Konflikt, Ende). */
+    val basis: String = "",
+    /** Story-Modus: die Kapitel; das laufende ist [StoryPlanner.current]. */
+    val plan: List<StoryChapter> = emptyList(),
 ) {
+    /** Mit Kapitelplan (braucht einen Erzähler, der die Kapitel eröffnet). */
+    val planned: Boolean get() = setup.planned && hasNarrator
+
+    /** Die Modelle, die an der Geschichte geschrieben haben (Plan und Text), in der Reihenfolge ihres ersten Auftretens. */
+    fun authors(): List<String> = (plan.map { it.model } + entries.map { it.model }).filter { it.isNotBlank() }.distinct()
+
     val german: Boolean get() = setup.language.trim().lowercase() in setOf("deutsch", "german", "de", "de-de")
     val hasNarrator: Boolean get() = setup.narrator != NarratorMode.NONE
 
@@ -133,6 +147,9 @@ sealed interface StoryTurn {
     data class Direct(val member: String) : StoryTurn
     data class Speak(val member: String) : StoryTurn
     data class Summarize(val until: Int) : StoryTurn
+
+    /** Story-Modus: den Kapitelplan erstellen (vor dem ersten Beitrag). */
+    data object Plan : StoryTurn
     data object Done : StoryTurn
 }
 
@@ -163,7 +180,8 @@ object StoryDirector {
     const val NARRATOR_ID = "#narrator"
 
     /** Höchstens so viele Beiträge je Szene, wenn der Erzähler Regie führt; danach leitet er auf jeden Fall über (gegen endlose Szenen). */
-    fun maxSceneLines(s: Story): Int = maxOf(4, s.members.size * 2) // Qwen3.5 9B beendete Szenen nie selbst, 3 je Figur war zu lang
+    fun maxSceneLines(s: Story): Int = if (s.planned) maxOf(6, s.members.size * 2) // 3 je Figur: Figuren traten auf der Stelle (qwen3-4b)
+    else maxOf(4, s.members.size * 2) // Qwen3.5 9B beendete Szenen nie selbst, 3 je Figur war zu lang
 
     /** Einträge, die das Modell im Verlauf sieht (Regie steht nie darin, sie geht nur in die Aufgabe). */
     fun visible(e: StoryEntry): Boolean = e.kind == EntryKind.NARRATION || e.kind == EntryKind.LINE || e.kind == EntryKind.USER
@@ -258,6 +276,7 @@ object StoryDirector {
     /** Was als Nächstes geschieht (ohne Modell). */
     fun next(s: Story, budget: StoryBudget): StoryTurn {
         if (s.finished || s.members.isEmpty()) return StoryTurn.Done
+        if (s.planned && s.plan.isEmpty()) return StoryTurn.Plan
         summaryUntil(s, budget, StoryPrompts.maxTokens(s, StoryTurn.Narrate(StoryTurn.Phase.TRANSITION)))?.let { return StoryTurn.Summarize(it) }
         val anyText = s.entries.any { it.kind == EntryKind.NARRATION || it.kind == EntryKind.LINE }
         if (s.hasNarrator) {
@@ -280,11 +299,11 @@ object StoryDirector {
         return StoryTurn.Speak(chosen)
     }
 
-    /** Übernimmt die Antwort des Modells für [turn] in die Geschichte. */
-    fun apply(s: Story, turn: StoryTurn, raw: String): Story = when (turn) {
+    /** Übernimmt die Antwort des Modells für [turn] in die Geschichte; [model] steht als Verfasser am neuen Eintrag. */
+    fun apply(s: Story, turn: StoryTurn, raw: String, model: String = ""): Story = when (turn) {
         is StoryTurn.Narrate -> {
             val (text, ended) = cleanReply(raw, s, null)
-            val entries = if (text.isNotBlank()) s.entries + StoryEntry(EntryKind.NARRATION, text = text) else s.entries
+            val entries = if (text.isNotBlank()) s.entries + StoryEntry(EntryKind.NARRATION, text = text, model = model) else s.entries
             val boundary = turn.phase == StoryTurn.Phase.TRANSITION || turn.phase == StoryTurn.Phase.CLOSING
             // unter Regie ist die Szene erst mit der Überleitung abgeschlossen (die Runde wird hier gezählt, sonst schon beim letzten Beitrag)
             val count = boundary && s.roundsDone <= s.transitions
@@ -305,19 +324,20 @@ object StoryDirector {
         )
         is StoryTurn.Direct -> {
             val text = cleanDirection(raw, s, turn.member)
-            s.copy(nextSpeaker = turn.member, entries = s.entries + StoryEntry(EntryKind.DIRECTION, text = text.ifBlank { "…" }, target = turn.member))
+            s.copy(nextSpeaker = turn.member, entries = s.entries + StoryEntry(EntryKind.DIRECTION, text = text.ifBlank { "…" }, target = turn.member, model = model))
         }
         is StoryTurn.Speak -> {
             val (text, _) = cleanReply(raw, s, turn.member)
-            addLine(s, turn.member, text.ifBlank { "…" })
+            addLine(s, turn.member, text.ifBlank { "…" }, model)
         }
         is StoryTurn.Summarize -> s.copy(summary = cleanSummary(raw).ifBlank { s.summary }, summarized = turn.until)
+        StoryTurn.Plan -> StoryPlanner.parsePlan(raw, model).let { (basis, chapters) -> StoryPlanner.applyPlan(s, basis, chapters) }
         StoryTurn.Done -> s.copy(finished = true)
     }
 
     /** Ein Beitrag einer Figur; schließt die Runde ab, wenn jede Figur dran war (Zähler für den Erzähler und das Ende). */
-    fun addLine(s: Story, member: String, text: String): Story {
-        val withLine = s.copy(entries = s.entries + StoryEntry(EntryKind.LINE, speaker = member, text = text), nextSpeaker = "")
+    fun addLine(s: Story, member: String, text: String, model: String = ""): Story {
+        val withLine = s.copy(entries = s.entries + StoryEntry(EntryKind.LINE, speaker = member, text = text, model = model), nextSpeaker = "")
         if (s.directed) return withLine // unter Regie endet die Runde mit der Überleitung des Erzählers
         val spoken = linesThisRound(withLine).map { it.speaker }.toSet()
         return if (spoken.size >= s.members.size) withLine.copy(roundsDone = s.roundsDone + 1, roundStart = withLine.entries.size) else withLine
@@ -420,6 +440,7 @@ object StoryPrompts {
             is StoryTurn.Choose -> 24
             is StoryTurn.Direct -> 80
             is StoryTurn.Summarize -> 320
+            StoryTurn.Plan -> StoryPlanner.maxTokens(s)
             StoryTurn.Done -> 0
         }
     }
@@ -446,7 +467,7 @@ object StoryPrompts {
     }
 
     private fun perspective(s: Story, m: StoryMember): String =
-        if (s.firstPersonNarrator?.personaId == m.personaId) g(s, "Ich-Form", "first person") else g(s, "dritte Person", "third person")
+        if (s.firstPersonNarrator?.personaId == m.personaId) g(s, "Ich-Form, Vergangenheit", "first person, past tense") else g(s, "dritte Person, Vergangenheit", "third person, past tense")
 
     /** Der gemeinsame System-Prompt aller Aufrufe (für alle Figuren gleich, damit der KV-Cache über Sprecherwechsel hält). */
     fun system(s: Story, budget: StoryBudget): String {
@@ -468,7 +489,8 @@ object StoryPrompts {
             append(g(s, "Mehrere Figuren schreiben gemeinsam eine Geschichte auf Deutsch. Jede Anfrage sagt am Ende, wer jetzt schreibt.",
                 "Several characters write a story together in ${s.setup.language}. Each request says at the end who writes now."))
             append("\n\n").append(g(s, "AUSGANGSLAGE: ", "PREMISE: ")).append(s.setup.premise.trim())
-            if (s.setup.outline.isNotBlank()) append("\n").append(g(s, "GEPLANTER VERLAUF: ", "PLANNED STORY: ")).append(s.setup.outline.trim())
+            if (s.setup.outline.isNotBlank() && s.plan.isEmpty()) append("\n").append(g(s, "GEPLANTER VERLAUF: ", "PLANNED STORY: ")).append(s.setup.outline.trim())
+            if (s.plan.isNotEmpty()) append("\n\n").append(StoryPlanner.promptBlock(s))
             append("\n\n").append(g(s, "FIGUREN:", "CHARACTERS:")).append("\n").append(cast)
             append("\n\n").append(g(s, "ERZÄHLER: ", "NARRATOR: ")).append(narrator)
             append("\n\n").append(g(s, "REGELN:", "RULES:")).append("\n")
@@ -479,12 +501,14 @@ object StoryPrompts {
                         "- Eine Figur bleibt in ihrem Charakter: Sprechweise, Ziele und Eigenheiten aus ihrem Figurenblatt.\n" +
                         "- Ein Figurenbeitrag: kurze Handlung oder Mimik in der Vergangenheit und wörtliche Rede in „…“. Reagiere auf das, was zuletzt geschah.\n" +
                         "- Ist eine Figur mit verborgenen Gedanken dran, verrate nicht, was sie denkt: zeige es durch Handlung, Mimik, Tonfall und Worte.\n" +
-                        "- Kein Markdown, keine Listen, keine Überschriften; wiederhole keine Sätze aus dem Verlauf.",
+                        "- Kein Markdown, keine Listen, keine Überschriften; wiederhole keine Sätze aus dem Verlauf." +
+                        (if (s.plan.isNotEmpty()) "\n- Halte dich an das laufende Kapitel: was dort steht, geschieht jetzt; greife nicht auf spätere Kapitel vor. Gegner handeln nur aus ihrem Motiv in der Grundlage." else ""),
                     "- Write only the contribution the task asks for, never lines for other characters and no name with a colon in front.\n" +
                         "- A character stays in character: way of speaking, goals and quirks from the character sheet.\n" +
                         "- A character's contribution: a short action or expression in the past tense and spoken words in quotation marks. React to what happened last.\n" +
                         "- When a character with hidden thoughts acts, do not reveal what they think: show it through action, expression, tone and words.\n" +
-                        "- No markdown, no lists, no headings; do not repeat sentences from the story so far.",
+                        "- No markdown, no lists, no headings; do not repeat sentences from the story so far." +
+                        (if (s.plan.isNotEmpty()) "\n- Keep to the current chapter: what it says happens now; do not jump ahead to later chapters. Opponents act only from their motive in the foundation." else ""),
                 ),
             )
         }
@@ -529,6 +553,9 @@ object StoryPrompts {
             g(s, " Bleib bei der Ausgangslage; schweifen die Figuren ab, lenke sie behutsam zurück.", " Stay with the premise; if the characters stray, gently steer them back.")
         val end = g(s, " Ist die Geschichte wirklich zu Ende erzählt und würde nicht mehr sinnvoll weitergehen, schreibe zum Schluss ${StoryDirector.endMark(s)}.",
             " If the story is truly finished and would not move on meaningfully, write ${StoryDirector.endMark(s)} at the end.")
+        // nach dem letzten Kapitel (weitergemacht über den Plan hinaus) frei wie ohne Plan
+        val beyond = phase == StoryTurn.Phase.TRANSITION && StoryPlanner.current(s) + 1 >= s.plan.size
+        if (s.plan.isNotEmpty() && !beyond) return who + " " + plannedNarrateTask(s, phase, noSpeech)
         return who + " " + when (phase) {
             StoryTurn.Phase.OPENING -> g(s, "Eröffne die Geschichte (${lengthHint(s, true)}): Ort, Zeit, Stimmung, und bring die Figuren ins Spiel.",
                 "Open the story (${lengthHint(s, true)}): place, time, mood, and bring the characters in.") + noSpeech + userNotes(s)
@@ -541,6 +568,24 @@ object StoryPrompts {
         }
     }
 
+    /** Erzähler im Story-Modus: Kapitel eröffnen, zum nächsten überleiten, abschließen. */
+    private fun plannedNarrateTask(s: Story, phase: StoryTurn.Phase, noSpeech: String): String {
+        val cur = StoryPlanner.current(s)
+        val now = s.plan[cur]
+        val next = s.plan.getOrNull(cur + 1)
+        // der Plan steht im Präsens; ohne diesen Satz übernahm der Erzähler das (qwen3-4b: „Es ist nachts.“)
+        val past = g(s, " Erzähle in der Vergangenheit.", " Narrate in the past tense.")
+        return past.trim() + " " + when (phase) {
+            StoryTurn.Phase.OPENING -> g(s, "Eröffne die Geschichte mit Kapitel ${cur + 1} „${now.title}“ (${lengthHint(s, true)}): Ort, Zeit, Stimmung, und bring die Figuren ins Spiel, wie es das Kapitel verlangt.",
+                "Open the story with chapter ${cur + 1} \"${now.title}\" (${lengthHint(s, true)}): place, time, mood, and bring the characters in as the chapter requires.") + noSpeech + userNotes(s)
+            StoryTurn.Phase.TRANSITION -> g(s, "Schließe Kapitel ${cur + 1} ab und leite zu Kapitel ${cur + 2} „${next!!.title}“ über (${lengthHint(s, true)}): was sich geändert hat, neuer Ort oder neue Lage, wie es das nächste Kapitel verlangt.",
+                "Close chapter ${cur + 1} and lead into chapter ${cur + 2} \"${next!!.title}\" (${lengthHint(s, true)}): what has changed, a new place or situation, as the next chapter requires.") + noSpeech + userNotes(s)
+            StoryTurn.Phase.DIRECTED -> g(s, "Baue den Wunsch des Lesers in das laufende Kapitel ein (${lengthHint(s, true)}).", "Work the reader's wish into the current chapter (${lengthHint(s, true)}).") + noSpeech + userNotes(s)
+            StoryTurn.Phase.CLOSING -> g(s, "Führe die Geschichte jetzt zu ihrem Ende, wie es die Grundlage und das letzte Kapitel vorsehen (${lengthHint(s, true)}), und schreibe am Ende ${StoryDirector.endMark(s)}.",
+                "Bring the story to its end now, as the foundation and the last chapter intend (${lengthHint(s, true)}), and write ${StoryDirector.endMark(s)} at the end.") + userNotes(s)
+        }
+    }
+
     fun chooseTask(s: Story, pool: List<String>): String {
         val names = pool.mapNotNull { if (it == StoryDirector.NARRATOR_ID) s.narratorLabel() else s.member(it)?.name }.joinToString(", ")
         val n = StoryDirector.linesThisRound(s).size
@@ -550,6 +595,10 @@ object StoryPrompts {
         val long = if (StoryDirector.NARRATOR_ID in pool && n >= StoryDirector.maxSceneLines(s) - 2)
             g(s, " Die Szene ist schon lang: wähle jetzt „${s.narratorLabel()}“, wenn nichts Wichtiges mehr fehlt.", " The scene is already long: choose \"${s.narratorLabel()}\" now unless something important is missing.") else ""
         val repeat = if (last != null) g(s, " Wähle $last nicht noch einmal, außer $last ist allein in der Szene.", " Do not choose $last again unless $last is alone in the scene.") else ""
+        if (s.plan.isNotEmpty()) return g(s, "Du bist der Erzähler und führst Regie. Wer soll als Nächstes handeln, damit das laufende Kapitel sein Ziel erreicht? Figuren, die in diesem Kapitel gerade nicht da sind, lässt du aus. " +
+            "In diesem Kapitel bisher $n Beiträge.$repeat" + (if (StoryDirector.NARRATOR_ID in pool) g(s, " Wähle „${s.narratorLabel()}“, wenn das Kapitel sein Ziel erreicht hat.", "") else "") + "$long Zur Wahl: $names. Antworte nur mit dem Namen.",
+            "You are the narrator and director. Who should act next so the current chapter reaches its goal? Leave out characters who are not present in this chapter right now. " +
+                "Contributions in this chapter so far: $n.$repeat" + (if (StoryDirector.NARRATOR_ID in pool) " Choose \"${s.narratorLabel()}\" when the chapter has reached its goal." else "") + "$long Choose from: $names. Answer with the name only.")
         return g(s, "Du bist der Erzähler und führst Regie. Wer soll als Nächstes handeln, damit die Geschichte vorankommt? Figuren, die gerade nicht in der Szene sind, lässt du aus. " +
             "In dieser Szene bisher $n Beiträge.$repeat$narrator$long Zur Wahl: $names. Antworte nur mit dem Namen.",
             "You are the narrator and director. Who should act next to move the story forward? Leave out characters who are not in the scene right now. " +
@@ -559,9 +608,9 @@ object StoryPrompts {
     fun directTask(s: Story, member: String): String {
         val name = s.member(member)?.name ?: member
         return g(s, "Du bist der Erzähler und führst Regie. Gib $name eine kurze Regieanweisung (ein Satz, höchstens 20 Wörter, Befehlsform, $name mit du angesprochen): " +
-            "was $name in der Geschichte jetzt tut oder sagt, damit sie zur Ausgangslage passt und vorankommt. Keine Frage, nichts übers Schreiben. Schreibe nur die Anweisung.",
+            "was $name in der Geschichte jetzt tut oder sagt, damit " + (if (s.plan.isNotEmpty()) "das laufende Kapitel sein Ziel erreicht" else "sie zur Ausgangslage passt und vorankommt") + ". Keine Frage, nichts übers Schreiben. Schreibe nur die Anweisung.",
             "You are the narrator and director. Give $name a short stage direction (one sentence, at most 20 words, imperative, addressing $name as you): " +
-                "what $name does or says in the story now so it fits the premise and moves forward. No question, nothing about writing. Write only the direction.") + userNotes(s)
+                "what $name does or says in the story now so " + (if (s.plan.isNotEmpty()) "the current chapter reaches its goal" else "it fits the premise and moves forward") + ". No question, nothing about writing. Write only the direction.") + userNotes(s)
     }
 
     fun speakTask(s: Story, member: String): String {
@@ -569,9 +618,14 @@ object StoryPrompts {
         val mind = if (m.thoughts) g(s, " Du darfst in einem Satz zeigen, was ${m.name} denkt.", " You may show in one sentence what ${m.name} thinks.")
         else g(s, " Verrate nicht, was ${m.name} denkt; zeige es durch Handlung, Mimik und Worte.", " Do not reveal what ${m.name} thinks; show it through action, expression and words.")
         val direction = StoryDirector.pendingDirection(s, member)?.let { g(s, " Regie für ${m.name}: $it", " Direction for ${m.name}: $it") }.orEmpty()
+        // Story-Modus: der nächste Schritt des Kapitels, damit die Figuren die Handlung voranbringen statt auf der Stelle zu treten
+        val beat = StoryPlanner.nextBeat(s)?.let {
+            g(s, " Im Kapitel steht jetzt an: „$it“ Bring das mit ${m.name}s Beitrag voran, soweit es zu ${m.name} passt; wiederhole keine Gesten aus dem Verlauf.",
+                " Next in the chapter: \"$it\" Move this on with ${m.name}'s contribution as far as it fits ${m.name}; do not repeat gestures from the story so far.")
+        }.orEmpty()
         return g(s, "Schreibe jetzt den nächsten Beitrag von ${m.name} (${lengthHint(s, false)}, ${perspective(s, m)}). Bleib in ${m.name}s Charakter und reagiere auf das zuletzt Geschehene.",
             "Write the next contribution of ${m.name} now (${lengthHint(s, false)}, ${perspective(s, m)}). Stay in ${m.name}'s character and react to what happened last.") +
-            mind + direction + userNotes(s)
+            mind + direction + beat + userNotes(s)
     }
 
     fun summarizeTask(s: Story, until: Int): String {
@@ -587,12 +641,12 @@ object StoryPrompts {
         is StoryTurn.Direct -> directTask(s, turn.member)
         is StoryTurn.Speak -> speakTask(s, turn.member)
         is StoryTurn.Summarize -> summarizeTask(s, turn.until)
-        StoryTurn.Done -> ""
+        StoryTurn.Plan, StoryTurn.Done -> ""
     }
 
     /** Stop-Sequenzen gegen das Weiterschreiben für andere Figuren. */
     fun stops(s: Story, turn: StoryTurn): List<String> {
-        if (turn is StoryTurn.Summarize || turn is StoryTurn.Choose) return emptyList()
+        if (turn is StoryTurn.Summarize || turn is StoryTurn.Choose || turn is StoryTurn.Plan) return emptyList()
         val own = (turn as? StoryTurn.Speak)?.member
         val names = s.members.filter { it.personaId != own }.map { it.name } + s.narratorLabel() + s.label(StoryEntry(EntryKind.USER, text = ""))
         return names.filter { it.isNotBlank() }.distinct().map { "\n$it:" }.take(4) // manche Server erlauben höchstens 4
@@ -614,7 +668,8 @@ object StoryExport {
         } else null
     }
 
-    private fun castLine(s: Story): String = (if (s.german) "Mit " else "With ") + s.members.joinToString(", ") { it.name }
+    private fun castLine(s: Story): String = (if (s.german) "Mit " else "With ") + s.members.joinToString(", ") { it.name } +
+        s.authors().takeIf { it.isNotEmpty() }?.let { (if (s.german) " · Autor: " else " · Author: ") + it.joinToString(", ") }.orEmpty()
 
     fun markdown(s: Story, withNames: Boolean = false, withDirections: Boolean = false): String = buildString {
         append("# ").append(s.title).append("\n\n*").append(castLine(s)).append("*\n\n")

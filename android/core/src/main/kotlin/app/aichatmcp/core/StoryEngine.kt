@@ -44,21 +44,47 @@ class StoryEngine(
         val budget = budget(contextTokens)
         val turn = StoryDirector.next(s, budget)
         if (turn == StoryTurn.Done) return StoryDirector.apply(s, turn, "")
-        val messages = StoryPrompts.messages(s, budget, StoryPrompts.task(s, turn))
+        val messages = if (turn == StoryTurn.Plan) StoryPlanner.planMessages(s) else StoryPrompts.messages(s, budget, StoryPrompts.task(s, turn))
         var attempt = 0
         while (true) {
             val raw = complete(messages, turn, s, attempt) { onText(turn, it) } ?: return null
+            if (turn == StoryTurn.Plan) {
+                try {
+                    return StoryDirector.apply(s, turn, raw, modelName())
+                } catch (e: StoryPlanException) {
+                    if (attempt >= 1) throw e
+                    attempt++
+                    continue
+                }
+            }
             val usable = when (turn) {
                 is StoryTurn.Speak -> StoryDirector.cleanReply(raw, s, turn.member).first.isNotBlank()
                 is StoryTurn.Narrate -> StoryDirector.cleanReply(raw, s, null).first.isNotBlank()
                 else -> true
             }
-            if (usable || attempt >= 1) return StoryDirector.apply(s, turn, raw)
+            if (usable || attempt >= 1) return StoryDirector.apply(s, turn, raw, modelName())
             attempt++
         }
     }
 
+    /** Story-Modus: Kapitel [index] neu planen ([hint] = Wunsch des Nutzers). null = abgebrochen. */
+    suspend fun rewriteChapter(s: Story, index: Int, hint: String, onText: (String) -> Unit = {}): Story? {
+        if (index !in s.plan.indices) return s
+        val raw = completeRaw(StoryPlanner.chapterMessages(s, index, hint), StoryPlanner.maxChapterTokens(), 0.7, emptyList(), onText) ?: return null
+        return StoryPlanner.replaceChapter(s, index, StoryPlanner.parseChapter(raw, s.plan[index], modelName()))
+    }
+
     private suspend fun complete(messages: List<WireMessage>, turn: StoryTurn, s: Story, attempt: Int, onText: (String) -> Unit): String? {
+        val c = config()
+        val temperature = when (turn) {
+            is StoryTurn.Choose, is StoryTurn.Summarize -> 0.3
+            StoryTurn.Plan -> 0.7
+            else -> (c.temperature + 0.2 * attempt).coerceAtMost(1.2)
+        }
+        return completeRaw(messages, StoryPrompts.maxTokens(s, turn), temperature, StoryPrompts.stops(s, turn), onText)
+    }
+
+    private suspend fun completeRaw(messages: List<WireMessage>, maxTokens: Int, temperature: Double, stops: List<String>, onText: (String) -> Unit): String? {
         val c = config()
         val t = CancelToken().also { token = it }
         val splitter = ThinkSplitter()
@@ -67,12 +93,8 @@ class StoryEngine(
             for (part in parts) if (!part.reasoning) out.append(part.text)
             onText(out.toString())
         }
-        val temperature = when (turn) {
-            is StoryTurn.Choose, is StoryTurn.Summarize -> 0.3
-            else -> (c.temperature + 0.2 * attempt).coerceAtMost(1.2)
-        }
         val chars = messages.sumOf { it.content.length }
-        backend().streamChat(modelName(), messages, temperature, StoryPrompts.maxTokens(s, turn), StoryPrompts.stops(s, turn), t, c.samplingParams()).collect { event ->
+        backend().streamChat(modelName(), messages, temperature, maxTokens, stops, t, c.samplingParams()).collect { event ->
             if (t.stopped) return@collect
             when (event) {
                 is StreamEvent.Content -> take(splitter.feed(event.text))

@@ -46,6 +46,8 @@ data class BookProject(
     /** Feste Fakten aus den fertigen Kapiteln (Namen, Orte, Ereignisse), damit nichts widerspricht. */
     val facts: String = "",
     val created: Long = 0L,
+    /** Die Modelle, die an diesem Buch geschrieben haben (Handlung, Plan, Text), in der Reihenfolge ihres ersten Einsatzes. */
+    val authors: List<String> = emptyList(),
 ) {
     val german: Boolean get() = brief.language.trim().lowercase() in setOf("deutsch", "german", "de", "de-de", "deutsch (de)")
 

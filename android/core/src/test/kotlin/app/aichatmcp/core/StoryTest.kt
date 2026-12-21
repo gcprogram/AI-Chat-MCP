@@ -9,10 +9,16 @@ import java.nio.file.Files
 import java.util.zip.ZipInputStream
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+
+private const val PLAN = "GRUNDLAGE:\nZiel: Die Karte zum Geistertor finden.\nGegenspieler: Die Diebesgilde will die Karte, weil sie das Tor ausrauben will.\n" +
+    "Konflikt: Ren schuldet der Gilde Geld.\nEnde: Das Tor schließt sich, die Gilde geht leer aus.\n" +
+    "KAPITEL 1: Die Brücke\nHaruka und Ren treffen sich nachts an der Brücke und finden eine Karte.\n\n" +
+    "**KAPITEL 2** – Die Gilde\nDie Gilde fordert die Karte.\n\n## Kapitel 3:\nDas Tor\nAm Tor stellen sich alle der Gilde."
 
 /** Ein Modell, das anhand der Aufgabe am Ende des Prompts antwortet; merkt sich alle Anfragen. */
 private class StoryBackend(
@@ -31,6 +37,8 @@ private class StoryBackend(
         stops += stop
         val task = messages.last().content.substringAfterLast("AUFGABE: ")
         val answer = when {
+            "Plane die Geschichte in genau" in task -> PLAN
+            "Schreibe Kapitel" in task -> "KAPITEL 2: Der Verrat\nRen verkauft die Karte an die Gilde, weil er seine Schulden loswerden will."
             "Wer soll als Nächstes handeln" in task -> choose(task)
             "Regieanweisung" in task -> "Regie: Sprich über die Karte."
             "Fasse BISHER" in task -> "Haruka und Ren trafen sich an der Brücke und fanden eine Karte."
@@ -51,10 +59,10 @@ class StoryTest {
 
     private fun story(
         narrator: NarratorMode = NarratorMode.OMNISCIENT, orchestrate: Boolean = true, directions: Boolean = false, rounds: Int = 2,
-        members: List<StoryMember> = listOf(haruka, ren),
+        members: List<StoryMember> = listOf(haruka, ren), planned: Boolean = false,
     ) = Story(
         "s", "Die Brücke", setup = StorySetup("Zwei Fremde treffen sich nachts an einer Brücke.", narrator = narrator, orchestrate = orchestrate,
-            directions = directions, rounds = rounds, userName = "Tom", narratorMember = "haruka"),
+            directions = directions, rounds = rounds, userName = "Tom", narratorMember = "haruka", planned = planned),
         members = members,
     )
 
@@ -222,6 +230,86 @@ class StoryTest {
         assertEquals("", StoryDirector.cleanReply("Ren: „Ich bin dran.“", s, "haruka").first)
         assertEquals("Der Morgen kam." to true, StoryDirector.cleanReply("**Erzähler:** Der Morgen kam. [ENDE]", s, null))
         assertEquals("Sie ging.", StoryDirector.cleanReply("Sie ging.\nTom: Hallo", s, "haruka").first)
+    }
+
+    // --- Kapitelplan (Story-Modus) -------------------------------------------------------------------------
+
+    @Test
+    fun parsePlanReadsFoundationAndChaptersInSeveralForms() {
+        val (basis, chapters) = StoryPlanner.parsePlan(PLAN, "m")
+        assertTrue(basis.startsWith("Ziel: Die Karte"), basis)
+        assertTrue("Gegenspieler: Die Diebesgilde" in basis)
+        assertEquals(listOf("Die Brücke", "Die Gilde", "Das Tor"), chapters.map { it.title })
+        assertEquals("Am Tor stellen sich alle der Gilde.", chapters[2].text)
+        assertEquals("m", chapters[0].model)
+        assertFailsWith<StoryPlanException> { StoryPlanner.parsePlan("Es war einmal.") }
+    }
+
+    @Test
+    fun plannedStoryPlansFirstThenPlaysOneChapterPerScene() {
+        val backend = StoryBackend(choose = { t -> if ("bisher 2 Beiträge" in t) "Erzähler" else "Haruka" })
+        val s = run(story(planned = true, rounds = 3), backend)
+        assertTrue(s.finished)
+        assertEquals(3, s.plan.size)
+        assertEquals(3, s.setup.rounds)
+        assertTrue("Plane die Geschichte in genau 3 Kapiteln" in backend.seen.first().last().content)
+        // jede Szene spielt ihr Kapitel: der System-Prompt nennt das laufende und das nächste
+        val systems = backend.seen.drop(1).map { it.first().content }
+        assertTrue(systems.any { "LAUFENDES KAPITEL 1 von 3: Die Brücke" in it && "DANACH Kapitel 2: Die Gilde" in it })
+        assertTrue(systems.any { "LAUFENDES KAPITEL 3 von 3: Das Tor" in it && "Das ist das letzte Kapitel." in it })
+        assertTrue(systems.all { "Gegenspieler: Die Diebesgilde" in it })
+        val tasks = backend.seen.drop(1).map { it.last().content.substringAfterLast("AUFGABE: ") }
+        assertTrue(tasks.first().startsWith("Du bist der Erzähler. Erzähle in der Vergangenheit. Eröffne die Geschichte mit Kapitel 1 „Die Brücke“"), tasks.first())
+        assertTrue(tasks.any { "leite zu Kapitel 2 „Die Gilde“ über" in it })
+        assertTrue(tasks.any { "damit das laufende Kapitel sein Ziel erreicht" in it })
+        assertEquals(3, s.entries.count { it.boundary }) // zwei Überleitungen und der Schluss
+        assertTrue(s.entries.filter { it.kind == EntryKind.LINE || it.kind == EntryKind.NARRATION }.all { it.model == "m" })
+        assertEquals(listOf("m"), s.authors())
+        assertTrue("Autor: m" in StoryExport.markdown(s))
+    }
+
+    @Test
+    fun rewriteChapterKeepsTheOthersAndOnlyFutureChaptersAreEditable() = runBlocking {
+        val backend = StoryBackend()
+        val engine = StoryEngine({ backend }, { Config() }, { "m2" })
+        var s = engine.step(story(planned = true, rounds = 3), 8192)!!
+        assertTrue(StoryPlanner.editable(s, 0)) // noch nichts geschrieben
+        s = engine.rewriteChapter(s, 1, "Ren soll die Karte verkaufen.")!!
+        assertEquals("Der Verrat", s.plan[1].title)
+        assertEquals("m2", s.plan[1].model)
+        assertEquals(listOf("Die Brücke", "Der Verrat", "Das Tor"), s.plan.map { it.title })
+        val prompt = backend.seen.last().last().content
+        assertTrue("Wunsch des Lesers, unbedingt umsetzen: Ren soll die Karte verkaufen." in prompt)
+        assertTrue("BISHERIGE KAPITEL (fest):\nKAPITEL 1: Die Brücke" in prompt)
+        assertTrue("SPÄTERE KAPITEL (vorläufig):\nKAPITEL 3: Das Tor" in prompt)
+        s = engine.step(s, 8192)!! // Eröffnung
+        assertFalse(StoryPlanner.editable(s, 0)) // läuft schon
+        assertTrue(StoryPlanner.editable(s, 1))
+        val md = StoryPlanner.markdown(s)
+        assertTrue("## Kapitel 1: Die Brücke ◀ hier" in md, md)
+        assertTrue("*Geplant von m2*" in md)
+    }
+
+    @Test
+    fun charactersGetTheNextStepOfTheChapter() {
+        val chapter = StoryChapter("Die Gilde", "Zwei Männer der Gilde tauchen auf. Ren versteckt sich hinter einem Felsen. Mia schreibt „Neumond“ in ihr Buch.\n\nAm Ende des Kapitels ist klar: Die Gilde weiß, wo Ren ist.")
+        assertEquals(listOf("Zwei Männer der Gilde tauchen auf.", "Ren versteckt sich hinter einem Felsen.", "Mia schreibt „Neumond“ in ihr Buch.", "Die Gilde weiß, wo Ren ist."),
+            StoryPlanner.beats(chapter))
+        var s = story(planned = true, rounds = 1).copy(plan = listOf(chapter))
+        s = StoryDirector.apply(s, StoryTurn.Narrate(StoryTurn.Phase.OPENING), "Nacht.")
+        assertEquals("Zwei Männer der Gilde tauchen auf.", StoryPlanner.nextBeat(s))
+        assertTrue("Im Kapitel steht jetzt an: „Zwei Männer der Gilde tauchen auf.“" in StoryPrompts.speakTask(s, "ren"))
+        assertTrue("dritte Person, Vergangenheit" in StoryPrompts.speakTask(s, "ren"))
+        repeat(StoryDirector.maxSceneLines(s) - 1) { s = StoryDirector.apply(s, StoryTurn.Speak("ren"), "Ren nickte.") }
+        assertEquals("Die Gilde weiß, wo Ren ist.", StoryPlanner.nextBeat(s)) // der letzte Beitrag bekommt den Schluss
+        assertNull(StoryPlanner.nextBeat(story()))
+    }
+
+    @Test
+    fun plannedNeedsANarrator() {
+        val s = story(narrator = NarratorMode.NONE, planned = true)
+        assertFalse(s.planned)
+        assertTrue(StoryDirector.next(s, big) !is StoryTurn.Plan)
     }
 
     @Test

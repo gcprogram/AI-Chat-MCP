@@ -315,7 +315,7 @@ private fun RootContent(vm: ChatViewModel) {
                     "txt" -> saveStoryTxt.launch(storyVm.fileName("txt"))
                     "html" -> saveStoryHtml.launch(storyVm.fileName("html"))
                     "epub" -> saveStoryEpub.launch(storyVm.fileName("epub"))
-                    else -> saveStoryMd.launch(storyVm.fileName("md"))
+                    else -> saveStoryMd.launch(storyVm.fileName(if (kind == "plan") "plan.md" else "md"))
                 }
             },
         )

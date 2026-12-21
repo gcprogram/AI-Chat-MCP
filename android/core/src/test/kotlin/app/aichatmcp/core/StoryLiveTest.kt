@@ -9,7 +9,8 @@ import kotlin.test.Test
 /**
  * Lässt eine gemeinsame Geschichte gegen ein echtes Modell laufen (nur von Hand). Ohne die Umgebungsvariable STORY_LIVE_CONFIG wird nichts getan.
  * STORY_LIVE_CONFIG = Pfad zu einer JSON-Datei mit base_url, api_key, model und optional ca_file (PEM-Datei der eigenen CA).
- * Optional: STORY_LIVE_OUT (Protokoll als Markdown), STORY_LIVE_DIRECTIONS=1 (Regieanweisungen), STORY_LIVE_SCENES (Standard 3).
+ * Optional: STORY_LIVE_OUT (Protokoll als Markdown), STORY_LIVE_DIRECTIONS=1 (Regieanweisungen), STORY_LIVE_SCENES (Standard 3),
+ * STORY_LIVE_PLAN=1 (Kapitelplan vorab, Szenen = Kapitel), STORY_LIVE_PREMISE (eigene Ausgangslage).
  * Aufruf: ./gradlew :core:test --tests '*StoryLiveTest*' --rerun
  */
 class StoryLiveTest {
@@ -24,6 +25,8 @@ class StoryLiveTest {
         val context = ContextProbe.probe(config.baseUrl, config.apiKey, config.model) ?: config.contextTokens
         val directions = System.getenv("STORY_LIVE_DIRECTIONS") == "1"
         val scenes = System.getenv("STORY_LIVE_SCENES")?.toIntOrNull() ?: 3
+        val planned = System.getenv("STORY_LIVE_PLAN") == "1"
+        val premise = System.getenv("STORY_LIVE_PREMISE")?.takeIf { it.isNotBlank() }
 
         val members = listOf(
             StoryMember("haruka", "Haruka", "Eine stille Schwertkämpferin aus Kyoto, misstrauisch, spricht knapp, hat ein Versprechen gegenüber ihrem toten Lehrer."),
@@ -33,9 +36,9 @@ class StoryLiveTest {
         var s = Story(
             "live", "Die Brücke",
             setup = StorySetup(
-                "Nachts an einer alten Steinbrücke über einen Bergfluss. Eine Sage erzählt, dass dort in Neumondnächten ein Tor in die Welt der Geister aufgeht. " +
-                    "Mia sucht das Tor, Ren versteckt sich vor seinen Verfolgern, Haruka bewacht die Brücke.",
-                directions = directions, rounds = scenes, userName = "Tom",
+                premise ?: ("Nachts an einer alten Steinbrücke über einen Bergfluss. Eine Sage erzählt, dass dort in Neumondnächten ein Tor in die Welt der Geister aufgeht. " +
+                    "Mia sucht das Tor, Ren versteckt sich vor seinen Verfolgern, Haruka bewacht die Brücke."),
+                directions = directions, rounds = scenes, userName = "Tom", planned = planned,
             ),
             members = members,
         )
@@ -57,6 +60,7 @@ class StoryLiveTest {
                 s = next
             }
         }
+        if (s.plan.isNotEmpty()) log.append("\n---\n\n").append(StoryPlanner.markdown(s))
         log.append("\n---\n\n").append(StoryExport.markdown(s, withNames = true, withDirections = true))
         System.getenv("STORY_LIVE_OUT")?.takeIf { it.isNotBlank() }?.let { File(it).writeText(log.toString()) }
     }

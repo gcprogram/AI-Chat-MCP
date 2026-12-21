@@ -15,8 +15,12 @@ object BookExport {
 
     private fun chapterHeading(p: BookProject, i: Int) = (if (p.german) "Kapitel " else "Chapter ") + (i + 1) + ": " + p.chapters[i].title
 
+    /** "Autor: Modell, …" für Kopf und Export (leer, wenn unbekannt). */
+    fun authorLine(p: BookProject): String = if (p.authors.isEmpty()) "" else (if (p.german) "Autor: " else "Author: ") + p.authors.joinToString(", ")
+
     fun markdown(p: BookProject, includePlan: Boolean = false): String = buildString {
         append("# ").append(p.displayTitle).append("\n\n")
+        if (p.authors.isNotEmpty()) append("*").append(authorLine(p)).append("*\n\n")
         if (includePlan) for ((title, body) in planSections(p)) append("## ").append(title).append("\n\n").append(body.trim()).append("\n\n")
         p.chapters.forEachIndexed { i, c ->
             if (c.text.isBlank()) return@forEachIndexed
@@ -27,6 +31,7 @@ object BookExport {
     /** Einfacher Text (Überschriften als Zeilen), z. B. zum Vorlesen. */
     fun plainText(p: BookProject): String = buildString {
         append(p.displayTitle).append("\n\n")
+        if (p.authors.isNotEmpty()) append(authorLine(p)).append("\n\n")
         p.chapters.forEachIndexed { i, c ->
             if (c.text.isBlank()) return@forEachIndexed
             append(chapterHeading(p, i)).append("\n\n").append(c.text.trim()).append("\n\n")
@@ -42,6 +47,7 @@ object BookExport {
 
     private fun body(p: BookProject, includePlan: Boolean): String = buildString {
         append(para("Title", p.displayTitle))
+        if (p.authors.isNotEmpty()) append(para(null, authorLine(p)))
         if (includePlan) for ((title, text) in planSections(p)) {
             append(para("Heading1", title))
             text.split('\n').filter { it.isNotBlank() }.forEach { append(para(null, it.trim())) }

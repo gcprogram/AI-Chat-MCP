@@ -47,7 +47,8 @@ class BookWriter(
         }
         val model = resolve?.invoke(step) ?: StepModel(backend(), config(), modelName())
         val raw = complete(model, messages, BookPrompts.maxTokens(step, p.brief.chapters), attempt, t, onText) ?: return null
-        return apply(p, step, raw, strict = attempt < STRICT_ATTEMPTS)
+        val updated = apply(p, step, raw, strict = attempt < STRICT_ATTEMPTS)
+        return if (model.model.isBlank() || model.model in updated.authors) updated else updated.copy(authors = updated.authors + model.model)
     }
 
     private suspend fun complete(model: StepModel, messages: List<WireMessage>, maxTokens: Int, attempt: Int, t: CancelToken, onText: (String) -> Unit): String? {
