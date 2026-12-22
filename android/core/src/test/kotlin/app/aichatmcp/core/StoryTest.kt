@@ -473,6 +473,27 @@ class StoryTest {
     }
 
     @Test
+    fun contextProbeReadsTheModelListOfTheLlmServer() {
+        val list = """{"object":"list","data":[{"id":"OV/Qwen3-14B","alias":"qwen14b","active":true,"context_length":40960,"max_context_length":40960},
+            {"id":"OV/Qwen3.5-9B","alias":"qwen9b","active":false,"context_length":262144},{"id":"OV/Qwen3.5-9B","alias":"qwen9b","active":true,"context_length":32768},
+            {"id":"gpt-oss:20b","alias":"gpt-oss20b","active":false,"context_length":null}]}"""
+        assertEquals(40960, ContextProbe.parseModels(list, "OV/Qwen3-14B"))
+        assertEquals(40960, ContextProbe.parseModels(list, "qwen14b"))
+        assertEquals(32768, ContextProbe.parseModels(list, "OV/Qwen3.5-9B")) // das laufende Backend zählt
+        for (m in listOf("gpt-oss:20b", "anderes", "")) assertNull(ContextProbe.parseModels(list, m), m)
+        assertNull(ContextProbe.parseModels("kein json", "qwen14b"))
+
+        val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+        server.createContext("/v1/models") { ex -> val b = list.toByteArray(); ex.sendResponseHeaders(200, b.size.toLong()); ex.responseBody.use { it.write(b) } }
+        server.start()
+        try {
+            assertEquals(40960, ContextProbe.probe("http://127.0.0.1:${server.address.port}/v1", "", "OV/Qwen3-14B"))
+        } finally {
+            server.stop(0)
+        }
+    }
+
+    @Test
     fun contextProbeReadsLmStudioAndLlamaServer() {
         assertEquals(8192, ContextProbe.parse("""{"id":"gemma","state":"loaded","max_context_length":131072,"loaded_context_length":8192}"""))
         assertNull(ContextProbe.parse("""{"id":"gemma","state":"not-loaded","max_context_length":131072}"""))

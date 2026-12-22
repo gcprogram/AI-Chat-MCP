@@ -113,7 +113,8 @@ class StoryEngine(
 
 /**
  * Fragt einen eigenen Server, wie groß der Kontext des geladenen Modells gerade ist: LM Studio (`/api/v0/models/<id>`: `loaded_context_length`)
- * und llama-server (`/props`: `n_ctx`). Andere Anbieter melden das nicht; dann gilt die Einstellung.
+ * llama-server (`/props`: `n_ctx`) und der llm-server (`/v1/models`: `context_length` je Modell). Andere Anbieter melden das nicht; dann gilt
+ * die Einstellung.
  */
 object ContextProbe {
     /** Basisadresse ohne "/v1" am Ende. */
@@ -121,7 +122,19 @@ object ContextProbe {
 
     fun urls(baseUrl: String, model: String): List<String> {
         val r = root(baseUrl)
-        return listOfNotNull(if (model.isNotBlank()) "$r/api/v0/models/${model.trim()}" else null, "$r/props")
+        return listOfNotNull(if (model.isNotBlank()) "$r/api/v0/models/${model.trim()}" else null, "$r/props", "$r/v1/models")
+    }
+
+    /** Die Kontextgröße von [model] (Name oder Kurzname) aus der Modellliste des llm-servers; dasselbe Modell kann dort je Backend einmal stehen,
+     *  dann zählt das laufende. null = Modell nicht dabei oder Größe unbekannt (nie die eines anderen Modells). */
+    fun parseModels(body: String, model: String): Int? {
+        val data = runCatching { (AppJson.parseToJsonElement(body) as? JsonObject)?.get("data") as? JsonArray }.getOrNull() ?: return null
+        val entries = data.filterIsInstance<JsonObject>()
+        fun text(e: JsonObject, key: String) = (e[key] as? JsonPrimitive)?.content.orEmpty()
+        val name = model.trim()
+        if (name.isEmpty()) return null
+        val hits = entries.filter { text(it, "id").equals(name, ignoreCase = true) }.ifEmpty { entries.filter { text(it, "alias").equals(name, ignoreCase = true) } }
+        return hits.sortedByDescending { text(it, "active") == "true" }.firstNotNullOfOrNull { e -> (e["context_length"] as? JsonPrimitive)?.intOrNull?.takeIf { it > 0 } }
     }
 
     /** Die Kontextgröße aus einer Antwort von LM Studio oder llama-server; null = nicht enthalten (auch bei einem nicht geladenen Modell in LM Studio:
@@ -144,7 +157,7 @@ object ContextProbe {
         val client = http.newBuilder().callTimeout(5, TimeUnit.SECONDS).build()
         for (url in urls(baseUrl, model)) {
             val request = Request.Builder().url(url).apply { if (apiKey.isNotEmpty()) header("Authorization", "Bearer $apiKey") }.build()
-            val found = runCatching { client.newCall(request).execute().use { r -> if (r.code == 200) parse(r.body?.string().orEmpty()) else null } }.getOrNull()
+            val found = runCatching { client.newCall(request).execute().use { r -> if (r.code != 200) null else r.body?.string().orEmpty().let { if (url.endsWith("/v1/models")) parseModels(it, model) else parse(it) } } }.getOrNull()
             if (found != null) return found
         }
         return null
