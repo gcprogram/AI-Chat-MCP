@@ -121,7 +121,7 @@ Modellvergleich fuer Sekretariatsaufgaben gegen LM Studio: `set PYTHONPATH=. && 
 - **Kartenformat als Austauschformat** (23.12.2026): Export ist immer das Paar `Name.png` + `Name.aichar` (gleiche V2-Karte als eingerücktes JSON, Bild als letzter Wert),
   dazu „Nur das Bild“ `Name_nochar.png`. Alles, was nur die App kennt, steht vollständig in `data.extensions.ai_chat_mcp` (Regeln, Sprache, Stimme, Geschlecht, `tools`,
   `approved_tools`, `tool_choices`, `tool_mode`, `daily_update`, `nudge_hours`; `avatar_data` nur in der `.aichar`). Es geht also nichts verloren; SillyTavern lässt fremde
-  Erweiterungen stehen (geprüft mit Kartenleser und Validator eines installierten SillyTavern: PNG und `.aichar` gültig als V2; Oberfläche nicht). **Sicherheit:** `toPersona`/`card_to_persona` übernimmt Werkzeuge, Tagesupdate und Nudge **nie** von selbst,
+  Erweiterungen stehen (geprüft mit Kartenleser und Validator eines installierten SillyTavern: PNG gültig als V3, `.aichar` als V2; Oberfläche nicht). **Sicherheit:** `toPersona`/`card_to_persona` übernimmt Werkzeuge, Tagesupdate und Nudge **nie** von selbst,
   eine fremde Karte könnte sich sonst Rechte geben: `CharacterCard.extras`/`card_extras` → Rückfrage (`ExtrasDialog`, PC `_accept_extras`), nur bei Dateien, nie bei Karten aus dem Netz.
   **Intern** bleibt `personas/<id>.char` (JSON), für den Nutzer unsichtbar: schneller für Listen, gleiches Format wie am PC. App: `CardFiles.kt` (MediaStore wie `BookFiles`),
   `ChatViewModel.exportCompanion/exportName`; Ordner-Import liest `.char`, `.aichar`, `.json`, PNG-Karten, überspringt `*_nochar.png` und Bilder ohne Karte, gleichnamige Paare zählen einmal.
