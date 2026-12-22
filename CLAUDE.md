@@ -121,7 +121,7 @@ Modellvergleich fuer Sekretariatsaufgaben gegen LM Studio: `set PYTHONPATH=. && 
 - **Kartenformat als Austauschformat** (23.12.2026): Export ist immer das Paar `Name.png` + `Name.aichar` (gleiche V2-Karte als eingerücktes JSON, Bild als letzter Wert),
   dazu „Nur das Bild“ `Name_nochar.png`. Alles, was nur die App kennt, steht vollständig in `data.extensions.ai_chat_mcp` (Regeln, Sprache, Stimme, Geschlecht, `tools`,
   `approved_tools`, `tool_choices`, `tool_mode`, `daily_update`, `nudge_hours`; `avatar_data` nur in der `.aichar`). Es geht also nichts verloren; SillyTavern lässt fremde
-  Erweiterungen laut Kartenspezifikation stehen (nicht mit einem echten SillyTavern geprüft). **Sicherheit:** `toPersona`/`card_to_persona` übernimmt Werkzeuge, Tagesupdate und Nudge **nie** von selbst,
+  Erweiterungen stehen (geprüft mit Kartenleser und Validator eines installierten SillyTavern: PNG und `.aichar` gültig als V2; Oberfläche nicht). **Sicherheit:** `toPersona`/`card_to_persona` übernimmt Werkzeuge, Tagesupdate und Nudge **nie** von selbst,
   eine fremde Karte könnte sich sonst Rechte geben: `CharacterCard.extras`/`card_extras` → Rückfrage (`ExtrasDialog`, PC `_accept_extras`), nur bei Dateien, nie bei Karten aus dem Netz.
   **Intern** bleibt `personas/<id>.char` (JSON), für den Nutzer unsichtbar: schneller für Listen, gleiches Format wie am PC. App: `CardFiles.kt` (MediaStore wie `BookFiles`),
   `ChatViewModel.exportCompanion/exportName`; Ordner-Import liest `.char`, `.aichar`, `.json`, PNG-Karten, überspringt `*_nochar.png` und Bilder ohne Karte, gleichnamige Paare zählen einmal.
@@ -133,6 +133,8 @@ Modellvergleich fuer Sekretariatsaufgaben gegen LM Studio: `set PYTHONPATH=. && 
   (`roll`: Alter, Beruf, Herkunft, Geheimnis, Eigenart, Ziel, Anfangsbuchstabe, Namensklang), sonst erfindet ein Modell immer dieselbe Figur; Allerweltsnamen (`WORN_OUT`) sind verboten, immer erwachsen.
   Mit Wünschen werden Beruf und Geschlecht nicht gewürfelt (sonst wurde aus „mutige Diebin“ ein Wolkenhirte). Die Sprache steht als letzter Satz im Prompt und wird geprüft (`wrongLanguage`, ein neuer
   Versuch), Gemma schrieb bei irischen Namen sonst Englisch. Gemma 26B: ca. 25–50 s je Figur.
+- **Neun erfundene Companions** (23.12.2026, `companions/`: Leyla Demir, Galt Krell, Kwame Boateng, Ji-won Park, Juna die Windreiterin, Oiva Korhonen, Vrak, Tamsin O'Sullivan, Zane O'Sullivan):
+  aus den Probeläufen des Zufalls-Generators, sprachlich überarbeitet und in die Du-Form gebracht; noch ohne Bild und ohne Werkzeuge.
 - **Nudge me** (`core/Nudge.kt`, `nudge/Nudges.kt`, `NudgeTest`; `Persona.nudgeHours`, 0 = aus): Zustand in `files/nudge.json` (`states`: seit wann, wie oft; `inbox`: noch nicht im Chat). Wecker
   `setAndAllowWhileIdle` (ungenau, bis etwa ¾ der Wartezeit später) → `NudgeReceiver` → `NudgeJob` (JobScheduler) → Modell mit 55 s Grenze, immer das **aktive** Modell des Servers (`ChatClient.activeModel`, damit kein
   Modellwechsel ausgelöst wird), sonst Ersatzsatz. Ruhe 22–8 Uhr, höchstens 3, danach erst wieder nach einer Nutzernachricht. Nachrichten haben `kind = nudge`, bleiben im Verlauf einzeln und
