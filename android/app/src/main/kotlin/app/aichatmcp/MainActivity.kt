@@ -31,6 +31,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.rememberCoroutineScope
 import kotlinx.coroutines.launch
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -93,14 +94,15 @@ private fun Root(vm: ChatViewModel = viewModel()) {
 @Composable
 private fun RootContent(vm: ChatViewModel) {
     val context = LocalContext.current
-    var screen by remember { mutableStateOf(if (vm.config.onboardingDone) Screen.CHAT else Screen.INTRO) }
+    // rememberSaveable: der Bildschirm bleibt, wenn Android die Activity neu erzeugt (Drehen fängt schon configChanges im Manifest ab, dort bleiben auch Eingaben)
+    var screen by rememberSaveable { mutableStateOf(if (vm.config.onboardingDone) Screen.CHAT else Screen.INTRO) }
     // Der Companion-Editor ist vom Chat (Menü ⋮) und von der Übersicht aus erreichbar; "Zurück" führt dorthin zurück, woher man kam
-    var companionsBack by remember { mutableStateOf(Screen.GALLERY) }
+    var companionsBack by rememberSaveable { mutableStateOf(Screen.GALLERY) }
     // Aus der gemeinsamen Geschichte: der Editor öffnet mit einem leeren Formular für einen neuen Companion
-    var companionsNew by remember { mutableStateOf(false) }
-    var figureBack by remember { mutableStateOf(Screen.GALLERY) }
+    var companionsNew by rememberSaveable { mutableStateOf(false) }
+    var figureBack by rememberSaveable { mutableStateOf(Screen.GALLERY) }
     // Die Einstellungen (Setup) führen beim Speichern und mit "Zurück" auf die Karte zurück, von der aus sie geöffnet wurden (z. B. Vorlesen)
-    var settingsBack by remember { mutableStateOf(Screen.CHAT) }
+    var settingsBack by rememberSaveable { mutableStateOf(Screen.CHAT) }
     BackHandler(enabled = screen != Screen.CHAT && screen != Screen.INTRO) {
         screen = when (screen) {
             Screen.MODELS, Screen.TOOLS -> Screen.SETTINGS
