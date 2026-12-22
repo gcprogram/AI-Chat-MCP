@@ -39,4 +39,4 @@ Grenzen: Kontext 4096 Tokens (deshalb nur Szenenfenster, nicht das Buch), Du/Ich
 3. Rollenspiel mit Buchvorlage (groß; Stufe 1 zuerst).
 
 ## Vorgemerkt (18.12.2026)
-- **Companion aus einer Buchfigur:** einen Companion auf Grundlage einer bestehenden Romanfigur schreiben lassen. Zwei Wege: (a) schnell über die Websuche (Werkzeug `websearch`: Beschreibung, Wesen, Sprechweise aus Artikeln), (b) genauer, aber langsam: psychologische Analyse der Figur aus einem hochgeladenen Text/Buch, in dem sie vorkommt (Stellen mit der Figur sammeln, kapitelweise auswerten wie bei der Zusammenfassung, daraus Beschreibung, Wesen, Beispieldialoge). Passt zur gemeinsamen Geschichte (Figuren eines Buches gemeinsam weiterspielen lassen).
+- ~~Companion aus einer Buchfigur~~ gebaut am 22.12.2026 (aus einem Buch oder dem Netz, siehe CLAUDE.md „Companion aus einer Figur“).

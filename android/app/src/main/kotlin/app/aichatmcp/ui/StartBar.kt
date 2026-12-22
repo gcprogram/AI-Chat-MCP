@@ -99,6 +99,9 @@ fun GalleryScreen(vm: ChatViewModel, open: (Screen) -> Unit) {
             Text(t("Companions", "Companions"), style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
             TextButton(onClick = { open(Screen.COMPANIONS) }) { Text(t("Manage / new…", "Verwalten / neu…")) }
         }
+        TextButton(onClick = { open(Screen.FIGURE) }, modifier = Modifier.padding(horizontal = 4.dp)) {
+            Text(t("+ Character from a book, film or manga…", "+ Figur aus Buch, Film oder Manga…"))
+        }
         OutlinedTextField(
             value = query, onValueChange = { query = it }, singleLine = true,
             placeholder = { Text(t("Search name, description, instructions…", "Suche in Name, Beschreibung, Anweisungen…")) },

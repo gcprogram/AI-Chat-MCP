@@ -11,6 +11,8 @@ import app.aichatmcp.core.BACKEND_LOCAL
 import app.aichatmcp.core.BACKEND_SERVER
 import app.aichatmcp.core.StepModel
 import app.aichatmcp.core.BookBrief
+import app.aichatmcp.core.BookFigure
+import app.aichatmcp.core.StoryPrompts
 import app.aichatmcp.core.BookExport
 import app.aichatmcp.core.BookFormatException
 import app.aichatmcp.core.BookProject
@@ -107,6 +109,16 @@ class BookViewModel(app: Application) : AndroidViewModel(app) {
     }.getOrNull()
 
     fun defaultLanguage(): String = if (storage.loadConfig().uiLanguage == LANGUAGE_DE) "Deutsch" else "English"
+
+    fun personas(): List<Persona> = storage.personas.list().map { storage.personas.load(it) }.sortedBy { it.name.lowercase() }
+
+    /** Ein Companion als Hauptfigur: Kurzfassung aus Beschreibung, Wesen und Sprechbeispielen (ohne Bild, Regeln und Werkzeuge). */
+    fun figureOf(p: Persona): BookFigure {
+        val user = storage.loadConfig().userName
+        val examples = p.fill(p.examples, user).lines().map { it.trim() }.filter { it.startsWith(p.name.trim() + ":") }.take(2).joinToString(" ") { "„" + it.substringAfter(':').trim().trim('"', '„', '“') + "“" }
+        val sheet = StoryPrompts.sheetOf(p, user, 900) + if (examples.isEmpty()) "" else tNow(" Speaks like this: ", " Redet so: ") + StoryPrompts.shorten(examples, 200)
+        return BookFigure(p.id, p.name.trim(), sheet)
+    }
 
     fun create(brief: BookBrief) {
         val id = store.newId(brief.topic)

@@ -48,6 +48,8 @@ import app.aichatmcp.ui.ModelsScreen
 import app.aichatmcp.ui.OcrScreen
 import app.aichatmcp.ui.OnboardingScreen
 import app.aichatmcp.ui.CompanionsScreen
+import app.aichatmcp.ui.FigureScreen
+import app.aichatmcp.ui.tNow
 import app.aichatmcp.ui.GalleryScreen
 import app.aichatmcp.ui.StartBar
 import app.aichatmcp.ui.Screen
@@ -96,12 +98,14 @@ private fun RootContent(vm: ChatViewModel) {
     var companionsBack by remember { mutableStateOf(Screen.GALLERY) }
     // Aus der gemeinsamen Geschichte: der Editor öffnet mit einem leeren Formular für einen neuen Companion
     var companionsNew by remember { mutableStateOf(false) }
+    var figureBack by remember { mutableStateOf(Screen.GALLERY) }
     // Die Einstellungen (Setup) führen beim Speichern und mit "Zurück" auf die Karte zurück, von der aus sie geöffnet wurden (z. B. Vorlesen)
     var settingsBack by remember { mutableStateOf(Screen.CHAT) }
     BackHandler(enabled = screen != Screen.CHAT && screen != Screen.INTRO) {
         screen = when (screen) {
             Screen.MODELS, Screen.TOOLS -> Screen.SETTINGS
             Screen.COMPANIONS -> companionsBack
+            Screen.FIGURE -> figureBack
             Screen.SETTINGS -> settingsBack
             Screen.STORY -> Screen.BOOK
             else -> Screen.CHAT
@@ -223,6 +227,7 @@ private fun RootContent(vm: ChatViewModel) {
 
     val bookVm: BookViewModel = viewModel()
     val storyVm: StoryViewModel = viewModel()
+    val figureVm: FigureViewModel = viewModel()
     val translateVm: TranslateViewModel = viewModel()
     val pickTranslateFile = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> uri?.let(translateVm::selectFile) }
     val translateExports = ExportFormat.entries.associateWith { format ->
@@ -281,7 +286,13 @@ private fun RootContent(vm: ChatViewModel) {
     Column(Modifier.fillMaxSize()) {
     Box(Modifier.weight(1f)) {
     when (screen) {
-        Screen.GALLERY -> GalleryScreen(vm, open = { if (it == Screen.COMPANIONS) companionsBack = Screen.GALLERY; screen = it })
+        Screen.GALLERY -> GalleryScreen(vm, open = { if (it == Screen.COMPANIONS) companionsBack = Screen.GALLERY; if (it == Screen.FIGURE) figureBack = Screen.GALLERY; screen = it })
+        Screen.FIGURE -> FigureScreen(figureVm, onBack = { screen = figureBack }, onCreate = { figure ->
+            vm.addFigure(figure)
+            toast(tNow("“${figure.name}” created", "„${figure.name}“ angelegt"))
+            if (figureBack == Screen.GALLERY) companionsBack = Screen.GALLERY
+            screen = Screen.COMPANIONS
+        })
         Screen.CHAT -> ChatScreen(
             vm, open = { if (it == Screen.COMPANIONS) companionsBack = Screen.CHAT; screen = it },
             onExport = { exportChat.launch(ChatLog.fileName(vm.persona.id)) },
@@ -302,7 +313,7 @@ private fun RootContent(vm: ChatViewModel) {
         )
         Screen.MODELS -> ModelsScreen(vm, onBack = { screen = Screen.SETTINGS }, folders = folders)
         Screen.BOOK -> BookScreen(
-            bookVm, onBack = { screen = Screen.CHAT }, onOpenStory = { screen = Screen.STORY },
+            bookVm, vm, onBack = { screen = Screen.CHAT }, onOpenStory = { screen = Screen.STORY },
             onSave = { kind, plan -> bookSave = plan; if (kind == "md") saveMarkdown.launch(bookVm.fileName("md")) else saveDocx.launch(bookVm.fileName("docx")) },
         )
         Screen.STORY -> StoryScreen(
@@ -336,7 +347,7 @@ private fun RootContent(vm: ChatViewModel) {
         Screen.INTRO -> OnboardingScreen(vm, onDone = { vm.finishOnboarding(); screen = Screen.CHAT }, folders = folders)
         Screen.COMPANIONS -> CompanionsScreen(
             vm, onBack = { companionsNew = false; screen = companionsBack }, onImport = { importPersona.launch("*/*") },
-            startNew = companionsNew,
+            startNew = companionsNew, onFigure = { figureBack = Screen.COMPANIONS; screen = Screen.FIGURE },
             onImportFolder = { pickPersonaFolder.launch(null) },
             onExport = { id -> exportPersonaId = id; exportPersona.launch("$id.json") },
             onExportCard = { id -> exportPersonaId = id; exportCard.launch("${vm.personaLabel(id)}.png") },

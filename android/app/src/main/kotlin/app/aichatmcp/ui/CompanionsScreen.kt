@@ -38,7 +38,7 @@ private const val NEW_ENTRY = "(Neu)"
 @Composable
 fun CompanionsScreen(
     vm: ChatViewModel, onBack: () -> Unit, onImport: () -> Unit, onImportFolder: () -> Unit, onExport: (String) -> Unit, onImportAvatars: () -> Unit,
-    onPickAvatar: (String) -> Unit, onExportCard: (String) -> Unit,
+    onPickAvatar: (String) -> Unit, onExportCard: (String) -> Unit, onFigure: () -> Unit,
     /** Mit einem leeren Formular für einen neuen Companion beginnen (z. B. aus der gemeinsamen Geschichte). */
     startNew: Boolean = false,
 ) {
@@ -65,6 +65,7 @@ fun CompanionsScreen(
             { picked -> selected = labels.entries.firstOrNull { it.value == picked }?.key ?: "" },
         )
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedButton(onClick = onFigure) { Text(t("From a book or the web…", "Figur aus Buch oder Netz…")) }
             OutlinedButton(onClick = onImport) { Text("Datei importieren") }
             OutlinedButton(onClick = { urlError = ""; askUrl = true }, enabled = !vm.cardLoading) { Text(if (vm.cardLoading) "Lädt …" else "Von Adresse…") }
             OutlinedButton(onClick = { showSearch = !showSearch }) { Text(if (showSearch) "Suche schließen" else "Chub durchsuchen…") }

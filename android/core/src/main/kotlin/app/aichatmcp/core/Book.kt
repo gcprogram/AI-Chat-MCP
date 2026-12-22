@@ -9,6 +9,10 @@ import java.io.File
  * Ein Projekt ist eine JSON-Datei; jede Stufe ist einzeln wiederholbar und vom Nutzer bearbeitbar, der Ablauf lässt sich anhalten und
  * fortsetzen (auch mitten in einem Kapitel).
  */
+/** Ein Companion als vorgegebene Hauptfigur: Name und Figurenblatt sind eine Kopie, spätere Änderungen am Companion ändern das Buch nicht. */
+@Serializable
+data class BookFigure(val id: String, val name: String, val sheet: String)
+
 @Serializable
 data class BookBrief(
     val topic: String = "",
@@ -21,6 +25,8 @@ data class BookBrief(
     val language: String = "Deutsch",
     /** Rahmenbedingungen: Orte, Zeit, Figuren, Tabus. */
     val constraints: String = "",
+    /** Companions, die als Hauptfiguren mitspielen. */
+    val figures: List<BookFigure> = emptyList(),
 )
 
 @Serializable
@@ -148,6 +154,12 @@ class BookStore(private val dir: File) {
 
 /** Liest die Antworten des Modells in Bausteine. */
 object BookParse {
+    /** Vorgegebene Figuren, die in [text] mit keinem Teil ihres Namens vorkommen (das Modell hat sie vergessen oder umbenannt). */
+    fun missingFigures(text: String, figures: List<BookFigure>): List<String> = figures.map { it.name.trim() }.filter { name ->
+        val words = name.split(Regex("\\s+")).filter { it.length >= 3 }.ifEmpty { listOf(name) }
+        words.none { w -> Regex("(?<![\\p{L}\\p{N}])" + Regex.escape(w), RegexOption.IGNORE_CASE).containsMatchIn(text) }
+    }
+
     private val HEADER = Regex("""(?im)^\s*[#*_\s]*(?:kapitel|chapter)\s*(\d+)\s*[*_]*\s*[:.\-–—)]\s*(.*)$""")
 
     /** Der Kapitelplan: "KAPITEL 1: Titel | Inhalt" (der Inhalt darf in den folgenden Zeilen weitergehen). Höchstens [expected] Kapitel; leer, wenn nichts erkannt wurde. */

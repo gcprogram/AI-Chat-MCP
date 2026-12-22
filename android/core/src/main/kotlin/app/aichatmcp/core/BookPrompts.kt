@@ -31,7 +31,17 @@ object BookPrompts {
 
     private fun tail(text: String, max: Int): String = if (text.length <= max) text.trim() else "… " + text.takeLast(max).trimStart()
 
-    private fun briefLines(p: BookProject): String {
+    /** Zeichen je vorgegebener Figur: zusammen höchstens [total], damit auch vier Companions in einen kleinen Kontext passen. */
+    private fun figureLines(p: BookProject, total: Int): String? {
+        val figures = p.brief.figures
+        if (figures.isEmpty()) return null
+        val each = (total / figures.size).coerceIn(80, 700)
+        return (if (p.german) "Vorgegebene Hauptfiguren (Namen, Wesen und Sprechweise genau so übernehmen):" else "Given main characters (keep names, personality and way of speaking exactly):") +
+            figures.joinToString("") { "\n- ${it.name}: " + StoryPrompts.shorten(it.sheet.replace(Regex("\\s+"), " ").trim(), each) }
+    }
+
+    /** [figureChars]: Platz für die vorgegebenen Figuren; beim Planen viel, später stehen sie schon im Figurenblatt des Buches. */
+    private fun briefLines(p: BookProject, figureChars: Int = 400): String {
         val b = p.brief
         val g = p.german
         return listOfNotNull(
@@ -41,6 +51,7 @@ object BookPrompts {
             b.perspective.takeIf { it.isNotBlank() }?.let { (if (g) "Perspektive: " else "Point of view: ") + it.trim() },
             b.style.takeIf { it.isNotBlank() }?.let { (if (g) "Stil: " else "Style: ") + it.trim() },
             b.constraints.takeIf { it.isNotBlank() }?.let { (if (g) "Rahmenbedingungen: " else "Constraints: ") + it.trim() },
+            figureLines(p, figureChars),
         ).joinToString("\n")
     }
 
@@ -53,14 +64,23 @@ object BookPrompts {
         }
     }
 
+    private fun given(p: BookProject): String {
+        val names = p.brief.figures.joinToString(", ") { it.name }
+        return when {
+            names.isEmpty() -> ""
+            p.german -> "Die vorgegebenen Hauptfiguren ($names) tragen die Geschichte: Jede kommt unter ihrem Namen vor, handelt nach ihrem Wesen und steht unter den Figuren zuerst. Erfinde nur Nebenfiguren und Gegenspieler dazu.\n"
+            else -> "The given main characters ($names) carry the story: each appears under their name, acts according to their personality and is listed first among the characters. Only invent supporting characters and opponents.\n"
+        }
+    }
+
     fun premise(p: BookProject): List<WireMessage> = listOf(
         WireMessage("system", author(p)),
         WireMessage(
             "user",
-            if (p.german) "${briefLines(p)}\n\nEntwirf die Grundlage des Buches als Inhaltsangabe des fertigen Buches, nicht als Klappentext: Erzähle sachlich, was geschieht, wer was tut und warum, und verrate Wendungen und das Ende. Nichts bleibt offen, keine Andeutungen und keine Fragen an den Leser. Schreibe konsequent in der dritten Person und im Präsens (auch wenn das Buch später in der Ich-Form erzählt wird) und erzähle konkrete Ereignisse, Handlungen und Entscheidungen statt Stimmungen.\n" +
+            if (p.german) "${briefLines(p, 1800)}\n\n${given(p)}Entwirf die Grundlage des Buches als Inhaltsangabe des fertigen Buches, nicht als Klappentext: Erzähle sachlich, was geschieht, wer was tut und warum, und verrate Wendungen und das Ende. Nichts bleibt offen, keine Andeutungen und keine Fragen an den Leser. Schreibe konsequent in der dritten Person und im Präsens (auch wenn das Buch später in der Ich-Form erzählt wird) und erzähle konkrete Ereignisse, Handlungen und Entscheidungen statt Stimmungen.\n" +
                 "Gehe zuerst alle Vorgaben des Nutzers einzeln durch: Jede muss in mindestens einem Akt als konkretes Ereignis vorkommen (was die Gegenspieler planen, wer wen verrät, was geopfert wird, wie sich die Figuren zueinander verhalten). Lege das Ende fest, bevor du die Akte schreibst: Die Akte führen widerspruchsfrei dorthin. Jeder Name bezeichnet genau eine Figur mit einer Rolle und bleibt im ganzen Text gleich; wer stirbt, tritt danach nicht mehr auf. Wer angreift oder schadet, tut es aus dem Motiv, das unter GEGENSPIELER steht; es gibt keine weiteren Gegner. Verwende gewöhnliche Wörter und erfinde keine neuen Begriffe (außer Namen).\n" +
                 "Schreibe genau diese Abschnitte:\nTITEL: (ein Arbeitstitel)\nFIGUREN: (die 3 bis 5 Hauptfiguren, jede als Name – Rolle, durch Semikolon getrennt)\nGEGENSPIELER: (wer oder was den Hauptfiguren im Weg steht, was er will und warum)\nPRÄMISSE: (3 bis 4 Sätze: Ausgangslage und worum es im Kern geht)\nENDE: (2 bis 3 Sätze: wie es ausgeht, wer lebt, wer stirbt, was sich verändert hat)\nAKT 1: (4 bis 6 Sätze: Ausgangslage, Auslöser, erste Entscheidung)\nAKT 2: (4 bis 6 Sätze: konkrete Verwicklungen, Rückschläge, Wendepunkt)\nAKT 3: (4 bis 6 Sätze: Höhepunkt und Auflösung, endet wie unter ENDE)\nJeder Abschnitt höchstens 90 Wörter. Kein Markdown, keine Erklärungen."
-            else "${briefLines(p)}\n\nDesign the foundation of the book as a synopsis of the finished book, not as a blurb: state plainly what happens, who does what and why, and reveal twists and the ending. Leave nothing open, no hints and no questions to the reader. Write consistently in the third person and present tense (even if the book will later be told in the first person) and tell concrete events, actions and decisions instead of moods.\n" +
+            else "${briefLines(p, 1800)}\n\n${given(p)}Design the foundation of the book as a synopsis of the finished book, not as a blurb: state plainly what happens, who does what and why, and reveal twists and the ending. Leave nothing open, no hints and no questions to the reader. Write consistently in the third person and present tense (even if the book will later be told in the first person) and tell concrete events, actions and decisions instead of moods.\n" +
                 "First go through every requirement of the brief one by one: each must appear in at least one act as a concrete event (what the antagonists plan, who betrays whom, what is sacrificed, how the characters relate to each other). Fix the ending before you write the acts: the acts lead to it without contradiction. Each name stands for exactly one character with one role and stays the same throughout; whoever dies does not appear afterwards. Whoever attacks or does harm does so from the motive stated under OPPONENT; there are no other opponents. Use ordinary words and do not invent new terms (except names).\n" +
                 "Write exactly these sections:\nTITLE: (a working title)\nCHARACTERS: (the 3 to 5 main characters, each as Name – role, separated by semicolons)\nOPPONENT: (who or what stands in the main characters' way, what they want and why)\nPREMISE: (3 to 4 sentences: the setup and what the story is about)\nENDING: (2 to 3 sentences: how it ends, who lives, who dies, what has changed)\nACT 1: (4 to 6 sentences: setup, inciting incident, first decision)\nACT 2: (4 to 6 sentences: concrete complications, setbacks, turning point)\nACT 3: (4 to 6 sentences: climax and resolution, ends as under ENDING)\nEach section at most 90 words. No markdown, no explanations.",
         ),
@@ -70,8 +90,8 @@ object BookPrompts {
         WireMessage("system", author(p)),
         WireMessage(
             "user",
-            if (p.german) "${briefLines(p)}\n\nHANDLUNG:\n${trim(p.premise, 1800)}\n\nErstelle die Dramatis Personae: 4 bis 5 wichtige Figuren, mit denselben Namen und Rollen wie in der Handlung (FIGUREN). Je Figur ein Block, so:\nNAME – Rolle in der Geschichte\nHintergrund und Vergangenheit: …\nZiele und Wünsche: …\nStärken: …\nSchwächen: …\nTrauma: …\nBeziehungen: …\nSprechweise: …\nKonkreter Plan oder Geheimnis: …\nJede Figur höchstens 100 Wörter, in der dritten Person, konkret statt poetisch, kein Markdown. Beginne direkt mit der ersten Figur, ohne Einleitung."
-            else "${briefLines(p)}\n\nPLOT:\n${trim(p.premise, 1800)}\n\nCreate the dramatis personae: 4 to 5 important characters, with the same names and roles as in the plot (CHARACTERS). One block per character, like this:\nNAME – role in the story\nBackground and past: …\nGoals and wishes: …\nStrengths: …\nWeaknesses: …\nTrauma: …\nRelationships: …\nWay of speaking: …\nConcrete plan or secret: …\nEach character at most 100 words, in the third person, concrete rather than poetic, no markdown. Start directly with the first character, no introduction.",
+            if (p.german) "${briefLines(p, 2200)}\n\nHANDLUNG:\n${trim(p.premise, 1800)}\n\n${given(p)}Erstelle die Dramatis Personae: 4 bis 5 wichtige Figuren, mit denselben Namen und Rollen wie in der Handlung (FIGUREN). Je Figur ein Block, so:\nNAME – Rolle in der Geschichte\nHintergrund und Vergangenheit: …\nZiele und Wünsche: …\nStärken: …\nSchwächen: …\nTrauma: …\nBeziehungen: …\nSprechweise: …\nKonkreter Plan oder Geheimnis: …\nJede Figur höchstens 100 Wörter, in der dritten Person, konkret statt poetisch, kein Markdown. Beginne direkt mit der ersten Figur, ohne Einleitung."
+            else "${briefLines(p, 2200)}\n\nPLOT:\n${trim(p.premise, 1800)}\n\n${given(p)}Create the dramatis personae: 4 to 5 important characters, with the same names and roles as in the plot (CHARACTERS). One block per character, like this:\nNAME – role in the story\nBackground and past: …\nGoals and wishes: …\nStrengths: …\nWeaknesses: …\nTrauma: …\nRelationships: …\nWay of speaking: …\nConcrete plan or secret: …\nEach character at most 100 words, in the third person, concrete rather than poetic, no markdown. Start directly with the first character, no introduction.",
         ),
     )
 

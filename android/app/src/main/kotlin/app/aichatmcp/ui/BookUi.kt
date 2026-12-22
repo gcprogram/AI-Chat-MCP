@@ -49,7 +49,7 @@ import app.aichatmcp.core.BookStep
 
 /** Autorenmodus: Liste der Bücher mit Formular für ein neues, darunter die Ansicht eines Buches. [onSave] = "markdown" oder "docx" (mit/ohne Planung). */
 @Composable
-fun BookScreen(vm: BookViewModel, onBack: () -> Unit, onSave: (kind: String, includePlan: Boolean) -> Unit, onOpenStory: () -> Unit = {}) {
+fun BookScreen(vm: BookViewModel, chat: app.aichatmcp.ChatViewModel, onBack: () -> Unit, onSave: (kind: String, includePlan: Boolean) -> Unit, onOpenStory: () -> Unit = {}) {
     val project = vm.project
     BackHandler(enabled = project != null && !vm.running) { vm.close() }
     // Während das Modell schreibt, soll der Bildschirm nicht ausgehen (bei dunklem Bildschirm drosselt Samsung die Rechenleistung stark)
@@ -58,7 +58,7 @@ fun BookScreen(vm: BookViewModel, onBack: () -> Unit, onSave: (kind: String, inc
         view.keepScreenOn = vm.running
         onDispose { view.keepScreenOn = false }
     }
-    if (project == null) BookList(vm, onBack, onOpenStory) else BookView(vm, project, onBack = { vm.close() }, onSave = onSave)
+    if (project == null) BookList(vm, chat, onBack, onOpenStory) else BookView(vm, project, onBack = { vm.close() }, onSave = onSave)
 }
 
 /** Eine Schreibsprache: Anzeigename, Name im Prompt (die Anweisungen an das Modell sind englisch, nur Deutsch hat deutsche) und Aurelias Begrüßung in dieser Sprache. */
@@ -112,7 +112,7 @@ private fun AureliaHeader(vm: BookViewModel, language: WriteLanguage, onLanguage
 }
 
 @Composable
-private fun BookList(vm: BookViewModel, onBack: () -> Unit, onOpenStory: () -> Unit) {
+private fun BookList(vm: BookViewModel, chat: app.aichatmcp.ChatViewModel, onBack: () -> Unit, onOpenStory: () -> Unit) {
     var creating by remember { mutableStateOf(vm.projects.isEmpty()) }
     var explain by remember { mutableStateOf(false) }
     var language by remember { mutableStateOf(WRITE_LANGUAGES.firstOrNull { it.brief == vm.defaultLanguage() } ?: WRITE_LANGUAGES[0]) }
@@ -153,12 +153,15 @@ private fun BookList(vm: BookViewModel, onBack: () -> Unit, onOpenStory: () -> U
         }
         ModelChoices(vm)
         if (!creating) OutlinedButton(onClick = { creating = true }) { Text(t("New book…", "Neues Buch…")) }
-        else NewBookForm(vm, language.brief)
+        else NewBookForm(vm, chat, language.brief)
     }
 }
 
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
-private fun NewBookForm(vm: BookViewModel, language: String) {
+private fun NewBookForm(vm: BookViewModel, chat: app.aichatmcp.ChatViewModel, language: String) {
+    var figures by remember { mutableStateOf<List<app.aichatmcp.core.BookFigure>>(emptyList()) }
+    val personas = remember(chat.personaIds, chat.avatarVersion) { vm.personas() }
     var topic by remember { mutableStateOf("") }
     var genre by remember { mutableStateOf("") }
     var chapters by remember { mutableStateOf("8") }
@@ -175,12 +178,32 @@ private fun NewBookForm(vm: BookViewModel, language: String) {
     }
     TextSetting(t("Point of view (optional, e.g. first person)", "Perspektive (optional, z. B. Ich-Erzähler)"), perspective, { perspective = it })
     TextSetting(t("Style (optional)", "Stil (optional)"), style, { style = it })
+    Text(t("Companions as main characters (optional, up to 4)", "Companions als Hauptfiguren (optional, bis zu 4)"), style = MaterialTheme.typography.labelLarge)
+    androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        personas.forEach { p ->
+            val on = figures.any { it.id == p.id }
+            androidx.compose.material3.FilterChip(
+                selected = on, onClick = { figures = if (on) figures.filterNot { it.id == p.id } else figures + vm.figureOf(p) }, enabled = on || figures.size < 4,
+                label = { Text(p.name) }, leadingIcon = { AvatarView(chat.avatarFile(p), p.name, 24.dp) },
+            )
+        }
+    }
+    figures.forEach { f ->
+        TextSetting(t("${f.name}: what the book model is told", "${f.name}: das erfährt das Buchmodell"), f.sheet, { v -> figures = figures.map { if (it.id == f.id) it.copy(sheet = v) else it } }, minLines = 2, maxLines = 6)
+    }
+    if (figures.isNotEmpty()) {
+        Text(
+            t("Plot and character list take over name, personality and way of speaking. This is a copy: changes here do not change the companion.",
+                "Handlung und Figurenliste übernehmen Name, Wesen und Sprechweise. Das ist eine Kopie: Änderungen hier ändern den Companion nicht."),
+            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.outline,
+        )
+    }
     TextSetting(t("Conditions (places, time, characters, taboos)", "Rahmenbedingungen (Orte, Zeit, Figuren, Tabus)"), constraints, { constraints = it }, minLines = 2, maxLines = 6)
     Button(
         onClick = {
             vm.create(
                 BookBrief(
-                    topic.trim(), genre.trim(), chapters.toIntOrNull() ?: 8, words.toIntOrNull() ?: 1000, perspective.trim(), style.trim(), language, constraints.trim(),
+                    topic.trim(), genre.trim(), chapters.toIntOrNull() ?: 8, words.toIntOrNull() ?: 1000, perspective.trim(), style.trim(), language, constraints.trim(), figures.map { it.copy(sheet = it.sheet.trim()) },
                 ),
             )
         },

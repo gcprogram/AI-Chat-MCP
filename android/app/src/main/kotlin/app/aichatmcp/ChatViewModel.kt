@@ -3034,6 +3034,14 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
         if (CharacterCard.tooLong(imported, contextTokens)) shortenOffer = id
     }
 
+    /** Legt einen geprüften Companion aus einer Buch-, Film- oder Manga-Figur an und macht ihn aktiv (Werkzeuge aus, Bild ist schon eingebettet). */
+    fun addFigure(figure: Persona) {
+        val id = storage.personas.uniqueId(figure.name)
+        savePersona(figure.copy(id = id))
+        avatarVersion++
+        selectPersona(id)
+    }
+
     /** Der Companion als PNG-Charakterkarte (gleiches Format wie SillyTavern und die Portale; Bild = Avatar). */
     fun exportCardPng(id: String): ByteArray {
         val p = storage.personas.load(id)

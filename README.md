@@ -33,6 +33,20 @@ Oben rechts wird das Bild angezeigt (Klick: größere Ansicht, Esc oder Klick sc
 Aus den Feldern entsteht der System-Prompt (`chat_app/persona.py`): Er legt fest, wer „ich“ und wer „du“ ist,
 verbietet Protokollzeilen, Monologe und Floskeln und wird bei jeder Anfrage mitgesendet, aber nie angezeigt.
 
+### Companion aus einer Figur (Android)
+
+Companions → **„+ Figur aus Buch, Film oder Manga…“**:
+
+- **Aus einem Buch:** Datei laden (EPUB, PDF, DOCX, TXT, MD, HTML), die App listet die Figuren mit der Zahl ihrer Nennungen. Ein Tipp auf eine Figur, und das
+  Modell liest die Stellen über sie: Beschreibung, Eigenschaften (z. B. schüchtern, dominant, Höhenangst) mit wörtlichem Zitat als Beleg, Sprechweise, typische
+  Sprüche. Als Bild lassen sich die Abbildungen des Buches oder ein eigenes Bild wählen.
+- **Aus dem Netz:** Name und Werk eingeben; gesucht wird bei AniList (Manga, Anime) und Wikipedia, auf Wunsch auch über die Websuche. Schneller, aber ungenauer.
+
+Vor dem Anlegen steht das ganze Blatt zum Prüfen und Ändern da; Eigenschaften ohne Beleg sind rot markiert. Je stärker das Modell, desto besser: Ein 4B-Modell
+macht dabei deutlich mehr Fehler als ein 14B.
+
+Unter **Schreiben → Neues Buch** lassen sich bis zu vier Companions als **Hauptfiguren** wählen; Handlung und Figurenliste übernehmen Name, Wesen und Sprechweise.
+
 ### Charakterkarten (SillyTavern, Chub, aicharactercards.com, RisuRealm …)
 
 **Karte importieren…** (PC) bzw. **Datei importieren** (App) liest die üblichen Charakterkarten: ein PNG mit eingebetteten

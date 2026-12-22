@@ -84,11 +84,13 @@ class BookWriter(
                     val rest = Documents.completeSentences(premiseRaw) // an der Token-Grenze abgebrochener letzter Satz fällt weg
                     if (rest.length < 40) throw BookFormatException("Die Antwort für die Handlung war zu kurz. Bitte noch einmal versuchen.")
                     if (BookParse.actCount(rest) < 3) throw BookFormatException("Die Handlung war unvollständig (ein Akt fehlt, vermutlich zu früh abgebrochen). Bitte noch einmal versuchen.")
+                    if (strict) BookParse.missingFigures(rest, p.brief.figures).let { if (it.isNotEmpty()) throw BookFormatException("In der Handlung fehlt: ${it.joinToString(", ")}. Bitte noch einmal versuchen.") }
                     p.copy(title = p.title.ifBlank { title }, premise = rest)
                 }
                 BookStep.Characters -> {
                     val cleaned = BookParse.dropDangling(BookParse.cleanBlock(text))
                     if (cleaned.length < 80) throw BookFormatException("Die Antwort für die Figuren war zu kurz. Bitte noch einmal versuchen.")
+                    if (strict) BookParse.missingFigures(cleaned, p.brief.figures).let { if (it.isNotEmpty()) throw BookFormatException("Im Figurenblatt fehlt: ${it.joinToString(", ")}. Bitte noch einmal versuchen.") }
                     p.copy(characters = cleaned)
                 }
                 BookStep.Plan -> {

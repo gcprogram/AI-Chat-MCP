@@ -116,6 +116,8 @@ object BookCast {
         return counts.filter { it.value >= 3 && (withArticle[it.key] ?: 0) * 10 < it.value * 3 }.entries.sortedByDescending { it.value }.take(max).map { it.key }
     }
 
+    internal fun isArticle(word: String): Boolean = word.lowercase() in ARTICLES
+
     private val ARTICLES = setOf(
         "der", "die", "das", "den", "dem", "des", "ein", "eine", "einen", "einem", "einer", "eines", "im", "am", "vom", "zum", "zur", "beim", "ins", "ans", "durchs",
         "mein", "meine", "meinen", "meinem", "meiner", "dein", "deine", "deinen", "sein", "seine", "seinen", "seinem", "seiner", "ihre", "ihren", "ihrem", "ihrer", "unser", "unsere",
