@@ -87,6 +87,7 @@ fun SettingsScreen(
     var timeout by remember { mutableStateOf(c.toolTimeout.toString()) }
     val scope = rememberCoroutineScope()
     var tab by rememberSaveable { mutableStateOf(0) }
+    var saveNote by remember { mutableStateOf("") } // Bestätigung über dem Knopf "Speichern"
     val tabs = listOf(
         t("Chat model", "Chat-Modell"), t("Chat", "Chat"), t("Voice input", "Spracheingabe"), t("Voices", "Stimmen"),
         t("Image model", "Bildmodell"), t("Organizer", "Organizer"), t("Tools", "Werkzeuge"), t("App", "App"),
@@ -95,7 +96,11 @@ fun SettingsScreen(
     TabbedFrame(
         t("Settings", "Einstellungen"), onBack, tabs, tab, { tab = it },
         footer = {
+            // Speichern bleibt im Setup (man will danach z. B. noch Modelle laden); hinaus geht es mit "Zurück" oder über die Kartenleiste
+            Column(Modifier.fillMaxWidth()) {
+            if (saveNote.isNotEmpty()) Text(saveNote, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
             Button(onClick = {
+                server.tidy()
                 vm.rememberProviderKey(server.provider, server.key)
                 vm.saveConfig(
                     server.apply(vm.config).copy( // aktueller Stand: die Modelldatei kann gerade erst gewählt worden sein
@@ -117,8 +122,16 @@ fun SettingsScreen(
                         toolTimeout = timeout.toIntOrNull() ?: c.toolTimeout,
                     ),
                 )
-                onBack()
+                saveNote = tNow("Saved.", "Gespeichert.")
+                if (backend == BACKEND_SERVER && server.model.isBlank()) scope.launch {
+                    saveNote = tNow("Saved. Looking for models…", "Gespeichert. Suche Modelle…")
+                    saveNote = if (server.loadModels(vm)) {
+                        vm.saveConfig(vm.config.copy(model = server.model, models = server.models))
+                        tNow("Saved. Model: ${server.model}", "Gespeichert. Modell: ${server.model}")
+                    } else tNow("Saved, but no model found: ${server.status}", "Gespeichert, aber kein Modell gefunden: ${server.status}")
+                }
             }, modifier = Modifier.fillMaxWidth()) { Text("Speichern") }
+            }
         },
     ) {
         when (tab) {

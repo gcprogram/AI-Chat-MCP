@@ -65,6 +65,22 @@ object Providers {
             ?: if (u.isEmpty() || Regex(":(1234|11434)(/|$)").containsMatchIn(u)) lmstudio else custom // Standardanschlüsse von LM Studio und Ollama
     }
 
+    /**
+     * Server-Adresse aufräumen: Leerzeichen und "/" am Ende weg; besteht sie nur aus Rechner und Anschluss ("https://10.0.0.5:11411"), kommt
+     * "/v1" dazu (ohne das trennen llm-server und LM Studio die Verbindung oder antworten mit 404). Adressen mit eigenem Pfad bleiben.
+     */
+    fun normalizeUrl(url: String): String {
+        val u = url.trim().trimEnd('/')
+        return if (Regex("(?i)https?://[^/?#]+").matches(u)) "$u/v1" else u
+    }
+
+    /** Der gewählte Anbieter, wenn die Adresse zu ihm passt; sonst der zur Adresse gehörende (z. B. "OpenAI" gewählt, aber der eigene Server eingetragen). */
+    fun matching(id: String, url: String): String {
+        val chosen = byId(id)
+        val fixed = chosen.id != LMSTUDIO && chosen.baseUrl.isNotEmpty()
+        return if (fixed && forUrl(url).id != chosen.id) forUrl(url).id else chosen.id
+    }
+
     /** Warnung vor Adressen ohne Verschlüsselung außerhalb des eigenen Netzes (Schlüssel gingen im Klartext durch das Netz). */
     fun insecureWarning(url: String): Boolean {
         val u = url.trim().lowercase()

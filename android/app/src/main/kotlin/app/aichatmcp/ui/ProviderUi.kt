@@ -33,6 +33,27 @@ class ServerDraft(c: Config) {
     var models by mutableStateOf(c.models)
     var status by mutableStateOf("")
 
+    /** Adresse und Anbieter so, wie sie gespeichert werden ("/v1" ergänzt, Anbieter passend zur Adresse). */
+    fun tidy() {
+        url = Providers.normalizeUrl(url)
+        provider = Providers.matching(provider, url)
+    }
+
+    /** Modellliste holen; ist keins (mehr) gewählt, das erste nehmen (llm-server nennt das laufende zuerst). true, wenn es geklappt hat. */
+    suspend fun loadModels(vm: ChatViewModel): Boolean {
+        tidy()
+        status = tNow("Loading models…", "Lade Modelle…")
+        return vm.fetchModels(url, key, caPem).fold(
+            onSuccess = { list ->
+                models = list
+                if (model !in list && list.isNotEmpty()) model = list.first()
+                status = tNow("${list.size} models found", "${list.size} Modelle gefunden")
+                list.isNotEmpty()
+            },
+            onFailure = { status = it.message ?: tNow("Error", "Fehler"); false },
+        )
+    }
+
     fun apply(c: Config): Config = c.copy(provider = provider, baseUrl = url.trim(), apiKey = key.trim(), caPem = caPem.trim(), model = model, models = models)
 
     /** Anbieter wechseln: Adresse voreinstellen, den gemerkten Schlüssel des neuen Anbieters laden (der des alten bleibt gemerkt). */
@@ -80,19 +101,7 @@ fun ServerFields(vm: ChatViewModel, d: ServerDraft) {
     }
     CaField(d)
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-        OutlinedButton(onClick = {
-            d.status = tNow("Loading models…", "Lade Modelle…")
-            scope.launch {
-                vm.fetchModels(d.url, d.key, d.caPem).fold(
-                    onSuccess = { list ->
-                        d.models = list
-                        if (d.model !in list && list.isNotEmpty()) d.model = list.first()
-                        d.status = tNow("${list.size} models found", "${list.size} Modelle gefunden")
-                    },
-                    onFailure = { d.status = it.message ?: tNow("Error", "Fehler") },
-                )
-            }
-        }) { Text(t("Load models", "Modelle laden")) }
+        OutlinedButton(onClick = { scope.launch { d.loadModels(vm) } }) { Text(t("Load models", "Modelle laden")) }
         Text(d.status, style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
     }
     DropdownField(t("Model", "Modell"), d.models.ifEmpty { listOfNotNull(d.model.ifEmpty { null }) }, d.model, { d.model = it }, Modifier.fillMaxWidth())

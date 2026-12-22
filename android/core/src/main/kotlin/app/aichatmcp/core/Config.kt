@@ -114,7 +114,7 @@ data class Config(
 ) {
     fun sanitize(): Config = copy(
         suggestReplies = suggestReplies.takeIf { it == SUGGEST_OFF || it == SUGGEST_BUTTON } ?: SUGGEST_AUTO,
-        baseUrl = baseUrl.trim().trimEnd('/').ifEmpty { "http://127.0.0.1:1234/v1" },
+        baseUrl = Providers.normalizeUrl(baseUrl).ifEmpty { "http://127.0.0.1:1234/v1" },
         caPem = caPem.trim(),
         userName = userName.trim().ifEmpty { "Nutzer" },
         temperature = temperature.coerceIn(0.0, 2.0),

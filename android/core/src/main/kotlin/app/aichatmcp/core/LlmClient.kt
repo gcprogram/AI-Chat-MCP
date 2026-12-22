@@ -123,7 +123,7 @@ class ChatClient(
         val response = try {
             client.newBuilder().callTimeout(10, TimeUnit.SECONDS).build().newCall(request("/models").build()).execute()
         } catch (e: IOException) {
-            throw LlmException(OwnCa.explain(e, url) ?: "Server nicht erreichbar ($url): ${e.message}")
+            throw LlmException(OwnCa.explain(e, url) ?: unreachable(e, url))
         }
         response.use {
             val body = it.body?.string().orEmpty()
@@ -154,7 +154,7 @@ class ChatClient(
             call.execute()
         } catch (e: IOException) {
             if (cancel.stopped) return@flow
-            throw LlmException(OwnCa.explain(e, url) ?: "Server nicht erreichbar ($url): ${e.message}")
+            throw LlmException(OwnCa.explain(e, url) ?: unreachable(e, url))
         }
         response.use { r ->
             if (r.code != 200) throw LlmException(httpError(r.code, r.body?.string().orEmpty()))
@@ -175,6 +175,11 @@ class ChatClient(
     }.flowOn(Dispatchers.IO)
 
     companion object {
+        /** Keine Antwort: hat der Server aufgelegt (llm-server tut das bei falschem Schlüssel oder falscher Adresse ohne ein Wort), liegt es selten am Netz. */
+        internal fun unreachable(e: IOException, url: String): String =
+            if (e.message.orEmpty().contains("unexpected end of stream")) "Der Server hat die Verbindung ohne Antwort beendet ($url). Meist stimmt der API-Schlüssel oder die Adresse nicht."
+            else "Server nicht erreichbar ($url): ${e.message}"
+
         /** Verständliche Meldung zu einem HTTP-Fehler; die Fehlermeldung des Anbieters (`error.message`) wird mit angezeigt. */
         internal fun httpError(code: Int, body: String): String {
             val detail = runCatching {

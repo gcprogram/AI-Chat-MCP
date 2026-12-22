@@ -101,7 +101,7 @@ private fun RootContent(vm: ChatViewModel) {
     // Aus der gemeinsamen Geschichte: der Editor öffnet mit einem leeren Formular für einen neuen Companion
     var companionsNew by rememberSaveable { mutableStateOf(false) }
     var figureBack by rememberSaveable { mutableStateOf(Screen.GALLERY) }
-    // Die Einstellungen (Setup) führen beim Speichern und mit "Zurück" auf die Karte zurück, von der aus sie geöffnet wurden (z. B. Vorlesen)
+    // Die Einstellungen (Setup) führen mit "Zurück" auf die Karte zurück, von der aus sie geöffnet wurden (z. B. Vorlesen)
     var settingsBack by rememberSaveable { mutableStateOf(Screen.CHAT) }
     BackHandler(enabled = screen != Screen.CHAT && screen != Screen.INTRO) {
         screen = when (screen) {
