@@ -27,6 +27,7 @@ import app.aichatmcp.core.StoryLength
 import app.aichatmcp.core.StoryMember
 import app.aichatmcp.core.StoryPlanner
 import app.aichatmcp.core.StoryPrompts
+import app.aichatmcp.core.StoryProof
 import app.aichatmcp.core.StoryChapter
 import app.aichatmcp.core.StorySetup
 import app.aichatmcp.core.StoryStore
@@ -341,20 +342,85 @@ class StoryViewModel(app: Application) : AndroidViewModel(app) {
         else tNow("Prompt ≈ $estimate tokens", "Prompt ≈ $estimate Token")
     }
 
+    /** Fehlt noch ein Modell, steht der Hinweis danach in [error]. */
+    private fun modelMissing(): Boolean {
+        val cfg = chosenConfig()
+        error = when {
+            cfg.backend == BACKEND_LOCAL && cfg.localModel.isEmpty() ->
+                tNow("Please choose a model on this phone in the settings first.", "Bitte zuerst in den Einstellungen ein Modell auf dem Handy wählen.")
+            cfg.backend == BACKEND_SERVER && cfg.baseUrl.isBlank() ->
+                tNow("Please enter the external model (URL) in the settings first.", "Bitte zuerst in den Einstellungen das externe Modell (URL) eintragen.")
+            else -> return false
+        }
+        return true
+    }
+
+    // --- Korrektur lesen ----------------------------------------------------------------------------------
+
+    /** Liest alle noch nicht geprüften Beiträge einzeln Korrektur (sind alle geprüft: noch einmal von vorn). Jede Korrektur wird sofort gespeichert. */
+    fun proofread() {
+        val s0 = story ?: return
+        if (running || StoryProof.total(s0) == 0 || modelMissing()) return
+        if (StoryProof.pending(s0).isEmpty()) update { StoryProof.reset(it) }
+        error = ""
+        running = true
+        stopAfterTurn = false
+        GenerationService.start(getApplication())
+        job = viewModelScope.launch {
+            val e = engine()
+            var rejected = 0
+            var stopped = false
+            try {
+                val todo = StoryProof.pending(story ?: s0)
+                for ((n, index) in todo.withIndex()) {
+                    val s = story ?: break
+                    status = tNow("Proofreading ${n + 1} of ${todo.size}…", "Lese Korrektur: Beitrag ${n + 1} von ${todo.size}…")
+                    liveWho = tNow("Proofreading: ", "Korrektur: ") + s.label(s.entries[index])
+                    live = ""
+                    val result = e.proofread(s, index) { live = it.takeLast(800) }
+                    if (result == null) { stopped = true; break }
+                    val (updated, outcome) = result
+                    if (outcome == StoryProof.Outcome.REJECTED) rejected++
+                    story = updated
+                    withContext(Dispatchers.IO) { store.save(updated) }
+                    if (stopAfterTurn && n < todo.size - 1) { stopped = true; break }
+                }
+                val corrected = story?.let { StoryProof.correctedCount(it) } ?: 0 // alle, auch aus einem früheren, angehaltenen Durchgang
+                status = (if (stopped) tNow("Proofreading paused. ", "Korrektur angehalten. ") else tNow("Proofreading done. ", "Korrektur fertig. ")) +
+                    tNow("Contributions corrected: $corrected.", "Korrigierte Beiträge: $corrected.") +
+                    (if (rejected > 0) tNow(" Left unchanged because the model rewrote too much: $rejected.", " Unverändert gelassen, weil das Modell zu viel umgeschrieben hat: $rejected.") else "") +
+                    (if (corrected > 0) tNow(" Tap a contribution to see its changes.", " Tippe auf einen Beitrag, um seine Änderungen zu sehen.") else "")
+            } catch (ex: CancellationException) {
+                throw ex
+            } catch (ex: Throwable) {
+                error = ex.message ?: ex::class.simpleName.orEmpty()
+                status = tNow("Stopped by an error.", "Durch einen Fehler angehalten.")
+            } finally {
+                running = false
+                live = ""
+                liveWho = ""
+                GenerationService.stop(getApplication())
+            }
+        }
+    }
+
+    /** Holt das Original eines korrigierten Beitrags zurück. */
+    fun undoCorrection(index: Int) {
+        if (running) return
+        update { StoryProof.undo(it, index) }
+    }
+
+    fun undoAllCorrections() {
+        if (running) return
+        update { StoryProof.undoAll(it) }
+    }
+
     // --- Ablauf -------------------------------------------------------------------------------------------
 
     /** Lässt die Geschichte laufen, bis sie fertig ist, der Nutzer anhält oder (mit [single]) nach einem sichtbaren Beitrag. */
     fun start(single: Boolean = false) {
         if (running || story == null) return
-        val cfg = chosenConfig()
-        if (cfg.backend == BACKEND_LOCAL && cfg.localModel.isEmpty()) {
-            error = tNow("Please choose a model on this phone in the settings first.", "Bitte zuerst in den Einstellungen ein Modell auf dem Handy wählen.")
-            return
-        }
-        if (cfg.backend == BACKEND_SERVER && cfg.baseUrl.isBlank()) {
-            error = tNow("Please enter the external model (URL) in the settings first.", "Bitte zuerst in den Einstellungen das externe Modell (URL) eintragen.")
-            return
-        }
+        if (modelMissing()) return
         error = ""
         running = true
         stopAfterTurn = single

@@ -55,6 +55,7 @@ import app.aichatmcp.core.StoryDirector
 import app.aichatmcp.core.StoryEntry
 import app.aichatmcp.core.StoryLength
 import app.aichatmcp.core.StoryPlanner
+import app.aichatmcp.core.StoryProof
 
 /**
  * Gemeinsame Geschichte (Karte Schreiben): Liste und Formular, darunter die Ansicht einer Geschichte mit Mitlesen, Anhalten, Eingreifen und Export.
@@ -277,6 +278,16 @@ private fun StoryView(vm: StoryViewModel, chat: ChatViewModel, story: Story, onB
                 SwitchRow(t("Read new contributions aloud", "Neue Beiträge vorlesen"), autoRead, { autoRead = it; if (!it) chat.stopSpeaking() })
                 if (!vm.running) StoryModelChoice(vm)
                 if (vm.promptInfo.isNotEmpty()) Text(vm.promptInfo, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.outline)
+                if (started && !vm.running) {
+                    SectionTitle(t("Proofread", "Korrektur lesen"))
+                    Text(t("The model reads every contribution again and corrects only spelling, grammar and wrong words. The original is kept. Takes about as long as writing.",
+                        "Das Modell liest jeden Beitrag noch einmal und verbessert nur Rechtschreibung, Grammatik und falsche Wörter. Das Original bleibt erhalten. Dauert etwa so lange wie das Schreiben."),
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.outline)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        ProofreadButton(vm, story) { options = false; showPlan = false }
+                        if (StoryProof.correctedCount(story) > 0) TextButton(onClick = vm::undoAllCorrections) { Text(t("Undo all corrections", "Alle Korrekturen zurücknehmen")) }
+                    }
+                }
                 SectionTitle(t("Save", "Speichern"))
                 SwitchRow(t("Names before the contributions", "Namen vor den Beiträgen"), withNames, { withNames = it })
                 SwitchRow(t("Include stage directions", "Mit Regieanweisungen"), exportDirections, { exportDirections = it })
@@ -313,8 +324,17 @@ private fun StoryView(vm: StoryViewModel, chat: ChatViewModel, story: Story, onB
             itemsIndexed(shown, key = { _, it -> it.index }) { _, (index, e) ->
                 Column(Modifier.fillMaxWidth().clickable { selected = if (selected == index) -1 else index }) {
                     EntryView(vm, chat, story, e)
-                    if (selected == index) Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    if (e.original.isNotEmpty()) {
+                        val changes = remember(e.original, e.text) { StoryProof.changes(e.original, e.text) }
+                        Text(
+                            if (selected == index) t("Corrected: ", "Korrigiert: ") + changes.joinToString("; ") { "${it.before.ifEmpty { "–" }} → ${it.after.ifEmpty { "–" }}" }
+                            else t("✎ corrected", "✎ korrigiert"),
+                            style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.tertiary,
+                        )
+                    }
+                    if (selected == index) FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                         if (e.kind == EntryKind.LINE || e.kind == EntryKind.NARRATION || e.kind == EntryKind.USER) TextButton(onClick = { speak(e) }) { Text(t("Read aloud", "Vorlesen")) }
+                        if (!vm.running && e.original.isNotEmpty()) TextButton(onClick = { vm.undoCorrection(index) }) { Text(t("Restore original", "Original zurückholen")) }
                         if (!vm.running && index >= story.summarized) TextButton(onClick = { vm.removeEntry(index); selected = -1 }) { Text(t("Delete", "Löschen")) }
                     }
                 }
@@ -342,7 +362,10 @@ private fun StoryView(vm: StoryViewModel, chat: ChatViewModel, story: Story, onB
                         OutlinedTextField(idea, { idea = it }, label = { Text(t("Idea (optional)", "Idee (optional)")) }, modifier = Modifier.weight(1f), maxLines = 3)
                         OutlinedTextField(more, { more = it }, label = { Text(if (story.directed) t("Scenes", "Szenen") else t("Rounds", "Runden")) }, modifier = Modifier.width(96.dp), singleLine = true)
                     }
-                    Button(onClick = { vm.continueStory(idea, more.toIntOrNull() ?: 3); idea = "" }) { Text(t("Continue", "Weitermachen")) }
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Button(onClick = { vm.continueStory(idea, more.toIntOrNull() ?: 3); idea = "" }) { Text(t("Continue", "Weitermachen")) }
+                        ProofreadButton(vm, story) { showPlan = false }
+                    }
                 }
                 else -> Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                     if (story.planned && story.plan.isEmpty()) Button(onClick = { vm.start(); showPlan = true }) { Text(t("Plan chapters", "Kapitel planen")) }
@@ -377,6 +400,21 @@ private fun StoryView(vm: StoryViewModel, chat: ChatViewModel, story: Story, onB
                 }
             }
         }
+    }
+}
+
+/** Startet "Korrektur lesen"; die Beschriftung sagt, ob noch etwas offen ist. */
+@Composable
+private fun ProofreadButton(vm: StoryViewModel, story: Story, onStart: () -> Unit) {
+    val open = StoryProof.pending(story).size
+    val total = StoryProof.total(story)
+    if (total == 0) return
+    OutlinedButton(onClick = { onStart(); vm.proofread() }) {
+        Text(when (open) {
+            0 -> t("Proofread again", "Noch einmal Korrektur lesen")
+            total -> t("Proofread", "Korrektur lesen")
+            else -> t("Proofread the rest ($open)", "Rest Korrektur lesen ($open)")
+        })
     }
 }
 

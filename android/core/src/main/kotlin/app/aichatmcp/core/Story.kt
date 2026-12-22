@@ -59,6 +59,10 @@ data class StoryEntry(
     val boundary: Boolean = false,
     /** Modell, das den Text geschrieben hat (leer beim Nutzer); zum Vergleichen der Ergebnisse verschiedener Modelle. */
     val model: String = "",
+    /** Der Text vor der Korrektur ([StoryProof]); leer = nicht geändert. */
+    val original: String = "",
+    /** Schon Korrektur gelesen (auch ohne Änderung). */
+    val proofed: Boolean = false,
 )
 
 @Serializable

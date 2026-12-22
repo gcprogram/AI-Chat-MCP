@@ -74,6 +74,14 @@ class StoryEngine(
         return StoryPlanner.replaceChapter(s, index, StoryPlanner.parseChapter(raw, s.plan[index], modelName()))
     }
 
+    /** Liest Beitrag [index] Korrektur ([StoryProof]). null = abgebrochen (der Beitrag bleibt, wie er war). */
+    suspend fun proofread(s: Story, index: Int, onText: (String) -> Unit = {}): Pair<Story, StoryProof.Outcome>? {
+        if (index !in s.entries.indices) return s to StoryProof.Outcome.UNCHANGED
+        // ohne Strafen für Wiederholungen: Der Text soll ja wörtlich wiederkommen
+        val raw = completeRaw(StoryProof.messages(s, index), StoryProof.maxTokens(s, index), 0.1, emptyList(), onText, emptyMap()) ?: return null
+        return StoryProof.apply(s, index, raw)
+    }
+
     private suspend fun complete(messages: List<WireMessage>, turn: StoryTurn, s: Story, attempt: Int, onText: (String) -> Unit): String? {
         val c = config()
         val temperature = when (turn) {
@@ -84,8 +92,9 @@ class StoryEngine(
         return completeRaw(messages, StoryPrompts.maxTokens(s, turn), temperature, StoryPrompts.stops(s, turn), onText)
     }
 
-    private suspend fun completeRaw(messages: List<WireMessage>, maxTokens: Int, temperature: Double, stops: List<String>, onText: (String) -> Unit): String? {
-        val c = config()
+    private suspend fun completeRaw(messages: List<WireMessage>, maxTokens: Int, temperature: Double, stops: List<String>, onText: (String) -> Unit,
+        extra: Map<String, Double> = config().samplingParams(),
+    ): String? {
         val t = CancelToken().also { token = it }
         val splitter = ThinkSplitter()
         val out = StringBuilder()
@@ -94,7 +103,7 @@ class StoryEngine(
             onText(out.toString())
         }
         val chars = messages.sumOf { it.content.length }
-        backend().streamChat(modelName(), messages, temperature, maxTokens, stops, t, c.samplingParams()).collect { event ->
+        backend().streamChat(modelName(), messages, temperature, maxTokens, stops, t, extra).collect { event ->
             if (t.stopped) return@collect
             when (event) {
                 is StreamEvent.Content -> take(splitter.feed(event.text))
