@@ -23,13 +23,13 @@ class ChatPayloadTest {
 
     @Test
     fun newQwenModelsGetThinkingSwitchedOffOnOwnServersOnly() {
-        for (model in listOf("OpenVINO/Qwen3.5-9B-int4-ov", "qwen3.5:9b", "Qwen3.6-35B-A3B", "qwen4b")) {
+        for (model in listOf("OpenVINO/Qwen3.5-9B-int4-ov", "qwen3.5:9b", "Qwen3.6-35B-A3B", "qwen4b", "qwen3", "OpenVINO/Qwen3-14B-int4-ov", "qwen3:8b", "qwen14b")) {
             assertTrue(ChatPayload.thinkingSwitch(model), model)
             val p = build(Dialect.STANDARD, model)
             assertEquals("false", p["chat_template_kwargs"]!!.jsonObject["enable_thinking"].toString(), model)
             assertFalse("chat_template_kwargs" in build(Dialect.OPENAI, model), model)
         }
-        for (model in listOf("qwen3", "OpenVINO/Qwen3-8B-int4-ov", "qwen3:8b", "Qwen2.5-Coder-14B", "gpt-oss:20b", "gemma4:12b")) {
+        for (model in listOf("qwen3-4b-instruct-2507", "Qwen3-4B-Thinking-2507", "Qwen3-Coder-30B", "Qwen2.5-14B-Instruct", "Qwen2.5-Coder-14B", "gpt-oss:20b", "gemma4:12b")) {
             assertFalse(ChatPayload.thinkingSwitch(model), model)
             assertFalse("chat_template_kwargs" in build(Dialect.STANDARD, model), model)
         }

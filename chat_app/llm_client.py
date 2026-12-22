@@ -90,7 +90,10 @@ def is_openai_reasoning(model: str) -> bool:
 def thinking_switch(model: str) -> bool:
     """Qwen3.5 und neuer (auch von OpenVINO Model Server/Ollama hinter dem llm-server): das Nachdenken ist eingeschaltet und
     lässt sich nicht per Text ("/no_think") abschalten, nur über `chat_template_kwargs`. Im Chat verbraucht es die Antwort-Token."""
-    return bool(re.search(r"qwen-?(3\.\d|[4-9])", model.lower()))
+    m = model.lower()
+    # Qwen3 (ohne .5) denkt ebenfalls von sich aus (Qwen3-14B: leere Antwort); "Instruct"/"Coder" nie, bei "Thinking" ist es fest eingebaut
+    old_qwen3 = re.search(r"qwen-?3(?![.\d])", m) and not any(w in m for w in ("instruct", "thinking", "coder"))
+    return bool(re.search(r"qwen-?(3\.\d|[4-9]|14b)", m) or old_qwen3)
 
 
 def build_payload(dialect: str, model: str, messages: list[dict], temperature: float, max_tokens: int,

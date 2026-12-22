@@ -20,12 +20,12 @@ class DialectTest(unittest.TestCase):
         self.assertNotIn("max_completion_tokens", p)
 
     def test_new_qwen_models_get_thinking_switched_off_on_own_servers_only(self):
-        for model in ("OpenVINO/Qwen3.5-9B-int4-ov", "qwen3.5:9b", "Qwen3.6-35B-A3B", "qwen4b"):
+        for model in ("OpenVINO/Qwen3.5-9B-int4-ov", "qwen3.5:9b", "Qwen3.6-35B-A3B", "qwen4b", "qwen3", "OpenVINO/Qwen3-14B-int4-ov", "qwen3:8b", "qwen14b"):
             self.assertTrue(thinking_switch(model), model)
             p = build_payload("standard", model, MESSAGES, 0.7, 300, None, EXTRA)
             self.assertEqual(p["chat_template_kwargs"], {"enable_thinking": False}, model)
             self.assertNotIn("chat_template_kwargs", build_payload("openai", model, MESSAGES, 0.7, 300, None, EXTRA))
-        for model in ("qwen3", "OpenVINO/Qwen3-8B-int4-ov", "qwen3:8b", "Qwen2.5-Coder-14B", "gpt-oss:20b", "gemma4:12b"):
+        for model in ("qwen3-4b-instruct-2507", "Qwen3-4B-Thinking-2507", "Qwen3-Coder-30B", "Qwen2.5-14B-Instruct", "Qwen2.5-Coder-14B", "gpt-oss:20b", "gemma4:12b"):
             self.assertFalse(thinking_switch(model), model)
             self.assertNotIn("chat_template_kwargs", build_payload("standard", model, MESSAGES, 0.7, 300, None, EXTRA))
 

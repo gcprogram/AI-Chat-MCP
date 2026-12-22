@@ -27,13 +27,17 @@ object ChatPayload {
         return Regex("^(o\\d|gpt-5)").containsMatchIn(m) && !m.startsWith("gpt-5-chat")
     }
 
-    private val NEW_QWEN = Regex("qwen-?(3\\.\\d|[4-9])")
+    private val NEW_QWEN = Regex("qwen-?(3\\.\\d|[4-9]|14b)")
+    /** Qwen3 (ohne .5): denkt ebenfalls von sich aus; "Instruct" und "Coder" nie, bei "Thinking" ist es fest eingebaut. */
+    private val QWEN3 = Regex("qwen-?3(?![.\\d])")
+    private val QWEN3_FIXED = listOf("instruct", "thinking", "coder")
 
     /**
      * Qwen3.5 und neuer (auch von OpenVINO Model Server/Ollama hinter dem llm-server): das Nachdenken ist eingeschaltet und lässt sich nicht per
-     * Text ("/no_think") abschalten, nur über `chat_template_kwargs`. Im Chat verbraucht es die Antwort-Token.
+     * Text ("/no_think") abschalten, nur über `chat_template_kwargs`. Im Chat verbraucht es die Antwort-Token. Qwen3-14B lieferte ohne den Schalter
+     * eine leere Antwort (160 Token nur Nachdenken, llm-server 22.12.).
      */
-    fun thinkingSwitch(model: String): Boolean = NEW_QWEN.containsMatchIn(model.lowercase())
+    fun thinkingSwitch(model: String): Boolean = model.lowercase().let { m -> NEW_QWEN.containsMatchIn(m) || (QWEN3.containsMatchIn(m) && QWEN3_FIXED.none { it in m }) }
 
     fun build(
         dialect: Dialect, model: String, messages: List<WireMessage>, temperature: Double, maxTokens: Int,
