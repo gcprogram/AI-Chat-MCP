@@ -5,12 +5,13 @@ import json
 import re
 import tempfile
 import unittest
+from dataclasses import replace
 from pathlib import Path
 
 from PIL import Image
 from PIL.PngImagePlugin import PngInfo
 
-from chat_app.character_card import (CardError, IMPROVE, SHORTEN, apply_optimized, card_to_persona, card_tokens,
+from chat_app.character_card import (CardError, IMPROVE, SHORTEN, apply_optimized, card_extras, card_file_text, card_to_persona, card_tokens,
                                      normalize_card, optimize_messages, parse_optimized, persona_to_card, png_texts, read_card,
                                      too_long, write_png)
 from chat_app.persona import Persona, fill_placeholders, load_persona, save_persona
@@ -123,6 +124,27 @@ class MappingTest(unittest.TestCase):
         for field in ("name", "description", "personality", "scenario", "greeting", "examples", "rules", "language"):
             self.assertEqual(getattr(persona, field), getattr(back, field), field)
         self.assertEqual(persona.card, back.card)  # eigener Erweiterungsblock wird beim Import wieder entfernt
+
+    def test_own_block_keeps_everything_but_tools_only_on_request(self):
+        full = Persona(name="Mia", description="d", greeting="g", rules=["r"], voice="v1", gender="female", tools=["clock", "mail"],
+                       approved_tools=["clock"], tool_choices={"keys": ["OK"]}, tool_mode="native", daily_update=True, nudge_hours=48,
+                       avatar_data="QUJD")
+        text = card_file_text(full)
+        self.assertGreater(text.index('"avatar_data"'), text.index('"nudge_hours"'))  # das Bild steht am Ende, der Rest bleibt lesbar
+        data, image = read_card(text.encode("utf-8"))
+        self.assertIsNone(image)
+        read = card_to_persona(data)
+        self.assertEqual(("v1", "female", "QUJD", ["r"]), (read.voice, read.gender, read.avatar_data, read.rules))
+        self.assertEqual(([], [], False, 0), (read.tools, read.approved_tools, read.daily_update, read.nudge_hours))
+        extras = card_extras(data)
+        self.assertEqual(full, replace(read, **extras, card={}))
+        self.assertNotIn("avatar_data", persona_to_card(full)["data"]["extensions"]["ai_chat_mcp"])  # in der PNG ist das Bild das Bild
+
+    def test_extras_of_foreign_cards(self):
+        self.assertEqual({}, card_extras({"extensions": {"ai_chat_mcp": {"rules": []}}}))
+        self.assertEqual({}, card_extras({"extensions": "x"}))
+        odd = card_extras({"extensions": {"ai_chat_mcp": {"tools": ["a"], "approved_tools": ["a", "b"], "nudge_hours": True, "tool_mode": "?"}}})
+        self.assertEqual((["a"], 0, "marker"), (odd["approved_tools"], odd["nudge_hours"], odd["tool_mode"]))
 
     def test_persona_file_round_trip_and_compact_files(self):
         with tempfile.TemporaryDirectory() as tmp:

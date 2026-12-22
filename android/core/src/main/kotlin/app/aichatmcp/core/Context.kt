@@ -7,6 +7,9 @@ const val TOOL_ERROR = "tool_error"
 /** Ergebnis, das direkt im Chat angezeigt wurde (das Modell antwortet nicht darauf). */
 const val TOOL_SHOWN = "tool_shown"
 
+/** Der Companion hat sich von selbst gemeldet ([Nudge]); Rolle "assistant", bleibt im Chat eine eigene Nachricht. */
+const val NUDGE = "nudge"
+
 data class Message(
     val role: String, // "user" | "assistant"
     val content: String,

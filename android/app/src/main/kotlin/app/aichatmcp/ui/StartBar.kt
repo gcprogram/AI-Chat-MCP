@@ -97,7 +97,7 @@ fun GalleryScreen(vm: ChatViewModel, open: (Screen) -> Unit) {
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp, top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(t("Companions", "Companions"), style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
-            TextButton(onClick = { open(Screen.COMPANIONS) }) { Text(t("Manage / new…", "Verwalten / neu…")) }
+            TextButton(onClick = { open(Screen.COMPANIONS) }) { Text(t("⚙ Manage / new…", "⚙ Verwalten / neu…")) }
         }
         TextButton(onClick = { open(Screen.FIGURE) }, modifier = Modifier.padding(horizontal = 4.dp)) {
             Text(t("+ Character from a book, film or manga…", "+ Figur aus Buch, Film oder Manga…"))
@@ -142,6 +142,7 @@ private fun PersonaCard(vm: ChatViewModel, p: Persona, active: Boolean, open: (S
                     maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center,
                 )
             }
+            if (p.id in vm.nudgeWaiting) Text("💬", fontSize = 18.sp, modifier = Modifier.align(Alignment.TopStart).padding(8.dp)) // hat sich von selbst gemeldet
             TextButton(
                 onClick = { if (!vm.streaming) { vm.selectPersona(p.id); open(Screen.COMPANIONS) } },
                 modifier = Modifier.align(Alignment.TopEnd), contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp),

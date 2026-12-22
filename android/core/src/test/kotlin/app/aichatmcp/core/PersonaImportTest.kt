@@ -54,7 +54,7 @@ class PersonaImportTest {
         assertTrue("1 Companion(s) importiert: fern" in report, report)
         assertTrue("Schon vorhanden, nicht überschrieben: secretary" in report, report)
         assertTrue("mcp_servers.json" in report && "2 Avatar-Bild(er)" in report, report)
-        assertEquals("Keine Companion-Dateien (.char) im Ordner gefunden.", CompanionImport.report(emptyList(), 0))
+        assertEquals("Keine Companions oder Charakterkarten im Ordner gefunden.", CompanionImport.report(emptyList(), 0))
     }
 
     @Test

@@ -118,6 +118,26 @@ Modellvergleich fuer Sekretariatsaufgaben gegen LM Studio: `set PYTHONPATH=. && 
   (Wesen/Ausgangslage leer, sind eingeflossen); Ergebnis ungespeichert im Formular. App: `ChatViewModel.importPersonaBytes` (`CharacterCard.isCard`: PNG oder JSON mit
   spec/data/first_mes/…, `.char` nie), `exportCardPng`, `optimizePersona` über `askModel`. **Ungeprüft:** echtes Modell beim Optimieren, App auf einem Gerät
   (nur kompiliert), echte Karten der Portale (Tests mit selbst gebauten PNGs).
+- **Kartenformat als Austauschformat** (23.12.2026): Export ist immer das Paar `Name.png` + `Name.aichar` (gleiche V2-Karte als eingerücktes JSON, Bild als letzter Wert),
+  dazu „Nur das Bild“ `Name_nochar.png`. Alles, was nur die App kennt, steht vollständig in `data.extensions.ai_chat_mcp` (Regeln, Sprache, Stimme, Geschlecht, `tools`,
+  `approved_tools`, `tool_choices`, `tool_mode`, `daily_update`, `nudge_hours`; `avatar_data` nur in der `.aichar`). Es geht also nichts verloren; SillyTavern lässt fremde
+  Erweiterungen laut Kartenspezifikation stehen (nicht mit einem echten SillyTavern geprüft). **Sicherheit:** `toPersona`/`card_to_persona` übernimmt Werkzeuge, Tagesupdate und Nudge **nie** von selbst,
+  eine fremde Karte könnte sich sonst Rechte geben: `CharacterCard.extras`/`card_extras` → Rückfrage (`ExtrasDialog`, PC `_accept_extras`), nur bei Dateien, nie bei Karten aus dem Netz.
+  **Intern** bleibt `personas/<id>.char` (JSON), für den Nutzer unsichtbar: schneller für Listen, gleiches Format wie am PC. App: `CardFiles.kt` (MediaStore wie `BookFiles`),
+  `ChatViewModel.exportCompanion/exportName`; Ordner-Import liest `.char`, `.aichar`, `.json`, PNG-Karten, überspringt `*_nochar.png` und Bilder ohne Karte, gleichnamige Paare zählen einmal.
+- **Companion-Editor der App** (`ui/CompanionsScreen.kt` Formular, `ui/CompanionPages.kt` Unterseiten, `CompanionPage`): oben vier Kacheln Laden / Erstellen / Kopieren / Exportieren;
+  Erstellen = leeres Blatt, aus Buch, aus dem Netz (`FigureScreen`, `figureVm.webTab`), Web-Companion (erst Token, dann Adresse, dann Suche mit vorgeladenen Bildern, `chub_pictures` im Cache,
+  höchstens 200), Zufalls-Charakter. Symbole sind Emojis (`IconLabel`), es gibt nur `material-icons-core`. Werkzeugliste eingeklappt (sonst lag „Speichern“ weit unten). Der frühere Knopf
+  „Avatare aus Ordner holen“ ist entfallen (Ordner importieren liest `avatars/` mit). `Persona.copyAs` ersetzt den alten Namen in den Texten durch `{{char}}`, der Chat wird nicht kopiert.
+- **Zufalls-Charakter** (`core/RandomCharacter.kt`, `RandomCharacterTest`; Lauf am echten Modell: `RandomLiveTest` mit `STORY_LIVE_CONFIG` und `RANDOM_LIVE_OUT`): Der Zufall kommt aus der App
+  (`roll`: Alter, Beruf, Herkunft, Geheimnis, Eigenart, Ziel, Anfangsbuchstabe, Namensklang), sonst erfindet ein Modell immer dieselbe Figur; Allerweltsnamen (`WORN_OUT`) sind verboten, immer erwachsen.
+  Mit Wünschen werden Beruf und Geschlecht nicht gewürfelt (sonst wurde aus „mutige Diebin“ ein Wolkenhirte). Die Sprache steht als letzter Satz im Prompt und wird geprüft (`wrongLanguage`, ein neuer
+  Versuch), Gemma schrieb bei irischen Namen sonst Englisch. Gemma 26B: ca. 25–50 s je Figur.
+- **Nudge me** (`core/Nudge.kt`, `nudge/Nudges.kt`, `NudgeTest`; `Persona.nudgeHours`, 0 = aus): Zustand in `files/nudge.json` (`states`: seit wann, wie oft; `inbox`: noch nicht im Chat). Wecker
+  `setAndAllowWhileIdle` (ungenau, bis etwa ¾ der Wartezeit später) → `NudgeReceiver` → `NudgeJob` (JobScheduler) → Modell mit 55 s Grenze, immer das **aktive** Modell des Servers (`ChatClient.activeModel`, damit kein
+  Modellwechsel ausgelöst wird), sonst Ersatzsatz. Ruhe 22–8 Uhr, höchstens 3, danach erst wieder nach einer Nutzernachricht. Nachrichten haben `kind = nudge`, bleiben im Verlauf einzeln und
+  werden nur für das Modell zusammengefasst (`wireHistory`, PC `_merge_assistant`). Nicht im Rollenspiel. **Im Emulator geprüft:** Nachtruhe, 3 Versuche, dann kein Wecker mehr, Zustellung bei beendetem
+  Prozess, Antippen öffnet den Chat. **Nicht geprüft:** echtes Handy über Stunden (Doze, Akku-Regeln von OnePlus).
 - **Karten per Adresse** (`chat_app/card_sources.py`, Kotlin `core/CardSources.kt`, Tests `test_card_sources.py` = `CardSourcesTest`, GUI-Test
   `test_editor_imports_card_from_address`; Knopf „Von Adresse…“ im Tk-Editor und auf der Companion-Seite der App, `ChatViewModel.importPersonaUrl`):
   `resolve` erkennt Chub (`api.chub.ai/api/characters/<a>/<b>?full=true`, Felder aus `node.definition` wie SillyTavern, Bild `node.max_res_url`),

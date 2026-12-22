@@ -13,7 +13,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
 
-from .context import CHAT, TOOL_ERROR, TOOL_RESULT, TOOL_SHOWN, Message
+from .context import CHAT, NUDGE, TOOL_ERROR, TOOL_RESULT, TOOL_SHOWN, Message
 
 FORMAT_VERSION = 1
 CHAT_EXTENSION = ".aichat"
@@ -58,7 +58,7 @@ def _normalize(messages: list[Message]) -> list[Message]:
     for m in messages:
         if not m.content.strip():
             continue
-        if result and not m.is_tool and not result[-1].is_tool and result[-1].role == m.role:
+        if result and not m.is_tool and not result[-1].is_tool and result[-1].role == m.role and NUDGE not in (m.kind, result[-1].kind):
             result[-1] = Message(m.role, result[-1].content + "\n\n" + m.content.strip())
         else:
             result.append(Message(m.role, m.content.strip(), m.kind, m.tool))
@@ -81,6 +81,8 @@ def _load_json(text: str) -> LoadedChat:
         if role not in ("user", "assistant") or not isinstance(item.get("content"), str):
             raise ChatFileError("Ungültige Nachricht (role/content) in der Datei.")
         kind = item.get("kind") if item.get("kind") in (TOOL_RESULT, TOOL_ERROR, TOOL_SHOWN) and role == "user" else CHAT
+        if item.get("kind") == NUDGE and role == "assistant":
+            kind = NUDGE
         messages.append(Message(role, item["content"], kind, str(item.get("tool", "")) if kind != CHAT else ""))
     persona = data.get("persona", "") if isinstance(data, dict) else ""
     return LoadedChat(_normalize(messages), persona if isinstance(persona, str) else "")

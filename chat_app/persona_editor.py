@@ -13,7 +13,7 @@ from tkinter import filedialog, messagebox, simpledialog, ttk
 from .avatar import FILE_TYPES, AvatarError, AvatarView, encode_avatar, load_photo
 from .card_sources import fetch_card
 from .chub_search import ChubSearchWindow, CredentialsDialog, chub_fetch
-from .character_card import (IMPROVE, SHORTEN, CardError, apply_optimized, card_to_persona, card_tokens, optimize_messages,
+from .character_card import (IMPROVE, SHORTEN, CardError, apply_optimized, card_extras, card_file_text, card_to_persona, card_tokens, optimize_messages,
                              parse_optimized, persona_to_card, read_card, too_long, write_png)
 from .config import MCP_CONFIG_PATH
 from .llm_client import ChatClient, LLMError
@@ -398,7 +398,7 @@ class PersonaEditor(tk.Toplevel):
 
     def import_card(self) -> None:
         path = filedialog.askopenfilename(parent=self, title="Charakterkarte importieren",
-                                          filetypes=[("Charakterkarten", "*.png *.json"), ("Alle Dateien", "*.*")])
+                                          filetypes=[("Charakterkarten", "*.png *.aichar *.json"), ("Alle Dateien", "*.*")])
         if path:
             self.import_card_file(Path(path))
 
@@ -410,7 +410,7 @@ class PersonaEditor(tk.Toplevel):
         except (OSError, CardError) as exc:
             messagebox.showerror("Karte importieren", str(exc), parent=self)
             return None
-        return self._add_card(data, image, ask)
+        return self._add_card(data, image, ask, from_file=True)
 
     def import_card_url(self) -> None:
         url = simpledialog.askstring(
@@ -484,12 +484,15 @@ class PersonaEditor(tk.Toplevel):
         threading.Thread(target=work, daemon=True).start()
         self.after(100, poll)
 
-    def _add_card(self, data: dict, image: bytes | None, ask: bool) -> str:
+    def _add_card(self, data: dict, image: bytes | None, ask: bool, from_file: bool = False) -> str:
         try:
             avatar = encode_avatar(image) if image is not None else ""
         except AvatarError:
             avatar = ""  # Bild unlesbar: die Figur kommt trotzdem, ein Bild lässt sich später wählen
         persona = card_to_persona(data, avatar_data=avatar, language="Deutsch")
+        extras = card_extras(data) if from_file and ask else {}  # Karten aus dem Netz bringen nie Werkzeuge mit
+        if extras and self._accept_extras(persona.name, extras):
+            persona = replace(persona, **extras)
         persona.id = unique_id(persona.name, self.app.personas_dir)
         save_persona(persona, self.app.personas_dir)
         self._refresh_list(persona.id)
@@ -502,6 +505,20 @@ class PersonaEditor(tk.Toplevel):
             self.optimize(SHORTEN)
         return persona.id
 
+    def _accept_extras(self, name: str, extras: dict) -> bool:
+        lines = []
+        if extras["tools"]:
+            lines.append("Werkzeuge: " + ", ".join(extras["tools"]))
+        if extras["approved_tools"]:
+            lines.append("Ohne Rückfrage: " + ", ".join(extras["approved_tools"]))
+        if extras["daily_update"]:
+            lines.append("Tagesupdate beim Start")
+        if extras["nudge_hours"]:
+            lines.append(f"Nudge me: nach {extras['nudge_hours']} Stunden (nur in der Android-App)")
+        return messagebox.askyesno(
+            "Werkzeuge übernehmen?", f"Die Karte „{name}“ bringt eigene Freigaben mit. Übernimm sie nur, wenn die Karte von dir stammt.\n\n"
+            + "\n".join(lines), default=messagebox.NO, parent=self)
+
     def export_card(self) -> None:
         persona = self._collect()
         if not persona.name:
@@ -511,7 +528,14 @@ class PersonaEditor(tk.Toplevel):
                                             initialfile=f"{persona.name}.png", filetypes=[("PNG-Charakterkarte", "*.png")])
         if path:
             try:
+                had_png = Path(path).exists()  # dann hat der Dialog schon nach dem Ersetzen gefragt
                 Path(path).write_bytes(self.card_png(persona))
+                # dieselbe Karte als lesbarer Text daneben; das Bild kann noch das gespeicherte sein
+                whole = replace(persona, avatar_data=persona.avatar_data or self.avatar_data_saved)
+                text_file = Path(path).with_suffix(".aichar")
+                if had_png or not text_file.exists() or messagebox.askyesno(
+                        "Exportieren", f"„{text_file.name}“ gibt es schon. Ersetzen?", parent=self):
+                    text_file.write_text(card_file_text(whole), encoding="utf-8", newline="\n")
             except (OSError, AvatarError) as exc:
                 messagebox.showerror("Exportieren", str(exc), parent=self)
 

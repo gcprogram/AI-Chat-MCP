@@ -49,26 +49,38 @@ Unter **Schreiben → Neues Buch** lassen sich bis zu vier Companions als **Haup
 
 ### Charakterkarten (SillyTavern, Chub, aicharactercards.com, RisuRealm …)
 
-**Karte importieren…** (PC) bzw. **Datei importieren** (App) liest die üblichen Charakterkarten: ein PNG mit eingebetteten
+**Karte importieren…** (PC) bzw. **Laden → Datei importieren** (App) liest die üblichen Charakterkarten: ein PNG mit eingebetteten
 Daten (Textblock `chara` = Version 2, `ccv3` = Version 3) oder dieselben Daten als JSON (auch V1 und Pygmalion). Das Bild
 wird zum Avatar, Beschreibung, Wesen, Ausgangslage, Begrüßung und Beispieldialoge bekommen eigene Felder; alles andere
 (Autor, Schlagwörter, Lorebook, eigener System-Prompt der Karte …) bleibt in `card` erhalten und geht beim Export wieder mit.
 Platzhalter wie `{{char}}` und `{{user}}` bleiben in der Datei und werden erst im Prompt durch die Namen ersetzt; die
 mitgelieferten Companions nutzen sie auch (z. B. „Guten Tag, {{user}}.“ in der Begrüßung). Werkzeuge
-sind bei importierten Figuren aus (sie kosten Kontext); man schaltet sie im Editor gezielt ein.
+sind bei importierten Figuren aus (sie kosten Kontext); man schaltet sie im Editor gezielt ein. Bringt eine Karte aus einer Datei
+eigene Werkzeuge mit (von dieser App exportiert), fragt der Import, ob sie übernommen werden sollen; bei Karten aus dem Netz nie.
 Das Bild lässt sich danach wie bei jedem Companion austauschen, die Texte bleiben dabei unverändert.
-**Von Adresse…** lädt eine Figur direkt: die Seite einer Figur bei Chub, aicharactercards.com, RisuRealm oder Pygmalion,
+**Von Adresse…** (App: **Erstellen → Web-Companion**) lädt eine Figur direkt: die Seite einer Figur bei Chub, aicharactercards.com, RisuRealm oder Pygmalion,
 oder ein Link auf eine PNG-/JSON-Karte (JanitorAI nicht: dort die PNG herunterladen). Bei Chub wird zuerst die fertige PNG-Karte vom
 Bildserver geladen, das geht ohne Anmeldung.
 **Chub durchsuchen…** sucht Figuren bei Chub (ohne Anmeldung) und importiert den gewählten Treffer. Der **Inhaltsfilter** ist
 standardmäßig an: Er blendet NSFW-Figuren aus (Kennzeichen des Servers plus NSFW-Bild/-Schlagwort); abschalten geht per Häkchen.
 **Zugangsdaten…** speichert den eigenen Chub-API-Schlüssel **verschlüsselt** (PC: Windows-DPAPI, Datei `credentials.bin`, an das
 Windows-Konto gebunden; App: Android Keystore). Er wird nur an `api.chub.ai` geschickt und nie angezeigt.
-**Als PNG-Karte exportieren** schreibt Bild und Figur im Format von SillyTavern (V2 und V3); Regeln und Sprache dieser App
-stehen unter `extensions.ai_chat_mcp` und kommen beim erneuten Import zurück.
+**Als PNG-Karte exportieren** (App: **Exportieren**, Ordner `Documents/AIChatMCP/companions`) schreibt immer zwei Dateien: die **PNG-Karte** im Format
+von SillyTavern/Chub (V2 und V3) und dieselbe Karte als lesbaren Text (**`.aichar`**, JSON; für SillyTavern in `.json` umbenennen). Was nur diese App
+kennt (Regeln, Sprache, Stimme, Geschlecht, Werkzeuge samt Freigaben, Tagesupdate, „Nudge me“), steht unter `extensions.ai_chat_mcp`: andere Programme
+beachten es nicht, beim erneuten Import kommt es zurück. Die Namen der Werkzeuge sind dort lesbar; vor dem Hochladen einer Karte daran denken.
+**Nur das Bild** (App) speichert `<Name>_nochar.png` ohne Figur.
 Der Editor zeigt die geschätzte Länge der Figur. Braucht sie mehr als ein Fünftel des Kontexts, bietet der Import an, sie zu kürzen;
 **Kürzen (KI)** und **Verbessern (KI)** lassen das eingestellte Chat-Modell die Figur für kleine Modelle umschreiben
 (Ergebnis steht im Formular und gilt erst nach „Speichern“).
+
+### Zufalls-Charakter und „Nudge me“ (App)
+
+**Companions → Erstellen → Zufalls-Charakter**: Das Modell erfindet eine Figur mit Name, Vorgeschichte, Wesen und Begrüßung. Eigenschaften, Geschlecht und
+Welt (real/Fantasie) lassen sich vorgeben oder leer lassen; angelegt wird sie erst nach der Vorschau.
+**Nudge me** (im Formular eines Companions): Schreibst du nach begonnenem Gespräch eine gewählte Zahl von Stunden oder Tagen nicht, meldet sich der Companion
+mit einer Benachrichtigung. Nach drei Versuchen hört er auf, bis du wieder schreibst; zwischen 22 und 8 Uhr kommt nichts. Den Text schreibt das
+Server-Modell; ohne Verbindung oder mit einem Modell auf dem Handy kommt ein vorbereiteter Satz.
 
 ## Wiederholungen bei kleinen Modellen
 
@@ -378,8 +390,8 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
   eine leere Zelle dazwischen bleibt ein leerer Parameter. Vor dem Übernehmen zeigt die App eine Vorschau; die bisherigen Schlüsselwörter **der Werkzeuge in der Liste**
   werden ersetzt (andere bleiben). Ein Werkzeug löst je Text höchstens einmal aus, bei mehreren passenden Zeilen gewinnt die erste.
 - **Avatare**: Der Avatar des Companions erscheint oben im Chat und im Companion-Editor. Die App kann `AIChat/avatars` nicht direkt
-  lesen; unter *Companions* kopiert *Avatare aus Ordner holen…* alle Bilder eines gewählten Ordners in den App-Speicher (Dateinamen wie am
-  PC, damit importierte Companion-Dateien ihr Bild finden; Android fragt dabei einmal nach dem Ordnerzugriff). *Bild wählen…* setzt ein
+  lesen; unter *Companions* holt *Laden → Ordner importieren* alle Companions und Karten eines Ordners samt den Bildern im Unterordner `avatars` (Dateinamen wie am
+  PC, damit die Companion-Dateien ihr Bild finden; Android fragt dabei einmal nach dem Ordnerzugriff). *Bild wählen…* setzt ein
   Einzelbild für einen gespeicherten Companion.
 - Noch nicht in der App: nativer Werkzeug-Modus, Chat-Export als Text, eigene Sprachmodelle (Whisper/Piper).
 

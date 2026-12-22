@@ -8,6 +8,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 CHAT, TOOL_RESULT, TOOL_ERROR = "chat", "tool_result", "tool_error"
+NUDGE = "nudge"  # Nachricht, die der Companion von selbst geschickt hat ("Nudge me", nur Android-App)
 TOOL_SHOWN = "tool_shown"  # Ergebnis, das direkt im Chat angezeigt wurde (das Modell antwortet nicht darauf)
 
 

@@ -51,6 +51,8 @@
             <intent-filter><action android:name="android.service.notification.NotificationListenerService" /></intent-filter>
         </service>
         <receiver android:name=".reminder.ReminderReceiver" android:exported="false" />
+        <receiver android:name=".nudge.NudgeReceiver" android:exported="false" />
+        <service android:name=".nudge.NudgeJob" android:exported="false" android:permission="android.permission.BIND_JOB_SERVICE" />
         <receiver android:name=".reminder.BootReceiver" android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />

@@ -45,6 +45,7 @@ class Persona:
     voice_female: str = ""  # Stimme für weibliche wörtliche Rede beim Vorlesen (nur Android-App, durchgereicht)
     gender: str = ""  # "female"/"male" für die Standardstimme, leer = automatisch (nur Android-App, durchgereicht)
     daily_update: bool = False  # Tagesupdate beim Start (nur Android-App, durchgereicht)
+    nudge_hours: int = 0  # „Nudge me“: meldet sich nach so vielen Stunden von selbst (nur Android-App, durchgereicht)
     id: str = ""  # Dateiname ohne .char; wird beim Laden/Speichern gesetzt, nicht in der Datei gespeichert
 
     def _german(self) -> bool:
@@ -127,6 +128,8 @@ class Persona:
             data.pop("avatar_data", None)  # nur schreiben, wenn ein Bild eingebettet ist
         if not data.get("tool_choices"):
             data.pop("tool_choices", None)  # nur schreiben, wenn eine Auswahl besteht
+        if not data.get("nudge_hours"):
+            data.pop("nudge_hours", None)
         for key in ("personality", "scenario", "examples", "card"):
             if not data.get(key):
                 data.pop(key, None)  # Kartenfelder nur bei importierten Charakteren
@@ -217,6 +220,8 @@ def load_persona(name: str, directory: Path = PERSONAS_DIR) -> Persona:
                 setattr(persona, key, "")
         if not isinstance(persona.card, dict):
             persona.card = {}
+        if not isinstance(persona.nudge_hours, int) or isinstance(persona.nudge_hours, bool) or persona.nudge_hours < 0:
+            persona.nudge_hours = 0
         persona.tool_choices = ({str(k): [str(x) for x in v] for k, v in persona.tool_choices.items() if isinstance(v, list)}
                                 if isinstance(persona.tool_choices, dict) else {})
         if persona.tool_mode not in TOOL_MODES:

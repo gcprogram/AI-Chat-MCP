@@ -53,6 +53,8 @@ data class Persona(
     val gender: String = "",
     /** Beim ersten Start des Tages ein Tagesupdate (offene Todos, Termine) im Chat anzeigen; von der App zusammengestellt, ohne Modell. */
     @SerialName("daily_update") val dailyUpdate: Boolean = false,
+    /** „Nudge me“: nach so vielen Stunden ohne Nachricht des Nutzers meldet sich der Companion von selbst ([Nudge]); 0 = aus. */
+    @EncodeDefault(EncodeDefault.Mode.NEVER) @SerialName("nudge_hours") val nudgeHours: Int = 0,
     /**
      * Ersetzt den ganzen System-Prompt (nur für das Buch-Rollenspiel, Android; [systemPrompt] setzt "{user}" ein). Leer = der gewohnte Prompt aus
      * Beschreibung und Regeln.
@@ -148,6 +150,30 @@ data class Persona(
         /** Wie [parse], aber tolerant: bei einer kaputten Datei kommt der Standard-Companion (zum Laden eigener Dateien). */
         fun fromJson(text: String, id: String = ""): Persona = parse(text, id).getOrElse { Persona(id = id) }
 
+        /**
+         * Eine Kopie unter neuem Namen (noch ohne Kennung). Steht der alte Name im Klartext in den Texten, würde sich die Kopie weiter so nennen:
+         * Er wird zum Platzhalter {{char}}, ein allein stehender Vorname zum Vornamen des neuen Namens. Platzhalter bleiben, wie sie sind.
+         */
+        fun copyAs(source: Persona, newName: String): Persona {
+            val old = source.name.trim()
+            val name = newName.trim().ifEmpty { old }
+            if (old.isEmpty() || name == old) return source.copy(name = name, id = "")
+            val oldFirst = old.substringBefore(' ')
+            val first = oldFirst.takeIf { ' ' in old && it.length >= 3 && it.first().isUpperCase() && !it.endsWith('.') && it.lowercase() !in NO_FIRST_NAMES }
+            fun word(w: String) = Regex("(?<![\\p{L}\\p{N}])" + Regex.escape(w) + "(?![\\p{L}\\p{N}])")
+            fun fix(text: String): String {
+                val full = word(old).replace(text, Regex.escapeReplacement("{{char}}"))
+                return if (first == null) full else word(first).replace(full, Regex.escapeReplacement(name.substringBefore(' ')))
+            }
+            return source.copy(
+                id = "", name = name, description = fix(source.description), personality = fix(source.personality), scenario = fix(source.scenario),
+                greeting = fix(source.greeting), examples = fix(source.examples), rules = source.rules.map(::fix),
+            )
+        }
+
+        private val NO_FIRST_NAMES = setOf("der", "die", "das", "the", "miss", "mrs", "mister", "frau", "herr", "lady", "lord", "sir", "oma", "opa", "onkel",
+            "tante", "professor", "doktor", "doctor", "käptn", "kapitän", "captain", "king", "queen", "könig", "königin")
+
         fun slugify(name: String): String =
             name.trim().lowercase().replace(Regex("[^\\p{L}\\p{N}_\\-]+"), "_").trim('_').ifEmpty { "companion" }
     }
@@ -183,9 +209,19 @@ fun exampleText(examples: String): String =
 /** Companion-Dateien heißen `<kennung>.char` (Inhalt: JSON). */
 const val COMPANION_EXTENSION = "char"
 
+/** Export-Endung: lesbare JSON-Karte im Format von Chub/SillyTavern (V2) mit allen Feldern dieser App ([CharacterCard.toFile]). */
+const val CARD_FILE_EXTENSION = "aichar"
+
+/** Endung eines exportierten Bildes ohne Figur: damit es niemand für eine Charakterkarte hält. */
+const val PICTURE_ONLY_SUFFIX = "_nochar"
+
 fun isCompanionFile(name: String) = name.endsWith(".$COMPANION_EXTENSION")
 
-fun companionId(fileName: String) = fileName.removeSuffix(".$COMPANION_EXTENSION")
+fun companionId(fileName: String) = fileName.removeSuffix(".$COMPANION_EXTENSION").removeSuffix(".$CARD_FILE_EXTENSION")
+
+/** Dateiname (ohne Endung) aus einem Companion-Namen: nur Zeichen, die überall erlaubt sind. */
+fun exportBaseName(name: String): String =
+    name.map { if (it in "\\/:*?\"<>|" || it.isISOControl()) '_' else it }.joinToString("").trim().trimEnd('.').take(80).trim().ifEmpty { "companion" }
 
 class PersonaStore(private val dir: File) {
     private fun fileOf(id: String) = File(dir, "${File(id).name}.$COMPANION_EXTENSION")
@@ -249,7 +285,7 @@ sealed interface CompanionImport {
             val imported = results.filterIsInstance<Imported>().map { it.id }
             val exists = results.filterIsInstance<Exists>().map { it.id }
             val invalid = results.filterIsInstance<Invalid>()
-            if (results.isEmpty()) return "Keine Companion-Dateien (.char) im Ordner gefunden."
+            if (results.isEmpty()) return "Keine Companions oder Charakterkarten im Ordner gefunden."
             val lines = mutableListOf<String>()
             lines += if (imported.isEmpty()) "Kein neuer Companion importiert." else "${imported.size} Companion(s) importiert: ${imported.joinToString(", ")}."
             if (exists.isNotEmpty()) lines += "Schon vorhanden, nicht überschrieben: ${exists.joinToString(", ")}."

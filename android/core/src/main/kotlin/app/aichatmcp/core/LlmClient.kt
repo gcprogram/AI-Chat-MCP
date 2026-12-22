@@ -139,6 +139,17 @@ class ChatClient(
         }
     }
 
+    /**
+     * Das Modell, das der Server gerade geladen hat (der eigene llm-server nennt es in /models mit "active"); null, wenn er nichts dazu sagt.
+     * Für Anfragen im Hintergrund: Sie sollen nicht von selbst ein anderes Modell laden lassen.
+     */
+    fun activeModel(): String? = runCatching {
+        client.newBuilder().callTimeout(10, TimeUnit.SECONDS).build().newCall(request("/models").build()).execute().use { r ->
+            ((AppJson.parseToJsonElement(r.body?.string().orEmpty()) as JsonObject)["data"] as JsonArray).map { it as JsonObject }
+                .firstOrNull { (it["active"] as? JsonPrimitive)?.contentOrNull == "true" }?.let { (it["id"] as JsonPrimitive).content }
+        }
+    }.getOrNull()
+
     override fun streamChat(
         model: String, messages: List<WireMessage>, temperature: Double, maxTokens: Int,
         stop: List<String>, cancel: CancelToken, extra: Map<String, Double>,

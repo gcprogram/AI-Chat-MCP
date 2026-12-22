@@ -19,6 +19,21 @@ class CardException(message: String) : Exception(message)
 class CardRead(val data: JsonObject, val png: ByteArray?)
 
 /**
+ * Was eine von dieser App exportierte Karte an Rechten und Verhalten mitbringt. Eine Karte kann von irgendwem stammen: Freigeschaltete und vorab
+ * genehmigte Werkzeuge gelten deshalb nie von selbst, sondern erst, wenn der Nutzer sie bestätigt ([applyTo]).
+ */
+data class CardExtras(
+    val tools: List<String> = emptyList(), val approvedTools: List<String> = emptyList(), val toolChoices: Map<String, List<String>> = emptyMap(),
+    val toolMode: String = TOOL_MODE_MARKER, val dailyUpdate: Boolean = false, val nudgeHours: Int = 0,
+) {
+    val isEmpty: Boolean get() = tools.isEmpty() && !dailyUpdate && nudgeHours == 0
+
+    fun applyTo(p: Persona): Persona = p.copy(
+        tools = tools, approvedTools = approvedTools.filter { it in tools }, toolChoices = toolChoices, toolMode = toolMode, dailyUpdate = dailyUpdate, nudgeHours = nudgeHours,
+    )
+}
+
+/**
  * Charakterkarten von SillyTavern, Chub, aicharactercards.com, RisuRealm usw. lesen und schreiben (Gegenstück: chat_app/character_card.py).
  *
  * Eine Karte ist meist ein PNG: das Bild der Figur plus ein Textblock "chara" (Version 2) und/oder "ccv3" (Version 3), darin JSON in Base64.
@@ -26,8 +41,9 @@ class CardRead(val data: JsonObject, val png: ByteArray?)
  *
  * Abbildung auf den Companion: description, personality, scenario, first_mes (Begrüßung) und mes_example (Beispiele) bekommen eigene Felder;
  * alles andere (Autor, Schlagwörter, eigener System-Prompt, Lorebook, …) bleibt unverändert in [Persona.card] und geht beim Export wieder mit.
- * Den System-Prompt der Karte benutzt die App nicht. Was nur diese App kennt (Regeln, Sprache), steht beim Export unter
- * data.extensions.ai_chat_mcp, damit ein Re-Import es wiederherstellt.
+ * Den System-Prompt der Karte benutzt die App nicht. Was nur diese App kennt (Regeln, Sprache, Stimme, Geschlecht, Werkzeuge, Tagesupdate, Nudge),
+ * steht beim Export unter data.extensions.ai_chat_mcp: SillyTavern und die Portale lassen fremde Einträge dort stehen und beachten sie nicht,
+ * ein Re-Import stellt damit den ganzen Companion wieder her (Werkzeuge erst nach Rückfrage, siehe [CardExtras]).
  */
 object CharacterCard {
     val PNG_SIGNATURE = byteArrayOf(0x89.toByte(), 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A)
@@ -212,17 +228,56 @@ object CharacterCard {
             val extensions = (extras["extensions"] as JsonObject).filterKeys { it != EXTENSION_KEY }
             extras = extras.filterKeys { it != "extensions" } + (if (extensions.isNotEmpty()) mapOf("extensions" to JsonObject(extensions)) else emptyMap())
         }
-        val rules = (own["rules"] as? JsonArray)?.map { (it as? JsonPrimitive)?.content ?: it.toString() }?.filter { it.isNotBlank() } ?: emptyList()
-        val ownLanguage = (own["language"] as? JsonPrimitive)?.content.orEmpty()
+        val rules = strings(own["rules"])
+        val ownLanguage = text(own["language"])
         return Persona(
             name = text(data["name"]), description = text(data["description"]), personality = text(data["personality"]),
             scenario = text(data["scenario"]), greeting = text(data["first_mes"]), examples = text(data["mes_example"]), rules = rules,
-            language = ownLanguage.ifEmpty { language }, avatarData = avatarData, card = JsonObject(extras), tools = emptyList(),
+            language = ownLanguage.ifEmpty { language }, avatarData = avatarData.ifEmpty { text(own["avatar_data"]) }, card = JsonObject(extras), tools = emptyList(),
+            voice = text(own["voice"]), gender = text(own["gender"]).takeIf { it in setOf("female", "male") }.orEmpty(),
         )
     }
 
+    private fun strings(value: JsonElement?): List<String> =
+        (value as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.content }?.filter { it.isNotBlank() } ?: emptyList()
+
+    /** Werkzeuge und Verhalten aus einer Karte dieser App; null, wenn sie nichts davon mitbringt. */
+    fun extras(data: JsonObject): CardExtras? {
+        val own = (data["extensions"] as? JsonObject)?.get(EXTENSION_KEY) as? JsonObject ?: return null
+        val tools = strings(own["tools"])
+        return CardExtras(
+            tools = tools, approvedTools = strings(own["approved_tools"]).filter { it in tools },
+            toolChoices = (own["tool_choices"] as? JsonObject).orEmpty().mapValues { strings(it.value) }.filterValues { it.isNotEmpty() },
+            toolMode = if (text(own["tool_mode"]) == TOOL_MODE_NATIVE) TOOL_MODE_NATIVE else TOOL_MODE_MARKER,
+            dailyUpdate = (own["daily_update"] as? JsonPrimitive)?.content == "true",
+            nudgeHours = (own["nudge_hours"] as? JsonPrimitive)?.content?.toIntOrNull()?.coerceIn(0, Nudge.MAX_HOURS) ?: 0,
+        ).takeIf { !it.isEmpty }
+    }
+
+    /** Die Felder, die nur diese App kennt; leere fehlen, damit die Karte lesbar bleibt. */
+    private fun ownFields(p: Persona, withAvatar: Boolean): JsonObject = buildJsonObject {
+        fun list(items: List<String>) = JsonArray(items.map { JsonPrimitive(it) })
+        put("rules", list(p.rules))
+        put("language", p.language)
+        if (p.voice.isNotEmpty()) put("voice", p.voice)
+        if (p.gender.isNotEmpty()) put("gender", p.gender)
+        if (p.tools.isNotEmpty()) put("tools", list(p.tools))
+        if (p.approvedTools.isNotEmpty()) put("approved_tools", list(p.approvedTools))
+        if (p.toolChoices.isNotEmpty()) put("tool_choices", JsonObject(p.toolChoices.mapValues { list(it.value) }))
+        if (p.toolMode != TOOL_MODE_MARKER) put("tool_mode", p.toolMode)
+        if (p.dailyUpdate) put("daily_update", true)
+        if (p.nudgeHours > 0) put("nudge_hours", p.nudgeHours)
+        if (withAvatar && p.avatarData.isNotEmpty()) put("avatar_data", p.avatarData)
+    }
+
+    /**
+     * Die lesbare Export-Datei (.aichar): dieselbe Karte als eingerücktes JSON. Das Bild steht ganz am Ende, davor ist alles lesbar.
+     * SillyTavern und Chub lesen sie, wenn man sie in .json umbenennt.
+     */
+    fun toFile(persona: Persona): String = AppJson.encodeToString(JsonObject.serializer(), fromPersona(persona, withAvatar = true)) + "\n"
+
     /** Karte im Format V2 (wie SillyTavern sie schreibt, mit den alten Feldern zusätzlich oben). */
-    fun fromPersona(persona: Persona): JsonObject {
+    fun fromPersona(persona: Persona, withAvatar: Boolean = false): JsonObject {
         val data = (V2_DEFAULTS + persona.card).toMutableMap()
         val mapped = mapOf(
             "name" to persona.name, "description" to persona.description, "personality" to persona.personality, "scenario" to persona.scenario,
@@ -230,15 +285,11 @@ object CharacterCard {
         ).mapValues { JsonPrimitive(it.value) }
         data += mapped
         val extensions = ((data["extensions"] as? JsonObject) ?: JsonObject(emptyMap())).toMutableMap()
-        extensions[EXTENSION_KEY] = buildJsonObject {
-            put("rules", JsonArray(persona.rules.map { JsonPrimitive(it) }))
-            put("language", persona.language)
-        }
+        extensions.remove(EXTENSION_KEY)
+        extensions[EXTENSION_KEY] = ownFields(persona, withAvatar)
+        data.remove("extensions") // ans Ende: dort steht in der .aichar-Datei das Bild
         data["extensions"] = JsonObject(extensions)
-        return JsonObject(
-            linkedMapOf<String, JsonElement>("spec" to JsonPrimitive("chara_card_v2"), "spec_version" to JsonPrimitive("2.0"), "data" to JsonObject(data)) +
-                mapped,
-        )
+        return JsonObject(linkedMapOf<String, JsonElement>("spec" to JsonPrimitive("chara_card_v2"), "spec_version" to JsonPrimitive("2.0")) + mapped + ("data" to JsonObject(data)))
     }
 
     // --- Länge und Optimierung ------------------------------------------------------------------------------

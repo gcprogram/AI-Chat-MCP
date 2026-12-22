@@ -208,4 +208,53 @@ class CharacterCardTest {
         assertEquals(persona.greeting to persona.examples, kept.greeting to kept.examples)
         assertSame(persona, CharacterCard.applyOptimized(persona, emptyMap()))
     }
+
+    private val full = Persona(
+        name = "Nyx", description = "Eine Hackerin.", personality = "wach", scenario = "Nacht", greeting = "Hi {{user}}", examples = "{{user}}: a", language = "Deutsch",
+        rules = listOf("Kurz bleiben."), voice = "piper:kerstin", gender = "female", tools = listOf("time", "use"), approvedTools = listOf("time"),
+        toolChoices = mapOf("use" to listOf("P1", "off")), toolMode = TOOL_MODE_NATIVE, dailyUpdate = true, nudgeHours = 48, avatarData = "QUJD",
+        card = JsonObject(mapOf("creator" to JsonPrimitive("x"), "extensions" to JsonObject(mapOf("depth_prompt" to JsonPrimitive("y"))))),
+    )
+
+    @Test
+    fun exportKeepsEverythingInPngAndFile() {
+        val png = CharacterCard.read(CharacterCard.writePng(pngWith(emptyMap()), CharacterCard.fromPersona(full)))
+        val file = CharacterCard.toFile(full)
+        assertTrue(CharacterCard.isCard(file.toByteArray(), "Nyx.aichar"))
+        for ((data, avatar) in listOf(png.data to "QUJD", CharacterCard.read(file.toByteArray()).data to "")) {
+            val restored = CharacterCard.extras(data)!!.applyTo(CharacterCard.toPersona(data, avatarData = avatar))
+            assertEquals(full, restored)
+        }
+        // lesbar: erst die Figur, das Bild als letzter Wert; in der PNG steht es nicht doppelt
+        assertTrue(file.indexOf("Eine Hackerin.") < file.indexOf("avatar_data") && file.indexOf("nudge_hours") < file.indexOf("avatar_data"))
+        assertFalse("avatar_data" in png.data.toString())
+    }
+
+    @Test
+    fun exportIsAPlainV2CardForOtherPrograms() {
+        val card = CharacterCard.fromPersona(full)
+        assertEquals("chara_card_v2", str(card, "spec"))
+        val data = card["data"]!!.jsonObject
+        for (key in listOf("name", "description", "personality", "scenario", "first_mes", "mes_example")) assertEquals(str(data, key), str(card, key))
+        for (key in listOf("creator_notes", "system_prompt", "post_history_instructions", "alternate_greetings", "tags", "creator", "character_version", "extensions")) assertNotNull(data[key], key)
+        // App-eigene Felder stehen nur unter extensions, fremde Erweiterungen bleiben daneben erhalten
+        assertEquals(setOf("depth_prompt", CharacterCard.EXTENSION_KEY), data["extensions"]!!.jsonObject.keys)
+        assertFalse(data.keys.any { it in setOf("tools", "approved_tools", "nudge_hours", "voice") })
+    }
+
+    @Test
+    fun toolsOfACardNeverApplyByThemselves() {
+        val data = CharacterCard.read(CharacterCard.toFile(full).toByteArray()).data
+        val p = CharacterCard.toPersona(data)
+        assertTrue(p.tools.isEmpty() && p.approvedTools.isEmpty() && p.toolChoices.isEmpty() && !p.dailyUpdate && p.nudgeHours == 0)
+        assertEquals("piper:kerstin", p.voice)
+        // genehmigt, aber nicht freigeschaltet: fällt weg; Unsinn in den Feldern stört nicht
+        val odd = AppJson.parseToJsonElement("""{"name":"X","extensions":{"ai_chat_mcp":{"tools":["a"],"approved_tools":["a","b"],"nudge_hours":"9999999","gender":"robot","tool_mode":7}}}""").jsonObject
+        val extras = CharacterCard.extras(odd)!!
+        assertEquals(listOf("a"), extras.approvedTools)
+        assertEquals(Nudge.MAX_HOURS, extras.nudgeHours)
+        assertEquals(TOOL_MODE_MARKER, extras.toolMode)
+        assertEquals("", CharacterCard.toPersona(CharacterCard.normalize(odd)).gender)
+        assertEquals(null, CharacterCard.extras(CharacterCard.normalize(v2)))
+    }
 }

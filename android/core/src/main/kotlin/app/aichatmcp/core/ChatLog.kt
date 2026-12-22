@@ -59,7 +59,7 @@ object ChatLog {
         for (m in messages) {
             if (m.content.isBlank()) continue
             val last = result.lastOrNull()
-            if (last != null && !m.isTool && !last.isTool && last.role == m.role) {
+            if (last != null && !m.isTool && !last.isTool && last.role == m.role && m.kind != NUDGE && last.kind != NUDGE) {
                 result[result.size - 1] = Message(m.role, last.content + "\n\n" + m.content.trim())
             } else {
                 result += Message(m.role, m.content.trim(), m.kind, m.tool)
@@ -83,7 +83,7 @@ object ChatLog {
             if (role != "user" && role != "assistant" || content == null) {
                 throw ChatFileException("Ungültige Nachricht (role/content) in der Datei.")
             }
-            val kind = obj.string("kind")?.takeIf { it in listOf(TOOL_RESULT, TOOL_ERROR, TOOL_SHOWN) && role == "user" } ?: CHAT
+            val kind = obj.string("kind")?.takeIf { (it in listOf(TOOL_RESULT, TOOL_ERROR, TOOL_SHOWN) && role == "user") || (it == NUDGE && role == "assistant") } ?: CHAT
             Message(role, content, kind, if (kind != CHAT) (obj["tool"] as? JsonPrimitive)?.contentOrNull.orEmpty() else "")
         }
         val persona = (data as? JsonObject)?.string("persona").orEmpty()

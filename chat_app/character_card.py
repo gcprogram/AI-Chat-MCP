@@ -6,7 +6,9 @@ Ohne Bild gibt es dieselben Daten als JSON-Datei (V1 flach, V2/V3 mit "data", Py
 Abbildung auf den Companion: description, personality, scenario, first_mes (Begrüßung) und mes_example (Beispiele) bekommen eigene Felder;
 alles andere (Autor, Schlagwörter, eigener System-Prompt, Lorebook, …) bleibt unverändert in Persona.card und geht beim Export wieder mit.
 Den System-Prompt der Karte benutzt die App nicht: Ihr eigener Prompt hält Rollen, Du/Ich und Werkzeuge zusammen. Was nur diese App kennt
-(Regeln, Sprache), steht beim Export unter data.extensions.ai_chat_mcp, damit ein Re-Import es wiederherstellt.
+(Regeln, Sprache, Stimme, Geschlecht, Werkzeuge, …), steht beim Export unter data.extensions.ai_chat_mcp: SillyTavern und die Portale lassen
+fremde Einträge dort stehen und beachten sie nicht. Ein Re-Import stellt damit den ganzen Companion wieder her; Werkzeuge gelten erst nach
+Rückfrage (card_extras), denn eine Karte kann von irgendwem stammen.
 """
 from __future__ import annotations
 
@@ -20,6 +22,7 @@ from .persona import Persona, example_text
 
 PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
 EXTENSION_KEY = "ai_chat_mcp"
+MAX_NUDGE_HOURS = 24 * 60
 # Felder, die der Companion selbst hält (alles andere landet in Persona.card)
 MAPPED = ("name", "description", "personality", "scenario", "first_mes", "mes_example")
 V2_DEFAULTS = {"creator_notes": "", "system_prompt": "", "post_history_instructions": "", "alternate_greetings": [], "tags": [],
@@ -151,20 +154,64 @@ def card_to_persona(data: dict, avatar_data: str = "", language: str = "Deutsch"
     return Persona(
         name=data["name"], description=data["description"], personality=data["personality"], scenario=data["scenario"],
         greeting=data["first_mes"], examples=data["mes_example"], rules=rules,
-        language=str(own.get("language") or language), avatar_data=avatar_data, card=extras)
+        language=str(own.get("language") or language), avatar_data=avatar_data or _text(own.get("avatar_data")), card=extras,
+        voice=_text(own.get("voice")), gender=_text(own.get("gender")) if own.get("gender") in ("female", "male") else "")
 
 
-def persona_to_card(persona: Persona) -> dict:
+def _strings(value) -> list[str]:
+    return [str(v) for v in value if str(v).strip()] if isinstance(value, list) else []
+
+
+def card_extras(data: dict) -> dict:
+    """Werkzeuge und selbsttätiges Verhalten aus einer Karte dieser App (Felder von Persona); leer, wenn sie nichts davon mitbringt."""
+    extensions = data.get("extensions")
+    own = extensions.get(EXTENSION_KEY) if isinstance(extensions, dict) else None
+    if not isinstance(own, dict):
+        return {}
+    tools = _strings(own.get("tools"))
+    choices = own.get("tool_choices") if isinstance(own.get("tool_choices"), dict) else {}
+    nudge = own.get("nudge_hours")
+    extras = {
+        "tools": tools, "approved_tools": [t for t in _strings(own.get("approved_tools")) if t in tools],
+        "tool_choices": {str(k): _strings(v) for k, v in choices.items() if _strings(v)},
+        "tool_mode": "native" if own.get("tool_mode") == "native" else "marker", "daily_update": own.get("daily_update") is True,
+        "nudge_hours": min(max(nudge, 0), MAX_NUDGE_HOURS) if isinstance(nudge, int) and not isinstance(nudge, bool) else 0}
+    return extras if tools or extras["daily_update"] or extras["nudge_hours"] else {}
+
+
+def _own_fields(persona: Persona, with_avatar: bool) -> dict:
+    """Die Felder, die nur diese App kennt; leere fehlen, damit die Karte lesbar bleibt."""
+    fields = {"rules": list(persona.rules), "language": persona.language}
+    for key in ("voice", "gender", "tools", "approved_tools", "tool_choices"):
+        if getattr(persona, key):
+            fields[key] = getattr(persona, key)
+    if persona.tool_mode != "marker":
+        fields["tool_mode"] = persona.tool_mode
+    if persona.daily_update:
+        fields["daily_update"] = True
+    if persona.nudge_hours > 0:
+        fields["nudge_hours"] = persona.nudge_hours
+    if with_avatar and persona.avatar_data:
+        fields["avatar_data"] = persona.avatar_data
+    return fields
+
+
+def card_file_text(persona: Persona) -> str:
+    """Die lesbare Export-Datei (.aichar): dieselbe Karte als eingerücktes JSON, das Bild ganz am Ende."""
+    return json.dumps(persona_to_card(persona, with_avatar=True), ensure_ascii=False, indent=4) + "\n"
+
+
+def persona_to_card(persona: Persona, with_avatar: bool = False) -> dict:
     """Karte im Format V2 (wie SillyTavern sie schreibt, mit den alten Feldern zusätzlich oben)."""
     data = {**V2_DEFAULTS, **persona.card}
     data.update(name=persona.name, description=persona.description, personality=persona.personality, scenario=persona.scenario,
                 first_mes=persona.greeting, mes_example=persona.examples)
     extensions = dict(data.get("extensions") or {}) if isinstance(data.get("extensions"), dict) else {}
-    extensions[EXTENSION_KEY] = {"rules": list(persona.rules), "language": persona.language}
+    extensions.pop(EXTENSION_KEY, None)
+    extensions[EXTENSION_KEY] = _own_fields(persona, with_avatar)
+    data.pop("extensions", None)  # ans Ende: dort steht in der .aichar-Datei das Bild
     data["extensions"] = extensions
-    card = {"spec": "chara_card_v2", "spec_version": "2.0", "data": data}
-    card.update({k: data[k] for k in MAPPED})
-    return card
+    return {"spec": "chara_card_v2", "spec_version": "2.0", **{k: data[k] for k in MAPPED}, "data": data}
 
 
 # --- Länge und Optimierung -------------------------------------------------------------------------------

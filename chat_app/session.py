@@ -165,9 +165,22 @@ class ChatSession:
         system = self.system_prompt
         if self.native:  # die Werkzeugbeschreibungen setzt der Server in den Prompt: Platz dafür einrechnen
             kept, self.dropped = self.context.fit(system + self._tools_text(), self.history, budget)
-            return [{"role": "system", "content": system}] + self._wire_native(kept)
+            return [{"role": "system", "content": system}] + self._merge_assistant(self._wire_native(kept))
         kept, self.dropped = self.context.fit(system, self._wire_history(), budget)
-        return [{"role": "system", "content": system}] + [{"role": m.role, "content": m.content} for m in kept]
+        return [{"role": "system", "content": system}] + self._merge_assistant([{"role": m.role, "content": m.content} for m in kept])
+
+    @staticmethod
+    def _merge_assistant(wire: list[dict[str, Any]]) -> list[dict[str, Any]]:
+        """Hat sich der Companion am Handy von selbst gemeldet („Nudge me“), stehen mehrere seiner Nachrichten hintereinander.
+        Manche Chat-Vorlagen verlangen aber abwechselnde Rollen: zusammenfassen."""
+        result: list[dict[str, Any]] = []
+        for m in wire:
+            last = result[-1] if result else None
+            if last and m["role"] == last["role"] == "assistant" and "tool_calls" not in m and "tool_calls" not in last:
+                result[-1] = {**last, "content": last["content"] + "\n\n" + m["content"]}
+            else:
+                result.append(m)
+        return result
 
     def _tools_text(self) -> str:
         return json.dumps(self.native_tools, ensure_ascii=False) if self.native else ""

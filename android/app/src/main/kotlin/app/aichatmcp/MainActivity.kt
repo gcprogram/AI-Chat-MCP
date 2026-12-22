@@ -61,9 +61,31 @@ import app.aichatmcp.ui.ToolsScreen
 import app.aichatmcp.ui.TranslateScreen
 import app.aichatmcp.translate.ExportFormat
 import app.aichatmcp.ui.trNow
+import app.aichatmcp.nudge.Nudges
+
+/** Kennung des Companions, dessen Benachrichtigung ("Nudge me") angetippt wurde; leer, sobald sein Chat offen ist. */
+private val openPersona = mutableStateOf("")
 
 class MainActivity : ComponentActivity() {
+    override fun onStart() {
+        super.onStart()
+        Nudges.appVisible = true
+    }
+
+    /** Antippen einer Nachricht, während die App schon läuft. */
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        takeOpenPersona(intent)
+    }
+
+    private fun takeOpenPersona(intent: Intent?) {
+        val id = intent?.getStringExtra(Nudges.EXTRA_PERSONA) ?: return
+        intent.removeExtra(Nudges.EXTRA_PERSONA) // nur einmal, nicht nach jedem Neuaufbau der Activity
+        openPersona.value = id
+    }
+
     override fun onStop() {
+        Nudges.appVisible = false
         android.util.Log.i("AiChat", "Activity onStop, finishing=$isFinishing")
         super.onStop()
     }
@@ -76,6 +98,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        if (savedInstanceState == null) takeOpenPersona(intent)
         runCatching { I18n.load(assets.open("i18n_en.json").bufferedReader(Charsets.UTF_8).use { it.readText() }) } // Wörterbuch für die englische Oberfläche
         setContent {
             MaterialTheme(colorScheme = if (isSystemInDarkTheme()) darkColorScheme() else lightColorScheme()) {
@@ -114,6 +137,13 @@ private fun RootContent(vm: ChatViewModel) {
         }
     }
 
+    LaunchedEffect(openPersona.value, vm.streaming) {
+        val id = openPersona.value
+        if (id.isEmpty() || vm.streaming) return@LaunchedEffect // eine laufende Antwort erst zu Ende kommen lassen
+        openPersona.value = ""
+        if (vm.config.onboardingDone && id in vm.personaIds) { vm.selectPersona(id); screen = Screen.CHAT }
+    }
+
     fun toast(text: String) = Toast.makeText(context, trNow(text), Toast.LENGTH_LONG).show()
     fun read(uri: Uri): String? = runCatching {
         context.contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }
@@ -147,15 +177,6 @@ private fun RootContent(vm: ChatViewModel) {
     }
     val scope = rememberCoroutineScope()
     var avatarTarget by remember { mutableStateOf("") }
-    val avatarFolder = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
-        uri?.let {
-            scope.launch {
-                runCatching { vm.importAvatarFolder(it) }
-                    .onSuccess { n -> toast(if (n > 0) "$n Bilder übernommen" else "Keine Bilder im gewählten Ordner (bitte den Ordner avatars wählen)") }
-                    .onFailure { e -> toast("Import fehlgeschlagen: ${e.message}") }
-            }
-        }
-    }
     val avatarPick = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         uri?.let { u ->
             scope.launch { toast(if (runCatching { vm.setAvatar(avatarTarget, u, nameOf(u)) }.getOrDefault(false)) "Avatar gesetzt" else "Bild nicht lesbar") }
@@ -207,19 +228,9 @@ private fun RootContent(vm: ChatViewModel) {
         uri?.let { u -> read(u)?.let { vm.importChat(it)?.let(::toast) } ?: toast("Datei nicht lesbar") }
     }
     val pickPersonaFolder = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri -> uri?.let(vm::importPersonaFolder) }
-    var exportPersonaId by remember { mutableStateOf("") }
-    val exportPersona = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
-        uri?.let { u ->
-            runCatching { context.contentResolver.openOutputStream(u)?.use { it.write(vm.exportPersona(exportPersonaId).toByteArray(Charsets.UTF_8)) } }
-                .onSuccess { toast("Companion exportiert") }.onFailure { toast("Export fehlgeschlagen: ${it.message}") }
-        }
-    }
-    val exportCard = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("image/png")) { uri ->
-        uri?.let { u ->
-            runCatching { context.contentResolver.openOutputStream(u)?.use { it.write(vm.exportCardPng(exportPersonaId)) } }
-                .onSuccess { toast("Charakterkarte exportiert") }.onFailure { toast("Export fehlgeschlagen: ${it.message}") }
-        }
-    }
+    // Export in einen selbst gewählten Ordner (sonst landet er ohne Dialog in Documents/AIChatMCP/companions)
+    var exportTarget by rememberSaveable { mutableStateOf("" to false) }
+    val exportFolder = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri -> uri?.let { vm.exportCompanion(exportTarget.first, exportTarget.second, it) {} } }
     val exportChat = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri ->
         uri?.let { u ->
             runCatching { context.contentResolver.openOutputStream(u)?.use { it.write(vm.exportChat().toByteArray(Charsets.UTF_8)) } }
@@ -349,11 +360,10 @@ private fun RootContent(vm: ChatViewModel) {
         Screen.INTRO -> OnboardingScreen(vm, onDone = { vm.finishOnboarding(); screen = Screen.CHAT }, folders = folders)
         Screen.COMPANIONS -> CompanionsScreen(
             vm, onBack = { companionsNew = false; screen = companionsBack }, onImport = { importPersona.launch("*/*") },
-            startNew = companionsNew, onFigure = { figureBack = Screen.COMPANIONS; screen = Screen.FIGURE },
+            startNew = companionsNew, onFigure = { web -> figureVm.webTab = web; figureBack = Screen.COMPANIONS; screen = Screen.FIGURE },
             onImportFolder = { pickPersonaFolder.launch(null) },
-            onExport = { id -> exportPersonaId = id; exportPersona.launch("$id.json") },
-            onExportCard = { id -> exportPersonaId = id; exportCard.launch("${vm.personaLabel(id)}.png") },
-            onImportAvatars = { avatarFolder.launch(null) },
+            onExportFolder = { id, pictureOnly -> exportTarget = id to pictureOnly; exportFolder.launch(null) },
+            onRequestNotifications = ::requestNotifications,
             onPickAvatar = { id -> avatarTarget = id; avatarPick.launch(arrayOf("image/*")) },
         )
         Screen.TOOLS -> ToolsScreen(vm, onBack = { screen = Screen.SETTINGS }, onImportMcp = { importMcp.launch("*/*") }, onExportMcp = { t -> exportMcpText = t; exportMcp.launch("mcp_servers_phone.json") }, onImportCert = { importCert.launch("*/*") }, onImportKeywords = { pickKeywords.launch(arrayOf("*/*")) })

@@ -32,6 +32,14 @@ import app.aichatmcp.core.isCompanionFile
 import app.aichatmcp.core.CharacterCard
 import app.aichatmcp.core.CardException
 import app.aichatmcp.core.CardRead
+import app.aichatmcp.core.CARD_FILE_EXTENSION
+import app.aichatmcp.core.PICTURE_ONLY_SUFFIX
+import app.aichatmcp.core.exportBaseName
+import app.aichatmcp.core.RandomWishes
+import app.aichatmcp.core.RandomCharacter
+import app.aichatmcp.core.CardExtras
+import app.aichatmcp.core.Nudge
+import app.aichatmcp.nudge.Nudges
 import app.aichatmcp.core.CardSources
 import app.aichatmcp.core.ChatClient
 import app.aichatmcp.core.ChatEngine
@@ -238,6 +246,9 @@ const val HERO_READ = "hero_read.json"
 const val HERO_PLAY = "hero_play.json"
 
 private const val RESULT_PREVIEW_CHARS = 160
+
+/** So viele Vorschaubilder der Chub-Suche bleiben im Zwischenspeicher. */
+private const val MAX_CHUB_PICTURES = 200
 
 /** So viele unklare Reden fragt der KI-Rückfall höchstens je Dokument ab (jede Frage kostet Zeit am Server). */
 private const val MAX_JUDGED_SPEECHES = 400
@@ -574,6 +585,7 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
         modelNotice = if (config.backend == BACKEND_LOCAL && (warming || !localLlm.isLoaded(effectiveConfig(config)))) loadNoticeText() else null
         streaming = true
         syncKeepAlive()
+        if (roleplay == null) Nudges.userWrote(getApplication(), persona.id) // die Wartezeit von "Nudge me" beginnt neu
         turn = viewModelScope.launch {
             try {
                 engine.send(text).collect(::handle)
@@ -591,6 +603,7 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
                 updateContext()
                 afterRoleplayTurn()
                 suggestAfterReply()
+                takeNudges() // was während der Antwort eingetroffen ist
             }
         }
     }
@@ -1528,7 +1541,6 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
      * `espeak-ng-data`) in den App-Speicher. Der Ordnername wird zum Namen der Stimme.
      */
     var companionNote by mutableStateOf("")
-        private set
 
     /**
      * Liest einen ganzen Ordner mit Companions ein (z. B. den Ordner personas der PC-App): jede `.char` im obersten Ordner wird ein Companion,
@@ -1541,6 +1553,8 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
             val outcome = withContext(Dispatchers.IO) {
                 runCatching {
                     val results = mutableListOf<CompanionImport>()
+                    val offers = mutableListOf<Pair<String, CardExtras>>()
+                    val seen = mutableSetOf<String>() // ein Export besteht aus zwei Dateien (PNG und .aichar) mit demselben Companion
                     var avatars = 0
                     copyTree(
                         tree, skipDir = { relative, name -> !(relative.isEmpty() && name == "avatars") },
@@ -1548,7 +1562,10 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
                             val ext = path.substringAfterLast('.', "").lowercase()
                             if ('/' !in path && ext == COMPANION_EXTENSION) {
                                 val text = input.readBytes().toString(Charsets.UTF_8)
-                                results += storage.personas.importFile(path, text)
+                                if (seen.add(Persona.slugify(companionId(path)))) results += storage.personas.importFile(path, text)
+                                true
+                            } else if ('/' !in path && ext in setOf("png", "json", CARD_FILE_EXTENSION)) {
+                                importCardOfFolder(path, input.readBytes(), seen, results, offers)
                                 true
                             } else if (path.startsWith("avatars/") && path.count { it == '/' } == 1 && ext in setOf("png", "jpg", "jpeg", "webp", "gif")) {
                                 storage.importAvatar(path.substringAfter('/'), input)
@@ -1557,16 +1574,41 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
                             } else false
                         },
                     )
-                    results to avatars
+                    Triple(results, avatars, offers)
                 }
             }
-            outcome.onSuccess { (results, avatars) ->
+            outcome.onSuccess { (results, avatars, offers) ->
                 refreshPersonas()
+                extrasOffer = offers
                 avatarVersion++
                 companionNote = CompanionImport.report(results, avatars)
             }
             outcome.onFailure { companionNote = "Import fehlgeschlagen: ${it.message}" }
         }
+    }
+
+    /** Eine Karte (PNG, .aichar, JSON) aus einem Ordner anlegen; Bilder ohne Figur und anderes JSON werden still übergangen. */
+    private fun importCardOfFolder(
+        name: String, bytes: ByteArray, seen: MutableSet<String>, results: MutableList<CompanionImport>, offers: MutableList<Pair<String, CardExtras>>,
+    ) {
+        val base = name.substringBeforeLast('.')
+        if (base.endsWith(PICTURE_ONLY_SUFFIX) || !CharacterCard.isCard(bytes, name)) return
+        val card = try {
+            CharacterCard.read(bytes)
+        } catch (e: CardException) {
+            if (!CharacterCard.isPng(bytes)) results += CompanionImport.Invalid(name, e.message.orEmpty())
+            return
+        }
+        val id = Persona.slugify(base)
+        if (!seen.add(id)) return
+        if (id in storage.personas.list()) {
+            results += CompanionImport.Exists(id)
+            return
+        }
+        val avatar = card.png?.let { runCatching { AvatarEncoder.encode(it) }.getOrNull() }.orEmpty()
+        storage.personas.save(CharacterCard.toPersona(card.data, avatarData = avatar).copy(id = id))
+        results += CompanionImport.Imported(id)
+        CharacterCard.extras(card.data)?.let { offers += id to it }
     }
 
     fun importPiperFolder(tree: Uri) {
@@ -1842,6 +1884,7 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
         if (streaming) return
         session.reset()
         storage.deleteChat(persona.id)
+        Nudges.forget(getApplication(), persona.id) // ohne Gespräch meldet sich auch niemand
         renderHistory()
         status = "Bereit"
     }
@@ -1857,6 +1900,40 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
     private fun restoreChat() {
         storage.loadChat(persona.id)?.let { input = session.load(it.messages) }
         renderHistory()
+        takeNudges()
+    }
+
+    // --- Nudge me: der Companion meldet sich von selbst ----------------------------------------------------
+
+    /** Companions, deren Nachricht noch nicht gelesen ist (Punkt in der Übersicht). */
+    var nudgeWaiting by mutableStateOf<Set<String>>(emptySet())
+        private set
+
+    /** Holt die Nachrichten, die der offene Companion inzwischen von selbst geschrieben hat, in den Chat. Während einer Antwort oder im Rollenspiel warten sie. */
+    private fun takeNudges() {
+        Nudges.openPersona = if (roleplay == null) persona.id else ""
+        if (!streaming && roleplay == null && persona.id.isNotEmpty()) {
+            val texts = Nudges.take(getApplication(), persona.id)
+            for (text in texts) {
+                session.addNudge(text)
+                messages += UiMessage(UiKind.ASSISTANT, text)
+            }
+            if (texts.isNotEmpty()) {
+                saveChat()
+                updateContext()
+            }
+        }
+        nudgeWaiting = Nudges.load(getApplication()).inbox.keys
+    }
+
+    /** Eingeschaltet oder umgestellt: Die Wartezeit beginnt jetzt (sonst käme nach Wochen Pause sofort eine Nachricht), aber nur, wenn schon ein Gespräch läuft. */
+    private fun nudgeChanged(id: String, before: Int, now: Int) {
+        val context = getApplication<Application>()
+        if (now > 0 && now != before) {
+            val history = if (id == persona.id) session.history else storage.loadChat(id)?.messages.orEmpty()
+            if (Nudge.started(history)) return Nudges.userWrote(context, id)
+        }
+        if (now != before) Nudges.schedule(context)
     }
 
     fun exportChat(): String = ChatLog.toJson(session.history, persona.id, config.userName)
@@ -2118,7 +2195,9 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** Eine einzelne Anfrage an das gewählte Modell außerhalb des Chat-Verlaufs (Namen prüfen, Entscheidungen vorschlagen); null bei Fehler oder ohne Modell. */
-    private suspend fun askModel(prompt: List<WireMessage>, maxTokens: Int, temperature: Double, choice: String = ""): String? {
+    private suspend fun askModel(
+        prompt: List<WireMessage>, maxTokens: Int, temperature: Double, choice: String = "", cancel: CancelToken = CancelToken(), onError: (String) -> Unit = {},
+    ): String? {
         val cfg = effectiveConfig(configFor(choice))
         if (cfg.backend == BACKEND_LOCAL && cfg.localModel.isEmpty()) return null
         return withContext(Dispatchers.IO) {
@@ -2126,11 +2205,11 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
                 val backend = if (cfg.backend == BACKEND_LOCAL) localLlm.backend(cfg) else Providers.client(cfg.baseUrl, cfg.apiKey, cfg.caPem)
                 val splitter = ThinkSplitter()
                 val out = StringBuilder()
-                backend.streamChat(cfg.model, prompt, temperature, maxTokens, emptyList(), CancelToken(), emptyMap()).collect { event ->
+                backend.streamChat(cfg.model, prompt, temperature, maxTokens, emptyList(), cancel, emptyMap()).collect { event ->
                     if (event is StreamEvent.Content) splitter.feed(event.text).filter { !it.reasoning }.forEach { out.append(it.text) }
                 }
                 out.toString()
-            }.getOrNull()
+            }.onFailure { onError(it.message.orEmpty()) }.getOrNull()
         }
     }
 
@@ -2858,6 +2937,7 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun savePersona(edited: Persona): String {
+        val nudgeBefore = if (edited.id.isNotEmpty() && edited.id in personaIds) storage.personas.load(edited.id).nudgeHours else 0
         val id = storage.personas.save(edited)
         refreshPersonas()
         if (id == persona.id) {
@@ -2866,6 +2946,7 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
             session.persona = persona
             renderHistory()
         }
+        nudgeChanged(id, nudgeBefore, edited.nudgeHours)
         return id
     }
 
@@ -2873,38 +2954,121 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
         if (personaIds.size <= 1) return // einer muss übrig bleiben
         storage.personas.delete(id)
         storage.deleteChat(id)
+        Nudges.forget(getApplication(), id)
         refreshPersonas()
         if (id == persona.id) selectPersona(personaIds.first())
     }
 
     fun loadPersona(id: String): Persona = storage.personas.load(id)
 
-    /** Der gespeicherte Companion als JSON (gleiches Format wie die Companion-Dateien der PC-App, mit dem eingebetteten Avatar-Bild). */
-    fun exportPersona(id: String): String = storage.personas.load(id).toJson() + "\n"
+    // --- Exportieren ------------------------------------------------------------------------------------------
 
-    fun avatarFile(persona: Persona): File? = storage.avatarFile(persona)
+    private val cardFiles by lazy { CardFiles(getApplication()) }
 
-    /** Alle Bilder eines Ordners (aus dem Auswahldialog) in den Avatar-Ordner der App kopieren. Liefert die Anzahl. */
-    suspend fun importAvatarFolder(tree: Uri): Int = withContext(Dispatchers.IO) {
-        val resolver = getApplication<Application>().contentResolver
-        val children = DocumentsContract.buildChildDocumentsUriUsingTree(tree, DocumentsContract.getTreeDocumentId(tree))
-        var count = 0
-        resolver.query(
-            children,
-            arrayOf(DocumentsContract.Document.COLUMN_DOCUMENT_ID, DocumentsContract.Document.COLUMN_DISPLAY_NAME, DocumentsContract.Document.COLUMN_MIME_TYPE),
-            null, null, null,
-        )?.use { cursor ->
-            while (cursor.moveToNext()) {
-                val (id, name, mime) = Triple(cursor.getString(0), cursor.getString(1), cursor.getString(2))
-                if (mime?.startsWith("image/") != true) continue
-                val input = resolver.openInputStream(DocumentsContract.buildDocumentUriUsingTree(tree, id)) ?: continue
-                input.use { storage.importAvatar(name, it) }
-                count++
+    /** Der sichtbare Ordner für exportierte Companions. */
+    val exportFolder: String get() = cardFiles.label
+
+    /** Dateiname ohne Endung; tragen zwei Companions denselben Namen, kommt die Kennung dazu (sonst ersetzte einer die Datei des anderen). */
+    fun exportName(id: String): String =
+        exportBaseName(personaLabel(id)).let { base -> if (personaIds.count { exportBaseName(personaLabel(it)).equals(base, ignoreCase = true) } > 1) "$base ($id)" else base }
+
+    /**
+     * Exportiert einen Companion immer als Paar: die PNG-Karte (Bild plus Figur, für SillyTavern, Chub und diese App) und dieselbe Karte als lesbares JSON
+     * (.aichar). Mit [pictureOnly] stattdessen nur das Bild ohne Figur, erkennbar am Namen (…_nochar.png). Ziel ist [tree] oder der Ordner [exportFolder].
+     */
+    fun exportCompanion(id: String, pictureOnly: Boolean, tree: Uri?, done: (String) -> Unit) {
+        viewModelScope.launch {
+            val message = withContext(Dispatchers.IO) {
+                runCatching {
+                    val p = storage.personas.load(id)
+                    val picture = storage.avatarFile(p)
+                    val png = AvatarEncoder.cardPng(p.avatarData, picture)
+                    val base = exportName(id)
+                    val files = if (pictureOnly) {
+                        if (picture == null) error(tNow("This companion has no picture.", "Dieser Companion hat kein Bild."))
+                        listOf("$base${PICTURE_ONLY_SUFFIX}.png" to png)
+                    } else {
+                        // Das Bild kann noch als Datei neben dem Companion liegen (älteres Format): im Export steht es immer in der Karte
+                        val whole = if (p.avatarData.isEmpty() && picture != null) p.copy(avatarData = AvatarEncoder.encode(picture.readBytes()).orEmpty()) else p
+                        listOf("$base.png" to CharacterCard.writePng(png, CharacterCard.fromPersona(whole)), "$base.${CARD_FILE_EXTENSION}" to CharacterCard.toFile(whole).toByteArray(Charsets.UTF_8))
+                    }
+                    val folder = if (tree == null) {
+                        for ((name, bytes) in files) if (!cardFiles.save(name, bytes)) error(name)
+                        cardFiles.label
+                    } else {
+                        val store = TreeStore(getApplication(), tree)
+                        for ((name, bytes) in files) store.write(name).use { it.write(bytes) }
+                        store.label
+                    }
+                    tNow("Saved in $folder: ", "Gespeichert in $folder: ") + files.joinToString(", ") { it.first }
+                }.getOrElse { tNow("Export failed: ${it.message}", "Export fehlgeschlagen: ${it.message}") }
+            }
+            companionNote = message
+            done(message)
+        }
+    }
+
+    /** Legt eine Kopie unter neuem Namen an (ohne den Chat) und macht sie aktiv; liefert ihre Kennung. */
+    fun copyPersona(id: String, newName: String): String {
+        val copy = Persona.copyAs(storage.personas.load(id), newName)
+        val newId = savePersona(copy)
+        avatarVersion++
+        selectPersona(newId)
+        return newId
+    }
+
+    // --- Zufalls-Charakter ------------------------------------------------------------------------------------
+
+    var randomBusy by mutableStateOf(false)
+        private set
+    var randomDraft by mutableStateOf<Persona?>(null)
+    var randomError by mutableStateOf("")
+        private set
+    private var randomCancel: CancelToken? = null
+
+    /** Würfelt eine Figur aus und lässt das Modell sie ausarbeiten; das Ergebnis steht in [randomDraft] und wird erst mit [addFigure] angelegt. */
+    fun inventCharacter(wishes: RandomWishes) {
+        if (randomBusy) return
+        val cfg = effectiveConfig(config)
+        if (if (cfg.backend == BACKEND_LOCAL) cfg.localModel.isEmpty() else cfg.model.isEmpty()) {
+            randomError = tNow("Choose a model in the setup first.", "Bitte zuerst im Setup ein Modell wählen.")
+            return
+        }
+        randomBusy = true
+        randomError = ""
+        val cancel = CancelToken().also { randomCancel = it }
+        syncKeepAlive()
+        viewModelScope.launch {
+            try {
+                val taken = personaIds.map { personaLabel(it) }
+                var problem = ""
+                var found: Persona? = null
+                for (attempt in 1..2) { // kleine Modelle halten sich nicht immer an die Form: neu würfeln
+                    val dice = RandomCharacter.roll(wishes)
+                    val answer = askModel(
+                        RandomCharacter.messages(wishes, dice, taken), RandomCharacter.MAX_TOKENS, RandomCharacter.TEMPERATURE,
+                        cancel = cancel, onError = { problem = it },
+                    )
+                    if (cancel.stopped) return@launch
+                    // In der falschen Sprache? Beim ersten Mal neu würfeln, beim zweiten ist die Figur besser als keine
+                    found = answer?.let { RandomCharacter.parse(it, wishes, dice) } ?: found
+                    if (answer == null || found?.let { !RandomCharacter.wrongLanguage(it, wishes) } == true) break
+                }
+                if (found != null) randomDraft = found
+                else randomError = problem.ifEmpty { tNow("The model did not deliver a usable character. Try again.", "Das Modell hat keine brauchbare Figur geliefert. Bitte noch einmal würfeln.") }
+            } finally {
+                randomBusy = false
+                randomCancel = null
+                syncKeepAlive()
             }
         }
-        avatarVersion++
-        count
     }
+
+    fun stopInventing() {
+        randomCancel?.cancel()
+    }
+
+    fun avatarFile(persona: Persona): File? = storage.avatarFile(persona)
 
     /** Ein Bild als Avatar eines gespeicherten Companions übernehmen. */
     suspend fun setAvatar(personaId: String, uri: Uri, displayName: String): Boolean = withContext(Dispatchers.IO) {
@@ -2941,7 +3105,7 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
         } catch (e: CardException) {
             return e.message
         }
-        addCard(card)
+        addCard(card, fromFile = true)
         return null
     }
 
@@ -3003,6 +3167,39 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
     var chubError by mutableStateOf("")
         private set
 
+    /** Vorschaubilder der Suchtreffer (Pfad der Figur -> Datei im Zwischenspeicher). */
+    val chubPictures = androidx.compose.runtime.mutableStateMapOf<String, File>()
+    private var chubPicturesJob: kotlinx.coroutines.Job? = null
+
+    /** Lädt die Bilder der Treffer vor, höchstens vier zugleich; was fehlt oder nicht lädt, zeigt den Anfangsbuchstaben. */
+    private fun preloadChubPictures(hits: List<CardSources.ChubHit>) {
+        chubPicturesJob?.cancel()
+        val dir = File(getApplication<Application>().cacheDir, "chub_pictures").apply { mkdirs() }
+        chubPicturesJob = viewModelScope.launch {
+            val http = CardSources.OkHttp() // ohne Schlüssel: Der geht nur an die Schnittstelle, nicht an den Bildserver
+            withContext(Dispatchers.IO) {
+                dir.listFiles().orEmpty().sortedByDescending { it.lastModified() }.drop(MAX_CHUB_PICTURES).forEach { it.delete() }
+            }
+            val gate = kotlinx.coroutines.sync.Semaphore(4)
+            for (hit in hits) if (hit.avatarUrl.startsWith("https://") && hit.fullPath !in chubPictures) launch {
+                gate.acquire()
+                try {
+                    val file = File(dir, Integer.toHexString(hit.avatarUrl.hashCode()) + ".img")
+                    val ok = withContext(Dispatchers.IO) {
+                        file.isFile || runCatching {
+                            val temp = File(dir, file.name + ".part")
+                            temp.writeBytes(http.get(hit.avatarUrl))
+                            temp.renameTo(file)
+                        }.getOrDefault(false)
+                    }
+                    if (ok) chubPictures[hit.fullPath] = file
+                } finally {
+                    gate.release()
+                }
+            }
+        }
+    }
+
     /** Sucht bei Chub (Inhaltsfilter: [allowNsfw] = false, Standard). */
     fun searchChub(query: String, page: Int, allowNsfw: Boolean, sort: String) {
         if (chubSearching || page < 1) return
@@ -3017,13 +3214,13 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
                 }
             }
             chubSearching = false
-            result.onSuccess { chubResults = it; chubPage = page }
+            result.onSuccess { chubResults = it; chubPage = page; preloadChubPictures(it.hits) }
                 .onFailure { chubError = if (it is CardException) it.message.orEmpty() else "Fehler: ${it.message}" }
         }
     }
 
     /** Legt aus einer gelesenen Karte einen Companion an (Werkzeuge aus), macht ihn aktiv und merkt sich ein Kürzungsangebot. */
-    private fun addCard(card: CardRead) {
+    private fun addCard(card: CardRead, fromFile: Boolean = false) {
         // Das Bild kann PNG, JPEG oder WebP sein; ist es unlesbar, kommt die Figur ohne Avatar
         val avatar = card.png?.let { runCatching { AvatarEncoder.encode(it) }.getOrNull() }.orEmpty()
         val imported = CharacterCard.toPersona(card.data, avatarData = avatar)
@@ -3031,7 +3228,26 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
         savePersona(imported.copy(id = id))
         avatarVersion++
         selectPersona(id)
+        if (fromFile) CharacterCard.extras(card.data)?.let { extrasOffer = listOf(id to it) }
         if (CharacterCard.tooLong(imported, contextTokens)) shortenOffer = id
+    }
+
+    /**
+     * Werkzeuge, Tagesupdate und Nudge aus eben importierten Karten-Dateien (Kennung und Inhalt): gelten erst, wenn der Nutzer zustimmt, denn eine
+     * Karte kann von irgendwem stammen. Bei Karten aus dem Netz wird gar nicht erst gefragt.
+     */
+    var extrasOffer by mutableStateOf<List<Pair<String, CardExtras>>>(emptyList())
+        private set
+
+    /** Zählt hoch, wenn ein gespeicherter Companion außerhalb des Formulars geändert wurde und es neu lesen muss. */
+    var personaVersion by mutableStateOf(0)
+        private set
+
+    fun answerExtras(accept: Boolean) {
+        val offer = extrasOffer
+        extrasOffer = emptyList()
+        if (accept) for ((id, extras) in offer) if (id in personaIds) savePersona(extras.applyTo(storage.personas.load(id)))
+        if (accept) personaVersion++ // das Formular liest neu
     }
 
     /** Legt einen geprüften Companion aus einer Buch-, Film- oder Manga-Figur an und macht ihn aktiv (Werkzeuge aus, Bild ist schon eingebettet). */
@@ -3040,12 +3256,6 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
         savePersona(figure.copy(id = id))
         avatarVersion++
         selectPersona(id)
-    }
-
-    /** Der Companion als PNG-Charakterkarte (gleiches Format wie SillyTavern und die Portale; Bild = Avatar). */
-    fun exportCardPng(id: String): ByteArray {
-        val p = storage.personas.load(id)
-        return CharacterCard.writePng(AvatarEncoder.cardPng(p.avatarData, storage.avatarFile(p)), CharacterCard.fromPersona(p))
     }
 
     /** Lässt das Chat-Modell die Figur kürzen bzw. verbessern ([CharacterCard.SHORTEN]/[CharacterCard.IMPROVE]); Ergebnis ungespeichert, null bei Fehler. */
@@ -3193,7 +3403,7 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Solange das Modell rechnet (Antwort oder Vorbereitung): Vordergrunddienst mit Wake-Lock, sonst schläft die CPU bei gesperrtem Bildschirm ein. */
     private fun syncKeepAlive() {
-        if (streaming || warming || summary.busy || prepBusy) GenerationService.start(getApplication()) else GenerationService.stop(getApplication())
+        if (streaming || warming || summary.busy || prepBusy || randomBusy) GenerationService.start(getApplication()) else GenerationService.stop(getApplication())
     }
 
     /**
@@ -3395,6 +3605,8 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
         restoreChat()
         showDailyUpdate()
         DailyReminder.apply(getApplication(), config)
+        Nudges.schedule(getApplication())
+        viewModelScope.launch { Nudges.arrived.collect { takeNudges() } }
         mcpText = storage.mcpJson()
         secretNames = storage.secrets().keys.sorted()
         certNames = storage.certNames()

@@ -14,6 +14,7 @@ Die App sammelt keine Daten über dich und hat keinen eigenen Server. Chats, Com
 
 ## Was gesendet wird – und wann
 - **Nur wenn du es einrichtest:** Nutzt du einen **eigenen Server** (LM Studio, Ollama) oder einen **Online-Anbieter** (OpenAI, Anthropic, Google Gemini oder eine andere Adresse), gehen deine Nachrichten und der Verlauf des Gesprächs an diesen Dienst. Für die Verarbeitung dort gelten die Datenschutzbestimmungen des jeweiligen Anbieters. Ohne diese Einrichtung läuft das Modell auf dem Gerät und nichts verlässt es.
+- **„Nudge me“** (je Companion, standardmäßig aus): Meldet sich ein Companion von selbst, schickt die App die letzten Zeilen des Gesprächs im Hintergrund an genau diesen von dir eingerichteten Server oder Anbieter.
 - **Modell-Downloads** kommen von Hugging Face und den im Katalog genannten Adressen. Dabei erfährt der Server deine IP-Adresse; ein von dir eingetragener Hugging-Face-Zugangsschlüssel geht nur an huggingface.co.
 - **Companion aus einer Figur → „Aus dem Netz“** sendet Name und Werk der Figur an AniList und Wikipedia (mit Häkchen auch an die Websuche) und lädt das Bild
   des gewählten Treffers. Ein geladenes Buch geht nur an das Modell, das du für die Auswertung gewählt hast.

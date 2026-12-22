@@ -37,6 +37,11 @@ class ChatSession(var config: Config, var persona: Persona, var registry: ToolRe
         history += Message("assistant", text)
     }
 
+    /** Der Companion hat sich von selbst gemeldet ([Nudge]). */
+    fun addNudge(text: String) {
+        history += Message("assistant", text, NUDGE)
+    }
+
     fun addToolResult(tool: String, text: String, ok: Boolean): Message =
         Message("user", text, if (ok) TOOL_RESULT else TOOL_ERROR, tool).also { history += it }
 
@@ -101,7 +106,9 @@ class ChatSession(var config: Config, var persona: Persona, var registry: ToolRe
                 if (m.role == "user") m = m.copy(content = shown.joinToString("\n") + "\n\n" + m.content)
                 shown.clear()
             }
-            wire += m
+            // Hat sich der Companion von selbst gemeldet, folgen mehrere Antworten aufeinander: viele Vorlagen verlangen abwechselnde Rollen
+            val last = wire.lastOrNull()
+            if (last != null && m.role == "assistant" && last.role == "assistant") wire[wire.size - 1] = last.copy(content = last.content + "\n\n" + m.content) else wire += m
         }
         return wire
     }
