@@ -134,7 +134,9 @@ Modellvergleich fuer Sekretariatsaufgaben gegen LM Studio: `set PYTHONPATH=. && 
   Mit Wünschen werden Beruf und Geschlecht nicht gewürfelt (sonst wurde aus „mutige Diebin“ ein Wolkenhirte). Die Sprache steht als letzter Satz im Prompt und wird geprüft (`wrongLanguage`, ein neuer
   Versuch), Gemma schrieb bei irischen Namen sonst Englisch. Gemma 26B: ca. 25–50 s je Figur.
 - **Neun erfundene Companions** (23.12.2026, `companions/`: Leyla Demir, Galt Krell, Kwame Boateng, Ji-won Park, Juna die Windreiterin, Oiva Korhonen, Vrak, Tamsin O'Sullivan, Zane O'Sullivan):
-  aus den Probeläufen des Zufalls-Generators, sprachlich überarbeitet und in die Du-Form gebracht; noch ohne Bild und ohne Werkzeuge.
+  aus den Probeläufen des Zufalls-Generators, sprachlich überarbeitet und in die Du-Form gebracht; ohne Werkzeuge. Bilder auf dem PC
+  erzeugt (OpenVINO GenAI `Text2ImagePipeline`, `OpenVINO/LCM_Dreamshaper_v7-int8-ov`, MIT, 512 × 512, 6 Schritte, Iris Xe ca. 6 s je Bild; das Alter muss deutlich im Prompt stehen,
+  sonst werden alle jung). Karten in `companions/karten/`.
 - **Die elf älteren Companions ausgebaut** (23.12.2026: Haruka, Jasmin, Käpt'n Brise, Mia, Nyx, Oma Gerda, Professor Quark, Rhett Noir, Selena, Thorsten, Zero): Vorgeschichte, Wesen, Ausgangslage,
   Beispieldialoge (ca. 500–610 Token je Figur); Regeln, Werkzeuge, Freigaben, Stimmen und Bilder unverändert, Thorstens Bild jetzt eingebettet. Im Wesen steht, wie die Figur auf Alleinsein reagiert
   („Nudge me“). Als Karten (PNG + `.aichar`) liegen sie in `companions/karten/`, geschrieben von `tools/export_cards.py [Kennung …] [--out Ordner]`. **Nach jeder Änderung an einer dieser `.char`
