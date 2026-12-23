@@ -277,6 +277,8 @@ Kotlin mit Jetpack Compose, gleiche Logik wie die Python-App: Companions (diesel
 Aliasen, Antwort-Bereinigung, Kontextverwaltung, Chat speichern/laden (gleiches JSON-Format), HTTP-MCP.
 Das Modell läuft entweder in LM Studio (Server-URL und Token in den Einstellungen) oder **direkt auf dem Handy**
 (Einstellungen → Ausführung → *Auf dem Gerät*, `llama.cpp` nur CPU, GGUF-Datei über den Dateiauswahldialog).
+**Ersatz bei Serverausfall** (Setup → Chat-Modell → *Wenn der Server ausfällt*, Standard aus): Antwortet der Server nicht, übernimmt das dort gewählte
+Modell auf dem Handy; über der Eingabe steht dann „Server nicht verfügbar“ (Antippen zeigt den Grund). Ist der Server zurück, antwortet er wieder.
 
 **Erster Start**: Eine Einführung (sieben Schritte, jeder überspringbar, später unter *Einstellungen → App* wiederholbar) zeigt, was die App kann,
 und richtet gleich Modelle ein: Chat-Modell auf dem Handy (Qwen3 4B und 1.7B, Gemmasutra, Gemma 3n) oder online (LM Studio/Ollama, OpenAI, Anthropic,

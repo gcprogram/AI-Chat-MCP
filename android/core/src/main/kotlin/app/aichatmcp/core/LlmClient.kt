@@ -15,15 +15,22 @@ import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
 import kotlinx.serialization.json.putJsonObject
 import okhttp3.Call
+import okhttp3.Connection
+import okhttp3.EventListener
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import java.io.IOException
+import java.io.InterruptedIOException
 import java.util.concurrent.TimeUnit
 
 /** Streaming-Client für OpenAI-kompatible Chat-Endpunkte (LM Studio, OpenAI, OpenRouter, ...). */
-open class LlmException(message: String) : Exception(message)
+open class LlmException(
+    message: String,
+    /** Der Server ist nicht da oder ausgefallen (keine Verbindung, HTTP 5xx, Fehler während der Antwort); nicht bei falschem Schlüssel oder Modellnamen. */
+    val serverDown: Boolean = false,
+) : Exception(message)
 
 sealed interface StreamEvent {
     data class Content(val text: String) : StreamEvent
@@ -123,12 +130,12 @@ class ChatClient(
         val response = try {
             client.newBuilder().callTimeout(10, TimeUnit.SECONDS).build().newCall(request("/models").build()).execute()
         } catch (e: IOException) {
-            throw LlmException(OwnCa.explain(e, url) ?: unreachable(e, url))
+            throw LlmException(OwnCa.explain(e, url) ?: unreachable(e, url), serverDown = true)
         }
         response.use {
             val body = it.body?.string().orEmpty()
             if (it.code == 401) throw LlmException("Nicht autorisiert - API-Schlüssel prüfen.")
-            if (it.code != 200) throw LlmException("Serverfehler ${it.code}: ${body.take(300)}")
+            if (it.code != 200) throw LlmException("Serverfehler ${it.code}: ${body.take(300)}", serverDown = it.code >= 500)
             val ids = try {
                 ((AppJson.parseToJsonElement(body) as JsonObject)["data"] as JsonArray)
                     .map { m -> ((m as JsonObject)["id"] as JsonPrimitive).content }
@@ -136,6 +143,27 @@ class ChatClient(
                 throw LlmException("Unerwartetes Antwortformat: ${body.take(200)}")
             }
             return ids.filter { id -> "embed" !in id.lowercase() }
+        }
+    }
+
+    /**
+     * Ist der Server da? Kurze Frage nach der Modellliste (3 s für den Verbindungsaufbau), wirft sonst [LlmException] mit [LlmException.serverDown].
+     * Eine Antwort wie 401 heißt: er läuft. Steht die Verbindung und die Antwort lässt auf sich warten, ist er beschäftigt, nicht weg.
+     */
+    fun ping() {
+        var connected = false
+        val quick = client.newBuilder().connectTimeout(3, TimeUnit.SECONDS).readTimeout(5, TimeUnit.SECONDS).callTimeout(8, TimeUnit.SECONDS)
+            .eventListener(object : EventListener() {
+                override fun connectionAcquired(call: Call, connection: Connection) { connected = true }
+            }).build()
+        try {
+            quick.newCall(request("/models").build()).execute().use {
+                if (it.code >= 500) throw LlmException(httpError(it.code, it.body?.string().orEmpty()), serverDown = true)
+            }
+        } catch (e: IOException) {
+            if (connected && e is InterruptedIOException) return
+            val url = "$baseUrl/models"
+            throw LlmException(OwnCa.explain(e, url) ?: unreachable(e, url), serverDown = true)
         }
     }
 
@@ -165,10 +193,10 @@ class ChatClient(
             call.execute()
         } catch (e: IOException) {
             if (cancel.stopped) return@flow
-            throw LlmException(OwnCa.explain(e, url) ?: unreachable(e, url))
+            throw LlmException(OwnCa.explain(e, url) ?: unreachable(e, url), serverDown = true)
         }
         response.use { r ->
-            if (r.code != 200) throw LlmException(httpError(r.code, r.body?.string().orEmpty()))
+            if (r.code != 200) throw LlmException(httpError(r.code, r.body?.string().orEmpty()), serverDown = r.code >= 500)
             val source = r.body!!.source()
             try {
                 while (!cancel.stopped) {
@@ -180,7 +208,7 @@ class ChatClient(
                 }
             } catch (e: IOException) {
                 if (cancel.stopped) return@use
-                throw LlmException("Verbindung während der Antwort abgebrochen: ${e.message}")
+                throw LlmException("Verbindung während der Antwort abgebrochen: ${e.message}", serverDown = true)
             }
         }
     }.flowOn(Dispatchers.IO)
@@ -212,7 +240,7 @@ class ChatClient(
             } catch (_: Exception) {
                 return emptyList()
             }
-            chunk["error"]?.takeIf { it !is JsonNull }?.let { throw LlmException("Serverfehler: $it") }
+            chunk["error"]?.takeIf { it !is JsonNull }?.let { throw LlmException("Serverfehler: $it", serverDown = true) }
             val out = mutableListOf<StreamEvent>()
             for (choice in (chunk["choices"] as? JsonArray).orEmpty()) {
                 val delta = (choice as? JsonObject)?.obj("delta") ?: continue

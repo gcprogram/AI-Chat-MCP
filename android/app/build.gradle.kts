@@ -26,7 +26,8 @@ android {
         versionName = "0.1.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         ndk {
-            abiFilters += listOf("arm64-v8a") // Handys; ein Emulator (x86_64) bräuchte einen eigenen Build
+            // Handys; um das Handy-Modell im Emulator zu prüfen: -Pabis=x86_64 (dann ohne Piper/Whisper, deren Bibliotheken gibt es nur für ARM)
+            abiFilters += (project.findProperty("abis") as String? ?: "arm64-v8a").split(',')
         }
     }
 

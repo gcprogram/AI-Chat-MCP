@@ -16,6 +16,7 @@ import app.aichatmcp.core.LlmBackend
 import app.aichatmcp.core.LlmException
 import app.aichatmcp.core.NarratorMode
 import app.aichatmcp.core.OwnCa
+import app.aichatmcp.core.ServerFallback
 import app.aichatmcp.core.Persona
 import app.aichatmcp.core.Providers
 import app.aichatmcp.core.Story
@@ -33,6 +34,7 @@ import app.aichatmcp.core.StorySetup
 import app.aichatmcp.core.StoryStore
 import app.aichatmcp.core.StoryTurn
 import app.aichatmcp.local.LocalLlm
+import app.aichatmcp.local.ModelFallback
 import app.aichatmcp.local.effectiveConfig
 import app.aichatmcp.ui.tNow
 import app.aichatmcp.work.GenerationService
@@ -70,6 +72,11 @@ class StoryViewModel(app: Application) : AndroidViewModel(app) {
     private val storage = openStorage(app)
     private val store = StoryStore(File(app.filesDir, "stories"))
     private val localLlm = LocalLlm.shared(app)
+    private val fallback = ModelFallback.shared(app)
+
+    /** Beim Start des Laufs war der Server nicht erreichbar: Das Modell auf dem Handy schreibt, bis der Lauf endet. */
+    var onPhone by mutableStateOf(false)
+        private set
     private val prefs = app.getSharedPreferences("story_models", Context.MODE_PRIVATE)
 
     var stories by mutableStateOf<List<Story>>(emptyList())
@@ -291,6 +298,7 @@ class StoryViewModel(app: Application) : AndroidViewModel(app) {
                 status = tNow("Stopped by an error.", "Durch einen Fehler angehalten.")
             } finally {
                 running = false
+                onPhone = false
                 live = ""
                 liveWho = ""
                 GenerationService.stop(getApplication())
@@ -309,7 +317,14 @@ class StoryViewModel(app: Application) : AndroidViewModel(app) {
             "server" -> base.copy(backend = BACKEND_SERVER)
             else -> base
         }
-        return effectiveConfig(chosen)
+        return effectiveConfig(chosen).let { if (onPhone && ServerFallback.available(it)) ServerFallback.local(it) else it }
+    }
+
+    /** Vor einem Lauf: Ist der Server da? Fällt er mittendrin aus, hält der Lauf an (alles Fertige ist gespeichert), statt das Modell zu wechseln. */
+    private suspend fun checkServer() {
+        onPhone = false
+        val cfg = chosenConfig()
+        onPhone = fallback.resolve(cfg).backend != cfg.backend
     }
 
     private fun backendFor(cfg: Config): LlmBackend = if (cfg.backend == BACKEND_LOCAL) localLlm.backend(cfg) else Providers.client(cfg.baseUrl, cfg.apiKey, cfg.caPem)
@@ -367,6 +382,7 @@ class StoryViewModel(app: Application) : AndroidViewModel(app) {
         stopAfterTurn = false
         GenerationService.start(getApplication())
         job = viewModelScope.launch {
+            checkServer()
             val e = engine()
             var rejected = 0
             var stopped = false
@@ -397,6 +413,7 @@ class StoryViewModel(app: Application) : AndroidViewModel(app) {
                 status = tNow("Stopped by an error.", "Durch einen Fehler angehalten.")
             } finally {
                 running = false
+                onPhone = false
                 live = ""
                 liveWho = ""
                 GenerationService.stop(getApplication())
@@ -427,6 +444,7 @@ class StoryViewModel(app: Application) : AndroidViewModel(app) {
         var planReady = false
         GenerationService.start(getApplication())
         job = viewModelScope.launch {
+            checkServer()
             val e = engine()
             try {
                 val ctx = measureContext() // bei jedem Start neu: der Server kann das Modell mit anderem Kontext geladen haben
@@ -464,6 +482,7 @@ class StoryViewModel(app: Application) : AndroidViewModel(app) {
                 status = tNow("Stopped by an error.", "Durch einen Fehler angehalten.")
             } finally {
                 running = false
+                onPhone = false
                 live = ""
                 liveWho = ""
                 GenerationService.stop(getApplication())

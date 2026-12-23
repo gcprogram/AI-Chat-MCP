@@ -7,6 +7,7 @@ import android.util.Log
 import app.aichatmcp.core.AppJson
 import app.aichatmcp.core.CancelToken
 import app.aichatmcp.core.Config
+import app.aichatmcp.core.LOCAL_MAX_CONTEXT
 import app.aichatmcp.core.LlmBackend
 import app.aichatmcp.core.LlmException
 import app.aichatmcp.core.StopFilter
@@ -73,9 +74,6 @@ private const val MIN_NEW_TOKENS = 200
 
 /** Messwerte einer Erzeugung: [loadMs] = Laden des Modells (nur wenn diese Anfrage es laden musste, sonst 0), danach Prompt-Rest und Erzeugung. */
 data class Measure(val loadMs: Long, val promptMs: Long, val genMs: Long, val newTokens: Int, val generated: Int)
-
-/** Obergrenze für den Kontext auf dem Gerät: der KV-Cache braucht Arbeitsspeicher (Handys haben wenig frei). */
-const val LOCAL_MAX_CONTEXT = 4096
 
 /** Die Konfiguration, mit der die Sitzung tatsächlich arbeitet: lokal ist der Kontext begrenzt. */
 fun effectiveConfig(config: Config): Config =
@@ -147,7 +145,9 @@ class LocalLlm(private val context: Context) {
      * die erste Antwort nach jedem App-Start Minuten, weil der System-Prompt neu verarbeitet wird; mit ihr dauert das Laden Sekunden. Es bleibt
      * nur die Datei des gewählten Modells (je 100 bis 200 MB). Gedacht für den Aufruf nach dem Vorwärmen.
      */
-    fun saveCacheIfWorthwhile() {
+    fun saveCacheIfWorthwhile() = inUse { saveCache() }
+
+    private fun saveCache() {
         val h = handle
         if (h == 0L) return
         val stats = runCatching { AppJson.parseToJsonElement(LlamaNative.stats(h)) as JsonObject }.getOrNull() ?: return
@@ -164,11 +164,29 @@ class LocalLlm(private val context: Context) {
         }
     }
 
+    /** Wie viele Anfragen das Modell gerade benutzen (auch solche, die noch auf das Laden warten). */
+    private val users = java.util.concurrent.atomic.AtomicInteger(0)
+
+    /** Gibt den Arbeitsspeicher frei, wenn niemand das Modell benutzt (der Server ist zurück, siehe [ModelFallback]). */
+    @Synchronized
+    fun unloadIfIdle() {
+        if (users.get() == 0) unload()
+    }
+
     @Synchronized
     fun unload() {
         if (handle != 0L) LlamaNative.free(handle)
         handle = 0L
         key = ""
+    }
+
+    private inline fun <T> inUse(block: () -> T): T {
+        users.incrementAndGet()
+        try {
+            return block()
+        } finally {
+            users.decrementAndGet()
+        }
     }
 
     companion object {
@@ -187,7 +205,7 @@ class LocalLlm(private val context: Context) {
     fun translateBackend(modelRef: String, threads: Int): TranslateBackend = object : TranslateBackend {
         override suspend fun complete(
             model: String, prompt: String, maxTokens: Int, temperature: Double, stop: List<String>?, onDelta: ((String) -> Unit)?,
-        ): Completion = withContext(Dispatchers.IO) {
+        ): Completion = inUse { withContext(Dispatchers.IO) {
             val h = try {
                 ensureLoaded(modelRef, LOCAL_MAX_CONTEXT, threads)
             } catch (e: LlmException) {
@@ -226,7 +244,7 @@ class LocalLlm(private val context: Context) {
                     watcher.cancel()
                 }
             }
-        }
+        } }
 
         override suspend fun chat(
             model: String, messages: List<ChatMessage>, maxTokens: Int, temperature: Double, onDelta: ((String) -> Unit)?,
@@ -237,7 +255,7 @@ class LocalLlm(private val context: Context) {
         override fun streamChat(
             model: String, messages: List<WireMessage>, temperature: Double, maxTokens: Int,
             stop: List<String>, cancel: CancelToken, extra: Map<String, Double>,
-        ): Flow<StreamEvent> = channelFlow {
+        ): Flow<StreamEvent> = channelFlow { inUse {
             val h = ensureLoaded(config.localModel, config.contextTokens, config.localThreads)
             synchronized(runLock) {
                 cancel.onStop { LlamaNative.cancel(h) }
@@ -269,6 +287,6 @@ class LocalLlm(private val context: Context) {
                 }
                 (stats?.get("prompt") as? JsonPrimitive)?.intOrNull?.let { trySendBlocking(StreamEvent.Usage(it)) }
             }
-        }.flowOn(Dispatchers.IO)
+        } }.flowOn(Dispatchers.IO)
     }
 }

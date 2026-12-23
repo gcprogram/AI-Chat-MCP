@@ -219,6 +219,7 @@ private fun BookView(vm: BookViewModel, project: BookProject, onBack: () -> Unit
     ScreenFrame(project.displayTitle, onBack) {
         LinearProgressIndicator(progress = { if (total == 0) 0f else done.toFloat() / total }, modifier = Modifier.fillMaxWidth())
         if (project.authors.isNotEmpty()) Text(app.aichatmcp.core.BookExport.authorLine(project), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.outline)
+        if (vm.running && vm.onPhone) FallbackNote(vm.localLabel())
         if (vm.status.isNotEmpty()) Text(vm.status, style = MaterialTheme.typography.bodySmall)
         if (vm.error.isNotEmpty()) Text(vm.error, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
         if (vm.running && vm.live.isNotEmpty()) {

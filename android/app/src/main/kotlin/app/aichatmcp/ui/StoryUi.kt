@@ -301,6 +301,7 @@ private fun StoryView(vm: StoryViewModel, chat: ChatViewModel, story: Story, onB
                 }
             }
         }
+        if (vm.running && vm.onPhone) FallbackNote(vm.localLabel(), Modifier.padding(horizontal = 12.dp))
         if (vm.status.isNotEmpty() || vm.error.isNotEmpty()) Column(Modifier.padding(horizontal = 12.dp, vertical = 4.dp)) {
             if (vm.status.isNotEmpty()) Text(vm.status, style = MaterialTheme.typography.bodySmall)
             if (vm.error.isNotEmpty()) Text(vm.error, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)

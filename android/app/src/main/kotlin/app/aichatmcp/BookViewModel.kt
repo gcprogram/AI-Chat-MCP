@@ -22,9 +22,11 @@ import app.aichatmcp.core.BookWriter
 import app.aichatmcp.core.LANGUAGE_DE
 import app.aichatmcp.core.LlmBackend
 import app.aichatmcp.core.LlmException
+import app.aichatmcp.core.ServerFallback
 import app.aichatmcp.core.Persona
 import app.aichatmcp.core.Providers
 import app.aichatmcp.local.LocalLlm
+import app.aichatmcp.local.ModelFallback
 import app.aichatmcp.local.effectiveConfig
 import app.aichatmcp.ui.tNow
 import app.aichatmcp.work.GenerationService
@@ -47,7 +49,11 @@ class BookViewModel(app: Application) : AndroidViewModel(app) {
     private val storage = openStorage(app)
     private val appContext = app
     private val store = BookStore(File(app.filesDir, "books"))
-    private val localLlm = LocalLlm.shared(app)
+    private val fallback = ModelFallback.shared(app)
+
+    /** Beim Start des Laufs war der Server nicht erreichbar: Das Modell auf dem Handy schreibt, bis der Lauf endet. */
+    var onPhone by mutableStateOf(false)
+        private set
 
     var projects by mutableStateOf<List<BookProject>>(emptyList())
         private set
@@ -184,9 +190,8 @@ class BookViewModel(app: Application) : AndroidViewModel(app) {
             "server" -> base.copy(backend = BACKEND_SERVER)
             else -> base
         }
-        val cfg = effectiveConfig(chosen)
-        val backend: LlmBackend = if (cfg.backend == BACKEND_LOCAL) localLlm.backend(cfg) else Providers.client(cfg.baseUrl, cfg.apiKey, cfg.caPem)
-        return StepModel(backend, cfg, cfg.model)
+        val cfg = effectiveConfig(chosen).let { if (onPhone && ServerFallback.available(it)) ServerFallback.local(it) else it }
+        return StepModel(fallback.plain(cfg), cfg, cfg.model)
     }
 
     /** Startet den Ablauf bis [stop]: nur die Handlung, die Planung (Figuren, Kapitelpläne, Beats) oder das ganze Buch. Nach jedem Halt kann der Nutzer prüfen, ändern und neu schreiben lassen. */
@@ -206,6 +211,8 @@ class BookViewModel(app: Application) : AndroidViewModel(app) {
         running = true
         GenerationService.start(getApplication())
         job = viewModelScope.launch {
+            // Fällt der Server erst mittendrin aus, hält der Lauf an (alles Fertige ist gespeichert), statt das Modell zu wechseln
+            onPhone = BACKEND_SERVER in used && fallback.resolve(effectiveConfig(cfg.copy(backend = BACKEND_SERVER))).backend == BACKEND_LOCAL
             val w = BookWriter({ resolve(BookStep.Premise).backend }, { resolve(BookStep.Premise).config }, { resolve(BookStep.Premise).model }, ::resolve)
             writer = w
             try {

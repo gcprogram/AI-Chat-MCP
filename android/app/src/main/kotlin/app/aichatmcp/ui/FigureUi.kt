@@ -53,6 +53,7 @@ fun FigureScreen(vm: FigureViewModel, onBack: () -> Unit, onCreate: (Persona) ->
     ScreenFrame(t("Companion from a character", "Companion aus einer Figur"), { if (profile != null && !vm.running) vm.closeProfile() else onBack() }) {
         if (vm.running) {
             LinearProgressIndicator(Modifier.fillMaxWidth())
+            if (vm.onPhone) FallbackNote(vm.localLabel())
             RawText(vm.status, style = MaterialTheme.typography.bodySmall)
             if (vm.live.isNotEmpty()) Card(Modifier.fillMaxWidth()) { RawText(vm.live, Modifier.padding(10.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.outline) }
             Button(onClick = vm::stop) { Text(t("Stop", "Anhalten")) }

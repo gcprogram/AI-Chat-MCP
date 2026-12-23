@@ -20,6 +20,9 @@ sealed interface ChatEvent {
     /** Frage ohne Antwort: zurück ins Eingabefeld. */
     data class RestoreInput(val text: String) : ChatEvent
 
+    /** Der Server ist ausgefallen: diese Antwort kommt vom Modell auf dem Handy ([ServerFallback]). */
+    data class OnPhone(val reason: String) : ChatEvent
+
     data object Finished : ChatEvent
 }
 
@@ -32,6 +35,8 @@ enum class NoticeKind { INFO, ERROR, TOOL }
 class ChatEngine(
     val session: ChatSession,
     private val clientFor: (Config) -> LlmBackend = { Providers.client(it.baseUrl, it.apiKey, it.caPem) },
+    /** Rückfall auf das Modell auf dem Handy, wenn der Server ausfällt; null = ohne. */
+    private val fallback: ServerFallback? = null,
     /** Rückfrage vor einem Werkzeugaufruf; true = ausführen. */
     private val confirm: suspend (ToolCall, ToolSpec?) -> Boolean = { _, _ -> true },
 ) {
@@ -51,39 +56,47 @@ class ChatEngine(
         userCancelled = false
         session.addUser(text)
         emit(ChatEvent.Added(session.history.last()))
+        if (fallback != null && ServerFallback.available(session.config)) {
+            emit(ChatEvent.Status("Warte auf Modell…"))
+            val chosen = withContext(Dispatchers.IO) { fallback.resolve(session.config) }
+            if (chosen.backend != session.config.backend) emit(ChatEvent.OnPhone(fallback.reason.orEmpty()))
+            session.config = chosen // kleineres Fenster: der Verlauf wird danach gekürzt
+        }
         var rounds = 0
         // Schreibt der Nutzer selbst einen Aufruf ([mcp:websearch|…]), läuft das Werkzeug sofort (ohne Rückfrage, er hat es
         // ja ausdrücklich verlangt) und das Modell antwortet erst auf das Ergebnis. Vorher ging der Marker nur ans Modell,
         // das ihn je nach Laune nachschrieb oder einfach weiterplauderte.
         var userCall: ToolCall? = findCall(text)?.takeIf { normalizeName(it.name) in session.toolNames }
         while (true) {
-            val config = session.config
+            var config = session.config
             val persona = session.persona
             val toolNames = session.toolNames
             val byUser = userCall != null
             val (call, note) = userCall?.let { (it to "").also { userCall = null } } ?: run {
-            val messages = session.requestMessages()
-            val cancelToken = CancelToken().also { round = it }
-            if (userCancelled) cancelToken.cancel()
-            emit(ChatEvent.Status("Warte auf Modell…"))
-            val guard = StreamGuard(config.userName, persona.name, toolNames)
-            val reply = StringBuilder()
-            val reasoning = StringBuilder()
-            val splitter = ThinkSplitter() // Modelle, die ihr Nachdenken als <think>-Block in den Text schreiben (Qwen3 u. a.)
+            var messages = session.requestMessages()
+            var reply = StringBuilder()
             var usage: Int? = null
-            suspend fun take(parts: List<ThinkSplitter.Part>) {
-                for (part in parts) {
-                    if (part.reasoning) {
-                        reasoning.append(part.text)
-                        emit(ChatEvent.Live(reasoning.toString(), reply.toString()))
-                    } else {
-                        reply.append(part.text)
-                        emit(ChatEvent.Live(reasoning.toString(), reply.toString()))
-                        if (guard.feed(part.text) != null) cancelToken.stop() // Schleife/Markup/fertiger Aufruf
+            suspend fun request() { // eine Anfrage an das Modell; fällt der Server aus, folgt eine zweite an das Handy
+                val cancelToken = CancelToken().also { round = it }
+                if (userCancelled) cancelToken.cancel()
+                emit(ChatEvent.Status("Warte auf Modell…"))
+                val guard = StreamGuard(config.userName, persona.name, toolNames)
+                reply = StringBuilder()
+                usage = null
+                val reasoning = StringBuilder()
+                val splitter = ThinkSplitter() // Modelle, die ihr Nachdenken als <think>-Block in den Text schreiben (Qwen3 u. a.)
+                suspend fun take(parts: List<ThinkSplitter.Part>) {
+                    for (part in parts) {
+                        if (part.reasoning) {
+                            reasoning.append(part.text)
+                            emit(ChatEvent.Live(reasoning.toString(), reply.toString()))
+                        } else {
+                            reply.append(part.text)
+                            emit(ChatEvent.Live(reasoning.toString(), reply.toString()))
+                            if (guard.feed(part.text) != null) cancelToken.stop() // Schleife/Markup/fertiger Aufruf
+                        }
                     }
                 }
-            }
-            try {
                 clientFor(config).streamChat(
                     config.model, messages, config.temperature, config.maxReplyTokens, session.stopSequences,
                     cancelToken, config.samplingParams(),
@@ -99,6 +112,19 @@ class ChatEngine(
                     }
                 }
                 take(splitter.flush())
+            }
+            try {
+                try {
+                    request()
+                } catch (e: LlmException) {
+                    val phone = (if (userCancelled) null else fallback?.let { f -> withContext(Dispatchers.IO) { f.failed(config, e) } }) ?: throw e
+                    session.config = phone
+                    config = phone
+                    messages = session.requestMessages()
+                    emit(ChatEvent.Live("", "")) // der Anfang vom Server verfällt, das Handy antwortet von vorn
+                    emit(ChatEvent.OnPhone(e.message.orEmpty()))
+                    request()
+                }
             } catch (e: LlmException) {
                 restoreInput()
                 emit(ChatEvent.Notice("[Fehler] ${e.message}", NoticeKind.ERROR))

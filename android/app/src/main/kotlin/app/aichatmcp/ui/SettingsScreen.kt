@@ -35,7 +35,7 @@ import app.aichatmcp.core.BACKEND_LOCAL
 import app.aichatmcp.core.BACKEND_SERVER
 import app.aichatmcp.core.ENGINE_GOOGLE
 import app.aichatmcp.core.ENGINE_WHISPER
-import app.aichatmcp.local.LOCAL_MAX_CONTEXT
+import app.aichatmcp.core.LOCAL_MAX_CONTEXT
 import kotlinx.coroutines.launch
 private fun serverLabel() = tNow("External model (URL and API key)", "Externes Modell (URL und API-Schlüssel)")
 private fun localLabel() = tNow("On this phone (llama.cpp)", "Auf diesem Handy (llama.cpp)")
@@ -178,6 +178,8 @@ fun SettingsScreen(
                     )
                 } else {
                     ServerFields(vm, server)
+                    SectionTitle(t("If the server fails", "Wenn der Server ausfällt"))
+                    FallbackFields(vm, onOpenModels)
                 }
             }
             1 -> {

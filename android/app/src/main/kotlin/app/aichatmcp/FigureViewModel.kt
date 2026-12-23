@@ -23,6 +23,7 @@ import app.aichatmcp.core.FigureWeb
 import app.aichatmcp.core.LANGUAGE_DE
 import app.aichatmcp.core.OkHttpFetcher
 import app.aichatmcp.core.OwnCa
+import app.aichatmcp.core.ServerFallback
 import app.aichatmcp.core.Persona
 import app.aichatmcp.core.Providers
 import app.aichatmcp.core.StepModel
@@ -35,7 +36,7 @@ import app.aichatmcp.core.translate.extensionForMime
 import app.aichatmcp.core.translate.removeImageTokens
 import app.aichatmcp.core.translate.sniffImageSize
 import app.aichatmcp.core.translate.sniffMime
-import app.aichatmcp.local.LocalLlm
+import app.aichatmcp.local.ModelFallback
 import app.aichatmcp.local.effectiveConfig
 import app.aichatmcp.translate.DocumentReader
 import app.aichatmcp.ui.tNow
@@ -56,7 +57,11 @@ enum class FigureDepth(val chars: Int) { QUICK(9_000), NORMAL(30_000), THOROUGH(
 /** Companion aus einer Buch-, Film- oder Manga-Figur: aus einem Buch (Datei) oder aus dem Netz. Der Companion entsteht erst, wenn der Nutzer das Blatt geprüft hat. */
 class FigureViewModel(app: Application) : AndroidViewModel(app) {
     private val storage = openStorage(app)
-    private val localLlm = LocalLlm.shared(app)
+    private val fallback = ModelFallback.shared(app)
+
+    /** Beim Start des Arbeitsgangs war der Server nicht erreichbar: Das Modell auf dem Handy wertet aus. */
+    var onPhone by mutableStateOf(false)
+        private set
     private val prefs = app.getSharedPreferences("figures", Context.MODE_PRIVATE)
     private val imageDir = File(app.cacheDir, "figure_images")
 
@@ -131,7 +136,7 @@ class FigureViewModel(app: Application) : AndroidViewModel(app) {
                 "server" -> base.copy(backend = BACKEND_SERVER)
                 else -> base
             },
-        )
+        ).let { if (onPhone && ServerFallback.available(it)) ServerFallback.local(it) else it }
     }
 
     private fun modelProblem(): String? {
@@ -147,7 +152,7 @@ class FigureViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun newAnalyst() = FigureAnalyst {
         val cfg = chosenConfig()
-        StepModel(if (cfg.backend == BACKEND_LOCAL) localLlm.backend(cfg) else Providers.client(cfg.baseUrl, cfg.apiKey, cfg.caPem), cfg, cfg.model)
+        StepModel(fallback.plain(cfg), cfg, cfg.model)
     }.also { analyst = it }
 
     private suspend fun contextTokens(): Int = withContext(Dispatchers.IO) {
@@ -166,6 +171,9 @@ class FigureViewModel(app: Application) : AndroidViewModel(app) {
         GenerationService.start(getApplication())
         viewModelScope.launch {
             try {
+                onPhone = false
+                val cfg = chosenConfig()
+                onPhone = fallback.resolve(cfg).backend != cfg.backend
                 status = block()
             } catch (e: CancellationException) {
                 throw e

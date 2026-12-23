@@ -108,6 +108,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import app.aichatmcp.local.LocalLlm
 import app.aichatmcp.local.VisionLlm
+import app.aichatmcp.local.ModelFallback
 import app.aichatmcp.local.effectiveConfig
 import app.aichatmcp.speech.DescribedPictures
 import app.aichatmcp.speech.ReaderFocus
@@ -391,6 +392,10 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
     var avatarVersion by mutableStateOf(0)
         private set
     private val localLlm = LocalLlm.shared(app)
+    private val fallback = ModelFallback.shared(app)
+
+    /** Der Server fehlt und das Modell auf dem Handy vertritt ihn: Grund für die Hinweiszeile, sonst null. */
+    val fallbackReason: String? get() = fallback.reason?.takeIf { app.aichatmcp.core.ServerFallback.available(config) }
     private val vision = VisionLlm(app)
     val visionAvailable: Boolean get() = visionVersion >= 0 && vision.available
     private var visionVersion by mutableStateOf(0) // ändert sich beim Import/Entfernen, damit die Oberfläche neu liest
@@ -505,7 +510,7 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Nach einer Antwort: im Modus "automatisch" still erzeugen, aber nur mit einem Server (das Modell auf dem Handy bremste sonst die nächste Anfrage). */
     private fun suggestAfterReply() {
-        if (config.suggestReplies != SUGGEST_AUTO || config.backend == BACKEND_LOCAL || userStopped) return
+        if (config.suggestReplies != SUGGEST_AUTO || config.backend == BACKEND_LOCAL || session.config.backend == BACKEND_LOCAL || userStopped) return
         if (roleplay?.setup?.solo == true) return // im Solo-Abenteuer gibt es eigene Entscheidungen
         if (session.history.lastOrNull()?.role != "assistant") return
         requestSuggestions()
@@ -529,7 +534,7 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
             try {
                 val raw = withContext(Dispatchers.IO) {
                     runCatching {
-                        val backend = if (cfg.backend == BACKEND_LOCAL) localLlm.backend(cfg) else Providers.client(cfg.baseUrl, cfg.apiKey, cfg.caPem)
+                        val backend = fallback.state.backend(cfg, fallback::plain)
                         val splitter = ThinkSplitter()
                         val out = StringBuilder()
                         backend.streamChat(cfg.model, prompt, 0.8, ReplySuggestions.MAX_TOKENS, emptyList(), token, emptyMap()).collect { event ->
@@ -1083,7 +1088,7 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
         ask = { prompt, max -> askModel(prompt, max, 0.3, summaryChoice()) },
         budgetChars = { level ->
             val out = if (level == SummaryLevel.DETAILED) 1200 else 400
-            ((effectiveConfig(configFor(summaryChoice())).contextTokens - out - 350) * 3).coerceAtLeast(2500)
+            ((fallback.state.known(effectiveConfig(configFor(summaryChoice()))).contextTokens - out - 350) * 3).coerceAtLeast(2500)
         },
         keepAlive = { on -> if (on) GenerationService.start(getApplication()) else syncKeepAlive() },
     )
@@ -1095,7 +1100,11 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
             status = "Bitte zuerst in den Einstellungen ein Modell wählen."
             return
         }
-        summary.start(doc.name, doc.text, level, readerLanguageName())
+        val language = readerLanguageName()
+        viewModelScope.launch {
+            fallback.resolve(effectiveConfig(cfg)) // erst klären, wer rechnet: danach richtet sich die Größe der Abschnitte
+            summary.start(doc.name, doc.text, level, language)
+        }
     }
 
     /**
@@ -1875,6 +1884,10 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
                 when (event.kind) { NoticeKind.ERROR -> UiKind.ERROR; NoticeKind.TOOL -> UiKind.TOOL; NoticeKind.INFO -> UiKind.INFO },
                 event.text,
             )
+            is ChatEvent.OnPhone -> { // die Hinweiszeile zeigt den Grund; hier nur, wie lange das Laden dauert
+                if (!localLlm.isLoaded(session.config)) modelNotice = loadNoticeText()
+                updateContext()
+            }
             is ChatEvent.RestoreInput -> if (input.isBlank()) input = event.text
             ChatEvent.Finished -> {}
         }
@@ -2051,7 +2064,9 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
             null, app.aichatmcp.core.ModelKind.CHAT -> {
                 val name = fileName ?: entry!!.files.first().name
                 val f = modelFiles.firstOrNull { it.name == name }
-                if (f != null && (config.localModel.isEmpty() || !config.onboardingDone)) useModelFile(f)
+                if (f != null && (config.localModel.isEmpty() || !config.onboardingDone)) {
+                    if (config.fallbackLocal && config.backend == BACKEND_SERVER) useAsFallback(f) else useModelFile(f)
+                }
             }
             app.aichatmcp.core.ModelKind.WHISPER -> {
                 whisperModels = storage.whisper.list()
@@ -2069,6 +2084,9 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Eine Datei aus dem Modellordner als Modell auf dem Gerät wählen (ein Pfad oder eine content://-Adresse: llama.cpp liest beides). */
     fun useModelFile(file: StoredFile) = setLocalModel(file.ref, file.name)
+
+    /** Eine Datei als Rückfall-Modell wählen: Der Server bleibt das Hauptmodell. */
+    fun useAsFallback(file: StoredFile) = saveConfig(config.copy(localModel = file.ref, localModelName = file.name))
 
     fun isCurrentModel(file: StoredFile): Boolean = config.localModel == file.ref
 
@@ -2200,15 +2218,19 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
         else -> config
     }
 
-    /** Eine einzelne Anfrage an das gewählte Modell außerhalb des Chat-Verlaufs (Namen prüfen, Entscheidungen vorschlagen); null bei Fehler oder ohne Modell. */
+    /**
+     * Eine einzelne Anfrage an das gewählte Modell außerhalb des Chat-Verlaufs (Namen prüfen, Entscheidungen vorschlagen); null bei Fehler oder ohne Modell.
+     * Fehlt der Server, antwortet das Handy, sofern [phoneMayHelp] und die Anfrage in dessen Fenster passt.
+     */
     private suspend fun askModel(
-        prompt: List<WireMessage>, maxTokens: Int, temperature: Double, choice: String = "", cancel: CancelToken = CancelToken(), onError: (String) -> Unit = {},
+        prompt: List<WireMessage>, maxTokens: Int, temperature: Double, choice: String = "", cancel: CancelToken = CancelToken(), phoneMayHelp: Boolean = true,
+        onError: (String) -> Unit = {},
     ): String? {
         val cfg = effectiveConfig(configFor(choice))
         if (cfg.backend == BACKEND_LOCAL && cfg.localModel.isEmpty()) return null
         return withContext(Dispatchers.IO) {
             runCatching {
-                val backend = if (cfg.backend == BACKEND_LOCAL) localLlm.backend(cfg) else Providers.client(cfg.baseUrl, cfg.apiKey, cfg.caPem)
+                val backend = if (phoneMayHelp) fallback.state.backend(cfg, fallback::plain) else fallback.plain(cfg)
                 val splitter = ThinkSplitter()
                 val out = StringBuilder()
                 backend.streamChat(cfg.model, prompt, temperature, maxTokens, emptyList(), cancel, emptyMap()).collect { event ->
@@ -2528,7 +2550,7 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
                     scenes, start,
                     ask = { prompt, max ->
                         val t0 = System.nanoTime()
-                        val answer = askModel(prompt, max, 0.3, summaryChoice())
+                        val answer = askModel(prompt, max, 0.3, summaryChoice(), phoneMayHelp = false) // Hunderte Anfragen: nicht unbemerkt auf dem Handy
                         if (answer != null) prepTimes += (System.nanoTime() - t0) / 1_000_000
                         answer
                     },
@@ -3362,7 +3384,7 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
         return ReportAction.send(getApplication(), ReportText.subject(german), ReportText.general(reportModelName(), BuildConfig.VERSION_NAME, german))
     }
 
-    private fun reportModelName() = if (config.backend == BACKEND_LOCAL) timingKey() else config.model
+    private fun reportModelName() = if (session.config.backend == BACKEND_LOCAL) timingKey() else config.model
 
     /** Hinweis nach dem Melden (z. B. "Text kopiert"); die Oberfläche zeigt ihn kurz und leert ihn. */
     var reportNotice by mutableStateOf<String?>(null)
@@ -3419,8 +3441,21 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
      * eben gewähltes Modell): dann zählt der System-Prompt mit den Werkzeugen, der den größten Teil der Wartezeit ausmacht.
      */
     private fun warmUp() {
-        if (config.backend != BACKEND_LOCAL) return warmUpServer()
-        if (warming || streaming || config.localModel.isEmpty()) return
+        if (config.backend == BACKEND_LOCAL) return warmUpLocal(effectiveConfig(config))
+        if (!app.aichatmcp.core.ServerFallback.available(config)) return warmUpServer()
+        if (warming || streaming) return
+        val asked = config
+        viewModelScope.launch { // ist der Server weg, wird gleich das Handy-Modell vorbereitet
+            val cfg = fallback.resolve(effectiveConfig(asked))
+            if (config != asked || streaming) return@launch
+            session.config = cfg
+            updateContext()
+            if (cfg.backend == BACKEND_LOCAL) warmUpLocal(cfg) else warmUpServer()
+        }
+    }
+
+    private fun warmUpLocal(cfg: Config) {
+        if (warming || streaming || cfg.localModel.isEmpty()) return
         // Stürzt der native Code beim Laden ab (zu großes Modell, Speicher voll), beendet Android den ganzen Prozess. Die Marke zählt, wie oft das
         // Vorwärmen in Folge nicht zu Ende kam (auch ein App-Update oder Wegwischen beendet es): ab dem zweiten Mal wird dieses Modell nicht mehr
         // vorab geladen, sonst käme man nie mehr in die App, um ein anderes zu wählen.
@@ -3428,7 +3463,6 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
         val aborted = runCatching { marker.takeIf { it.isFile }?.readText()?.split(NL) }.getOrNull()
             ?.takeIf { it.firstOrNull() == config.localModel }?.getOrNull(1)?.toIntOrNull() ?: 0
         if (aborted >= 2) return
-        val cfg = effectiveConfig(config)
         val messages = session.requestMessages()
         val stop = session.stopSequences
         warming = true
@@ -3606,7 +3640,7 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
         session = ChatSession(effectiveConfig(config), persona, registry)
         engine = ChatEngine(
             session,
-            { if (it.backend == BACKEND_LOCAL) localLlm.backend(it) else Providers.client(it.baseUrl, it.apiKey, it.caPem) },
+            fallback::plain, fallback.state,
         ) { call, spec -> askUser(call, spec) }
         restoreChat()
         showDailyUpdate()
