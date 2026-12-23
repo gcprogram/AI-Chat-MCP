@@ -33,6 +33,11 @@ Oben rechts wird das Bild angezeigt (Klick: größere Ansicht, Esc oder Klick sc
 Aus den Feldern entsteht der System-Prompt (`chat_app/persona.py`): Er legt fest, wer „ich“ und wer „du“ ist,
 verbietet Protokollzeilen, Monologe und Floskeln und wird bei jeder Anfrage mitgesendet, aber nie angezeigt.
 
+### Buchprojekte sichern (Android)
+
+Jede Änderung an einem Buch speichert die App selbst. Unter **Schreiben** lässt sich ein Projekt außerdem als Datei **sichern** (`*.aibook.json`, mit Handlung, Figuren, Plan, Welt und allen Kapiteln) und
+später oder auf einem anderen Gerät wieder **laden**, um weiterzuschreiben. Laden legt immer einen neuen Eintrag an. Löschen fragt vorher nach.
+
 ### Welten und Plot-Regeln (Android)
 
 **Schreiben → Welten und Plot-Regeln**: Eine Welt hält fest, was in ihr immer gilt („Nur Silber verletzt Werwölfe“, „Geister erscheinen zur Geisterstunde“), und

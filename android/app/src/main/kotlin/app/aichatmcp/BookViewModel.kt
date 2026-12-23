@@ -2,6 +2,8 @@ package app.aichatmcp
 
 import android.app.Application
 import android.content.Context
+import android.net.Uri
+import android.widget.Toast
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -14,6 +16,8 @@ import app.aichatmcp.core.BookBrief
 import app.aichatmcp.core.BookFigure
 import app.aichatmcp.core.StoryPrompts
 import app.aichatmcp.core.BookExport
+import app.aichatmcp.core.BookFile
+import app.aichatmcp.core.BookFileException
 import app.aichatmcp.core.BookFormatException
 import app.aichatmcp.core.BookProject
 import app.aichatmcp.core.BookStep
@@ -35,7 +39,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.io.ByteArrayOutputStream
 import java.io.File
+import java.io.IOException
 
 /** Wie weit ein Lauf geht: nur die Handlung (zum Prüfen und Umschreiben), bis zur fertigen Planung (Figuren, Kapitelpläne, Beats) oder bis zum fertigen Buch. */
 enum class BookStop { PLOT, PLAN, END }
@@ -140,11 +146,13 @@ class BookViewModel(app: Application) : AndroidViewModel(app) {
     fun open(id: String) {
         project = store.load(id)
         error = ""
+        note = ""
     }
 
     fun close() {
         if (running) return
         project = null
+        note = ""
         refresh()
     }
 
@@ -152,6 +160,7 @@ class BookViewModel(app: Application) : AndroidViewModel(app) {
         if (running && project?.id == id) return
         store.delete(id)
         if (project?.id == id) project = null
+        note = ""
         refresh()
     }
 
@@ -288,6 +297,72 @@ class BookViewModel(app: Application) : AndroidViewModel(app) {
 
     fun docx(includePlan: Boolean): ByteArray = project?.let { BookExport.docx(it, includePlan) } ?: ByteArray(0)
 
+    // --- Projektdatei -------------------------------------------------------------------------------------
+
+    /** Ergebnis von Sichern/Laden, für die Liste und die Buchansicht; [noteIsError] färbt es rot. */
+    var note by mutableStateOf("")
+        private set
+    var noteIsError by mutableStateOf(false)
+        private set
+
+    private fun say(text: String, isError: Boolean = false) {
+        note = text
+        noteIsError = isError
+        Toast.makeText(appContext, text, Toast.LENGTH_LONG).show() // in einer langen Liste steht der Hinweis oft außerhalb des Bildes
+    }
+
+    fun projectFileName(id: String): String = "$id.${BookFile.EXTENSION}"
+
+    /** Schreibt das gespeicherte Projekt [id] nach [uri]; während eines Laufs den Stand nach dem letzten fertigen Schritt. */
+    fun saveProject(id: String, uri: Uri) {
+        viewModelScope.launch {
+            runCatching {
+                withContext(Dispatchers.IO) {
+                    val p = store.load(id) ?: throw IOException(tNow("The project no longer exists.", "Das Projekt gibt es nicht mehr."))
+                    // "wt": ohne Kürzen bliebe beim Überschreiben einer längeren Datei deren Ende stehen, und die Sicherung wäre unlesbar
+                    (appContext.contentResolver.openOutputStream(uri, "wt") ?: throw IOException(tNow("The file cannot be opened.", "Die Datei lässt sich nicht öffnen.")))
+                        .use { it.write(BookFile.encode(p).toByteArray(Charsets.UTF_8)) }
+                    p.displayTitle
+                }
+            }.onSuccess { say(tNow("Project “$it” saved.", "Projekt „$it“ gesichert.")) }
+                .onFailure { say(tNow("Saving failed: ${it.message}", "Sichern fehlgeschlagen: ${it.message}"), true) }
+        }
+    }
+
+    /** Lädt eine Projektdatei als neuen Eintrag und öffnet ihn. */
+    fun loadProject(uri: Uri) {
+        viewModelScope.launch {
+            runCatching {
+                withContext(Dispatchers.IO) {
+                    val input = appContext.contentResolver.openInputStream(uri) ?: throw IOException(tNow("The file cannot be opened.", "Die Datei lässt sich nicht öffnen."))
+                    store.import(BookFile.decode(input.use(::readLimited)), System.currentTimeMillis())
+                }
+            }.onSuccess { p ->
+                refresh()
+                if (!running) open(p.id)
+                say(tNow("Project “${p.displayTitle}” loaded.", "Projekt „${p.displayTitle}“ geladen."))
+            }.onFailure {
+                say(when {
+                    it !is BookFileException -> tNow("Loading failed: ${it.message}", "Laden fehlgeschlagen: ${it.message}")
+                    it.newer -> tNow("This project was saved by a newer version of the app. Please update the app.", "Dieses Projekt wurde mit einer neueren Version der App gesichert. Bitte die App aktualisieren.")
+                    else -> tNow("This is not a saved book project (*.${BookFile.EXTENSION}).", "Das ist kein gesichertes Buchprojekt (*.${BookFile.EXTENSION}).")
+                }, true)
+            }
+        }
+    }
+
+    /** Wer versehentlich ein Video wählt, soll eine Meldung bekommen und keinen Absturz. */
+    private fun readLimited(input: java.io.InputStream): String {
+        val out = ByteArrayOutputStream()
+        val buffer = ByteArray(64 * 1024)
+        while (true) {
+            val n = input.read(buffer)
+            if (n < 0) return out.toString("UTF-8")
+            out.write(buffer, 0, n)
+            if (out.size() > MAX_PROJECT_BYTES) throw BookFileException(newer = false)
+        }
+    }
+
     fun fileName(extension: String): String = (project?.id ?: "buch") + "." + extension
 
     override fun onCleared() {
@@ -297,5 +372,6 @@ class BookViewModel(app: Application) : AndroidViewModel(app) {
 
     companion object {
         private const val MAX_RETRIES = 2
+        private const val MAX_PROJECT_BYTES = 20 * 1024 * 1024
     }
 }

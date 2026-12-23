@@ -124,6 +124,33 @@ class BookTest {
     }
 
     @Test
+    fun aProjectFileBringsEverythingBackAsAnEntryOfItsOwn() = runBlocking {
+        val w = writer(ScriptedBackend())
+        val world = WorldUse("Horror", WorldPresets.horror(true).first, listOf(PatternUse(WorldPresets.horror(true).second.single(), 1, 2)))
+        var p = project(chapters = 2, words = 1100)
+        repeat(8) { p = w.run(p, p.nextStep())!! }
+        p = p.copy(brief = p.brief.copy(world = world, figures = listOf(BookFigure("mia", "Mia", "Neugierig."))))
+        val store = BookStore(kotlin.io.path.createTempDirectory("books").toFile())
+        store.save(p)
+        val read = BookFile.decode("\uFEFF" + BookFile.encode(p))
+        assertEquals(p, read)
+        val again = store.import(read, 99)
+        assertEquals("buch-2", again.id)
+        assertEquals(p, store.load("buch")) // das vorhandene bleibt, wie es war
+        assertEquals(p.copy(id = "buch-2", created = 99), store.load("buch-2"))
+        assertEquals(BookStep.Part(0, 2, 2), again.nextStep()) // es geht mitten im Kapitel weiter
+        assertEquals("evil", store.import(read.copy(id = "../../evil"), 1).id)
+    }
+
+    @Test
+    fun aWrongOrNewerProjectFileIsRefused() {
+        val good = BookFile.encode(project(chapters = 2, words = 500))
+        for (bad in listOf("", "Hallo", "{}", "[]", """{"id": "x", "title": "y"}""", good.take(good.length / 2), """{"format": "aichatmcp-book", "version": 1}"""))
+            assertEquals(false, assertFailsWith<BookFileException> { BookFile.decode(bad) }.newer, bad.take(40))
+        assertTrue(assertFailsWith<BookFileException> { BookFile.decode("""{"format": "aichatmcp-book", "version": 2, "project": "anders"}""") }.newer)
+    }
+
+    @Test
     fun aRepeatedChapterPlanIsRejectedAndTheThirdAttemptAcceptsIt() = runBlocking {
         val w = writer(ScriptedBackend(repeatPlans = true))
         var p = project(chapters = 2, words = 500)

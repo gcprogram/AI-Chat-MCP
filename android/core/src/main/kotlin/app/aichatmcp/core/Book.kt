@@ -141,6 +141,9 @@ class BookStore(private val dir: File) {
         }
     }
 
+    /** Nimmt ein Projekt aus einer Datei als eigenen Eintrag auf, ganz oben in der Liste; ein vorhandenes wird nie überschrieben. */
+    fun import(p: BookProject, now: Long): BookProject = p.copy(id = newId(p.id), created = now).also(::save)
+
     fun delete(id: String) {
         File(dir, File(id).name + ".json").delete()
     }
@@ -151,6 +154,33 @@ class BookStore(private val dir: File) {
         var n = 2
         while (File(dir, "$id.json").exists()) id = "$base-${n++}"
         return id
+    }
+}
+
+/** [newer]: Die Datei stammt aus einer neueren App; sonst ist es keine Projektdatei. */
+class BookFileException(val newer: Boolean) : Exception(if (newer) "newer version" else "not a book project")
+
+/** Ein ganzes Projekt als eine Datei (Sicherung, Umzug auf ein anderes Gerät): Handlung, Figuren, Plan, Welt und Kapitel, zum Weiterschreiben. Formatänderung = [VERSION] erhöhen. */
+object BookFile {
+    const val EXTENSION = "aibook.json"
+    const val VERSION = 1
+    private const val FORMAT = "aichatmcp-book"
+
+    @Serializable
+    private data class Envelope(val format: String = "", val version: Int = 0, val project: BookProject? = null)
+
+    /** Nur der Kopf: Eine neuere Fassung muss erkennbar sein, auch wenn ihr Inhalt hier nicht mehr lesbar ist. */
+    @Serializable
+    private data class Head(val format: String = "", val version: Int = 0)
+
+    fun encode(p: BookProject): String = AppJson.encodeToString(Envelope.serializer(), Envelope(FORMAT, VERSION, p))
+
+    fun decode(text: String): BookProject {
+        val json = text.trimStart('\uFEFF')
+        val head = runCatching { AppJson.decodeFromString(Head.serializer(), json) }.getOrNull()
+        if (head?.format != FORMAT) throw BookFileException(newer = false)
+        if (head.version > VERSION) throw BookFileException(newer = true)
+        return runCatching { AppJson.decodeFromString(Envelope.serializer(), json).project }.getOrNull() ?: throw BookFileException(newer = false)
     }
 }
 

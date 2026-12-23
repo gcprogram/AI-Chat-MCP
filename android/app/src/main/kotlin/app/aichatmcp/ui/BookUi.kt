@@ -1,6 +1,10 @@
+@file:OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+
 package app.aichatmcp.ui
 
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -18,10 +22,12 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.LinearProgressIndicator
@@ -35,6 +41,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -59,6 +66,22 @@ fun BookScreen(vm: BookViewModel, chat: app.aichatmcp.ChatViewModel, onBack: () 
         onDispose { view.keepScreenOn = false }
     }
     if (project == null) BookList(vm, chat, onBack, onOpenStory, onOpenWorlds) else BookView(vm, project, onBack = { vm.close() }, onSave = onSave)
+}
+
+/** Fragt nach dem Speicherort und sichert dann das Projekt mit der übergebenen Kennung. Sie übersteht auch einen Neustart der App hinter dem Dateidialog. */
+@Composable
+private fun projectSaver(vm: BookViewModel): (String) -> Unit {
+    var id by rememberSaveable { mutableStateOf("") }
+    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri -> uri?.let { vm.saveProject(id, it) } }
+    return { chosen -> id = chosen; launcher.launch(vm.projectFileName(chosen)) }
+}
+
+/** Unterscheidet gleichnamige Projekte, z. B. nach dem Laden einer Sicherung. */
+private fun twinTag(vm: BookViewModel, p: BookProject) = if (vm.projects.count { it.displayTitle == p.displayTitle } > 1) " · ${p.id}" else ""
+
+@Composable
+private fun ProjectNote(vm: BookViewModel) {
+    if (vm.note.isNotEmpty()) Text(vm.note, style = MaterialTheme.typography.bodySmall, color = if (vm.noteIsError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary)
 }
 
 /** Eine Schreibsprache: Anzeigename, Name im Prompt (die Anweisungen an das Modell sind englisch, nur Deutsch hat deutsche) und Aurelias Begrüßung in dieser Sprache. */
@@ -145,21 +168,42 @@ private fun BookList(vm: BookViewModel, chat: app.aichatmcp.ChatViewModel, onBac
                 "Gib ein Thema und Rahmenbedingungen vor. Das Modell schreibt zuerst die Handlung, dann die Figuren mit ihrem Hintergrund, dann einen kurzen Plan für jedes Kapitel und erst danach die Kapitel. Jede Stufe kannst du prüfen und ändern. Das Schreiben ist auf dem Handy langsam (ein Kapitel braucht einige Minuten); es läuft im Hintergrund weiter, und du kannst jederzeit anhalten und später fortsetzen."),
             style = MaterialTheme.typography.bodySmall,
         )
+        ProjectNote(vm)
+        val saveProject = projectSaver(vm)
+        val pickProject = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> uri?.let(vm::loadProject) }
+        var delete by remember { mutableStateOf<BookProject?>(null) }
         vm.projects.forEach { p ->
             val (done, total) = p.progress()
+            val tag = twinTag(vm, p)
             Card(Modifier.fillMaxWidth()) {
-                Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text(p.displayTitle, style = MaterialTheme.typography.titleSmall)
-                        Text(
-                            if (p.finished) t("finished", "fertig") else t("step $done of $total", "Schritt $done von $total"),
-                            style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.outline,
-                        )
+                Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(p.displayTitle, style = MaterialTheme.typography.titleSmall)
+                    Text(
+                        (if (p.finished) tNow("finished", "fertig") else tNow("step $done of $total", "Schritt $done von $total")) + tag,
+                        style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.outline,
+                    )
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        IconButtonOutlined("📖", t("Open", "Öffnen"), { vm.open(p.id) })
+                        IconButtonOutlined("💾", t("Save…", "Sichern…"), { saveProject(p.id) })
+                        IconButtonOutlined("🗑️", t("Delete", "Löschen"), { delete = p })
                     }
-                    OutlinedButton(onClick = { vm.open(p.id) }) { Text(t("Open", "Öffnen")) }
-                    TextButton(onClick = { vm.delete(p.id) }) { Text(t("Delete", "Löschen")) }
                 }
             }
+        }
+        IconButtonOutlined("📂", t("Load project…", "Projekt laden…"), { pickProject.launch(arrayOf("*/*")) })
+        delete?.let { p ->
+            val (done, total) = p.progress()
+            val tag = twinTag(vm, p)
+            AlertDialog(
+                onDismissRequest = { delete = null },
+                title = { Text(t("Delete this book project?", "Dieses Buchprojekt löschen?")) },
+                text = {
+                    Text(tNow("“${p.displayTitle}” (step $done of $total$tag) is deleted for good, with plot, characters, plan and all chapters. Files you have saved stay.",
+                        "„${p.displayTitle}“ (Schritt $done von $total$tag) wird endgültig gelöscht, mit Handlung, Figuren, Plan und allen Kapiteln. Schon gesicherte Dateien bleiben."))
+                },
+                confirmButton = { TextButton(onClick = { vm.delete(p.id); delete = null }) { Text(t("Delete", "Löschen")) } },
+                dismissButton = { TextButton(onClick = { delete = null }) { Text(t("Cancel", "Abbrechen")) } },
+            )
         }
         ModelChoices(vm)
         if (!creating) OutlinedButton(onClick = { creating = true }) { Text(t("New book…", "Neues Buch…")) }
@@ -230,6 +274,7 @@ private fun BookView(vm: BookViewModel, project: BookProject, onBack: () -> Unit
     val (done, total) = project.progress()
     val chaptersExist = project.chapters.isNotEmpty()
     var includePlan by remember { mutableStateOf(false) }
+    val saveProject = projectSaver(vm)
     ScreenFrame(project.displayTitle, onBack) {
         LinearProgressIndicator(progress = { if (total == 0) 0f else done.toFloat() / total }, modifier = Modifier.fillMaxWidth())
         if (project.authors.isNotEmpty()) Text(app.aichatmcp.core.BookExport.authorLine(project), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.outline)
@@ -306,13 +351,18 @@ private fun BookView(vm: BookViewModel, project: BookProject, onBack: () -> Unit
             }
         }
 
+        SectionTitle(t("Save", "Speichern"))
+        ProjectNote(vm)
+        IconButtonOutlined("💾", t("Save project…", "Projekt sichern…"), { saveProject(project.id) })
+        Text(t("The whole project as a file, to continue writing later or on another device. In the app itself every change is saved automatically.",
+            "Das ganze Projekt als Datei, zum Weiterschreiben, später oder auf einem anderen Gerät. In der App selbst wird jede Änderung automatisch gespeichert."),
+            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.outline)
         if (project.chapters.any { it.text.isNotBlank() }) {
-            SectionTitle(t("Save", "Speichern"))
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text(t("Include plot, characters and chapter plan", "Mit Handlung, Figuren und Kapitelplan"), modifier = Modifier.weight(1f))
                 Switch(checked = includePlan, onCheckedChange = { includePlan = it })
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedButton(onClick = { onSave("md", includePlan) }) { Text(t("Save as Markdown…", "Als Markdown speichern…")) }
                 OutlinedButton(onClick = { onSave("docx", includePlan) }) { Text(t("Save as DOCX…", "Als DOCX speichern…")) }
             }
