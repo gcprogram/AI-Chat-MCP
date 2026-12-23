@@ -24,6 +24,25 @@ class RandomLiveTest {
             client.streamChat(model, prompt, temperature, max).collect { e -> if (e is StreamEvent.Content) splitter.feed(e.text).filter { !it.reasoning }.forEach { text.append(it.text) } }
             text.toString()
         }
+        // NUDGE_LIVE_COMPANIONS = Dateien (mit | getrennt): nur die Reaktion auf Alleinsein proben, drei Stufen und die Rückkehr des Nutzers
+        System.getenv("NUDGE_LIVE_COMPANIONS")?.takeIf { it.isNotBlank() }?.let { files ->
+            for (file in files.split('|')) {
+                val p = Persona.fromJson(File(file).readText())
+                val session = ChatSession(Config(userName = "Tom"), p)
+                session.addAssistant(p.fill(p.greeting, "Tom"))
+                session.addUser(if (p.isGerman()) "Schön, wieder mit dir zu reden. Du hast mir gestern echt geholfen. Ich habe morgen ein Vorstellungsgespräch und bin nervös." else "Good to talk to you again. You really helped me yesterday. I have a job interview tomorrow and I am nervous.")
+                session.addAssistant(ask(session.requestMessages(), 200, 0.8))
+                out.appendText("\n=== ${p.name}\nAntwort: ${session.history.last().content}\n")
+                for (attempt in 1..3) {
+                    val text = Nudge.clean(ask(Nudge.prompt(p, session.history, "Tom", attempt, attempt * 24), Nudge.MAX_TOKENS, 0.9), p, "Tom")
+                    out.appendText("Nudge $attempt: $text\n")
+                    session.addNudge(text)
+                }
+                session.addUser(if (p.isGerman()) "Hey, da bin ich wieder. Was gibt's Neues?" else "Hey, I'm back. What's new?")
+                out.appendText("Rückkehr: ${ask(session.requestMessages(), 250, 0.8)}\n")
+            }
+            return
+        }
         for (w in listOf(RandomWishes("pensionierte Kommissarin, trinkt zu viel Kaffee", "", "real"), RandomWishes("mutige Diebin, Höhenangst", "", "fantasy"), RandomWishes(gender = "male", world = "real"))) {
             val start = System.currentTimeMillis()
             val dice = RandomCharacter.roll(w)

@@ -106,6 +106,10 @@ class ChatSession(var config: Config, var persona: Persona, var registry: ToolRe
                 if (m.role == "user") m = m.copy(content = shown.joinToString("\n") + "\n\n" + m.content)
                 shown.clear()
             }
+            if (original.role == "user" && !original.isTool) {
+                val inVain = history.subList(0, i).takeLastWhile { it.kind == NUDGE }.size
+                if (inVain > 0) m = m.copy(content = Nudge.returnNote(inVain, config.userName, persona.isGerman()) + "\n\n" + m.content)
+            }
             // Hat sich der Companion von selbst gemeldet, folgen mehrere Antworten aufeinander: viele Vorlagen verlangen abwechselnde Rollen
             val last = wire.lastOrNull()
             if (last != null && m.role == "assistant" && last.role == "assistant") wire[wire.size - 1] = last.copy(content = last.content + "\n\n" + m.content) else wire += m

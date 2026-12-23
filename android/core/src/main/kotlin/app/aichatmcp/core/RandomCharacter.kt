@@ -106,7 +106,7 @@ object RandomCharacter {
             append("NAME:\n(first and last name or byname)\n")
             append("GENDER:\n(one word in English: female, male or non-binary)\n")
             append("DESCRIPTION:\n(120 to 180 words in third person: appearance, occupation, background story, secret, goal)\n")
-            append("PERSONALITY:\n(30 to 50 words: character, contradictions, habit, way of speaking)\n")
+            append("PERSONALITY:\n(50 to 80 words: character, contradictions, habit, way of speaking, and how the character reacts when somebody leaves them alone or ignores them)\n")
             append("SCENARIO:\n(1 to 2 sentences: how {{user}} and {{char}} meet right now)\n")
             append("GREETING:\n(the first message of {{char}} to {{user}}, 2 to 4 sentences, in the character's voice, ending with something to react to)\n")
             append("EXAMPLES:\n(2 short exchanges, each line starting with \"{{user}}:\" or \"{{char}}:\")\n\n")

@@ -155,7 +155,8 @@ def card_to_persona(data: dict, avatar_data: str = "", language: str = "Deutsch"
         name=data["name"], description=data["description"], personality=data["personality"], scenario=data["scenario"],
         greeting=data["first_mes"], examples=data["mes_example"], rules=rules,
         language=str(own.get("language") or language), avatar_data=avatar_data or _text(own.get("avatar_data")), card=extras,
-        voice=_text(own.get("voice")), gender=_text(own.get("gender")) if own.get("gender") in ("female", "male") else "")
+        voice=_text(own.get("voice")), voice_male=_text(own.get("voice_male")), voice_female=_text(own.get("voice_female")),
+        gender=_text(own.get("gender")) if own.get("gender") in ("female", "male") else "")
 
 
 def _strings(value) -> list[str]:
@@ -182,7 +183,7 @@ def card_extras(data: dict) -> dict:
 def _own_fields(persona: Persona, with_avatar: bool) -> dict:
     """Die Felder, die nur diese App kennt; leere fehlen, damit die Karte lesbar bleibt."""
     fields = {"rules": list(persona.rules), "language": persona.language}
-    for key in ("voice", "gender", "tools", "approved_tools", "tool_choices"):
+    for key in ("voice", "voice_male", "voice_female", "gender", "tools", "approved_tools", "tool_choices"):
         if getattr(persona, key):
             fields[key] = getattr(persona, key)
     if persona.tool_mode != "marker":

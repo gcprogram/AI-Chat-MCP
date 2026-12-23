@@ -7,10 +7,28 @@ from dataclasses import replace
 from typing import Any
 
 from .config import Config
-from .context import CHAT, TOOL_ERROR, TOOL_RESULT, TOOL_SHOWN, ContextManager, Message
+from .context import CHAT, NUDGE, TOOL_ERROR, TOOL_RESULT, TOOL_SHOWN, ContextManager, Message
 from .persona import Persona
 from .reply import HISTORY_REPLIES
 from .tools import ToolRegistry, find_call, is_retryable_error, normalize_name, question_text, result_message
+
+MAX_NUDGES = 3
+
+
+def return_note(count: int, user_name: str, german: bool) -> str:
+    """Der Nutzer schreibt wieder, nachdem der Companion sich am Handy vergeblich gemeldet hat („Nudge me“, Gegenstück: Nudge.returnNote)."""
+    if german:
+        times = "einmal" if count == 1 else f"{count}-mal"
+        end = (f": Was du darin entschieden hast, gilt; {user_name} muss dich erst zurückgewinnen, das geht nicht mit einem Satz"
+               if count >= MAX_NUDGES else "")
+        return (f"[{user_name} meldet sich erst jetzt wieder; du hast {times} vergeblich geschrieben. Reagiere zuerst darauf, "
+                f"so wie du dich in deiner letzten Nachricht gefühlt hast{end}.]")
+    times = "once" if count == 1 else f"{count} times"
+    end = (f": what you decided there still stands; {user_name} has to win you back, and one sentence is not enough"
+           if count >= MAX_NUDGES else "")
+    return (f"[{user_name} is only writing again now; you wrote {times} in vain. React to that first, "
+            f"the way you felt in your last message{end}.]")
+
 
 OLD_RESULT_CHARS = 300  # Werkzeugergebnisse früherer Runden werden gekürzt gesendet (kleiner Kontext)
 
@@ -125,8 +143,16 @@ class ChatSession:
                 if m.role == "user":
                     m = replace(m, content="\n".join(shown) + "\n\n" + m.content)
                 shown = []
-            wire.append(m)
+            wire.append(self._with_return_note(i, m))
         return wire
+
+    def _with_return_note(self, i: int, m: Message) -> Message:
+        original, count = self.history[i], 0
+        if original.role != "user" or original.is_tool:
+            return m
+        while i - count > 0 and self.history[i - count - 1].kind == NUDGE:
+            count += 1
+        return replace(m, content=return_note(count, self.config.user_name, self.persona._german()) + "\n\n" + m.content) if count else m
 
     def _wire_native(self, kept: list[Message]) -> list[dict[str, Any]]:
         """Verlauf für natives Tool-Calling: Aufruf-Marker der Assistent-Nachrichten werden zu 'tool_calls',
@@ -164,7 +190,8 @@ class ChatSession:
         budget = self.config.context_tokens - self.config.max_reply_tokens
         system = self.system_prompt
         if self.native:  # die Werkzeugbeschreibungen setzt der Server in den Prompt: Platz dafür einrechnen
-            kept, self.dropped = self.context.fit(system + self._tools_text(), self.history, budget)
+            history = [self._with_return_note(i, m) for i, m in enumerate(self.history)]
+            kept, self.dropped = self.context.fit(system + self._tools_text(), history, budget)
             return [{"role": "system", "content": system}] + self._merge_assistant(self._wire_native(kept))
         kept, self.dropped = self.context.fit(system, self._wire_history(), budget)
         return [{"role": "system", "content": system}] + self._merge_assistant([{"role": m.role, "content": m.content} for m in kept])

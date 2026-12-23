@@ -126,7 +126,7 @@ class MappingTest(unittest.TestCase):
         self.assertEqual(persona.card, back.card)  # eigener Erweiterungsblock wird beim Import wieder entfernt
 
     def test_own_block_keeps_everything_but_tools_only_on_request(self):
-        full = Persona(name="Mia", description="d", greeting="g", rules=["r"], voice="v1", gender="female", tools=["clock", "mail"],
+        full = Persona(name="Mia", description="d", greeting="g", rules=["r"], voice="v1", voice_male="m", voice_female="f", gender="female", tools=["clock", "mail"],
                        approved_tools=["clock"], tool_choices={"keys": ["OK"]}, tool_mode="native", daily_update=True, nudge_hours=48,
                        avatar_data="QUJD")
         text = card_file_text(full)

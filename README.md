@@ -69,6 +69,7 @@ Windows-Konto gebunden; App: Android Keystore). Er wird nur an `api.chub.ai` ges
 von SillyTavern/Chub (V2 und V3) und dieselbe Karte als lesbaren Text (**`.aichar`**, JSON; für SillyTavern in `.json` umbenennen). Was nur diese App
 kennt (Regeln, Sprache, Stimme, Geschlecht, Werkzeuge samt Freigaben, Tagesupdate, „Nudge me“), steht unter `extensions.ai_chat_mcp`: andere Programme
 beachten es nicht, beim erneuten Import kommt es zurück. Die Namen der Werkzeuge sind dort lesbar; vor dem Hochladen einer Karte daran denken.
+Die ausgearbeiteten Companions liegen als solche Karten in `companions/karten/`; `python tools/export_cards.py` schreibt sie neu.
 **Nur das Bild** (App) speichert `<Name>_nochar.png` ohne Figur.
 Der Editor zeigt die geschätzte Länge der Figur. Braucht sie mehr als ein Fünftel des Kontexts, bietet der Import an, sie zu kürzen;
 **Kürzen (KI)** und **Verbessern (KI)** lassen das eingestellte Chat-Modell die Figur für kleine Modelle umschreiben
@@ -79,7 +80,9 @@ Der Editor zeigt die geschätzte Länge der Figur. Braucht sie mehr als ein Fün
 **Companions → Erstellen → Zufalls-Charakter**: Das Modell erfindet eine Figur mit Name, Vorgeschichte, Wesen und Begrüßung. Eigenschaften, Geschlecht und
 Welt (real/Fantasie) lassen sich vorgeben oder leer lassen; angelegt wird sie erst nach der Vorschau.
 **Nudge me** (im Formular eines Companions): Schreibst du nach begonnenem Gespräch eine gewählte Zahl von Stunden oder Tagen nicht, meldet sich der Companion
-mit einer Benachrichtigung. Nach drei Versuchen hört er auf, bis du wieder schreibst; zwischen 22 und 8 Uhr kommt nichts. Den Text schreibt das
+mit einer Benachrichtigung. Er fühlt sich alleingelassen, und das steigert sich: erst zaghaft, dann deutlich getroffen, beim dritten Mal bricht es heraus.
+Ob er fleht, wütend wird, sich kalt abwendet oder die Beziehung beendet, folgt aus seinem Wesen; im Feld **Wesen** lässt es sich beschreiben. Danach schweigt er,
+bis du wieder schreibst, und dann erinnert er sich daran. Zwischen 22 und 8 Uhr kommt nichts. Den Text schreibt das
 Server-Modell; ohne Verbindung oder mit einem Modell auf dem Handy kommt ein vorbereiteter Satz.
 
 ## Wiederholungen bei kleinen Modellen

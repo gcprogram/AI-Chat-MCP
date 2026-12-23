@@ -140,7 +140,7 @@ object Nudges {
         val attempt = state.count + 1
         val silent = (attempt * persona.nudgeHours).coerceAtLeast(1)
         val fromModel = withTimeoutOrNull(MODEL_TIMEOUT_MS) { ask(config, persona, history, attempt, silent) }.orEmpty()
-        val text = fromModel.ifEmpty { Nudge.fallback(persona, config.userName, attempt, state.since) }
+        val text = fromModel.ifEmpty { Nudge.fallback(persona, config.userName, attempt, id.hashCode().toLong()) }
         // Inzwischen kann der Nutzer geschrieben haben: dann nicht mehr dazwischenreden
         if (load(context).states[id] != state) return
         change(context) { it.nudged(id, text, System.currentTimeMillis()) }

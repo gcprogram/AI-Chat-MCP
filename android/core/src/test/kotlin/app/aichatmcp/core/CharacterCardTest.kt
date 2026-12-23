@@ -211,7 +211,7 @@ class CharacterCardTest {
 
     private val full = Persona(
         name = "Nyx", description = "Eine Hackerin.", personality = "wach", scenario = "Nacht", greeting = "Hi {{user}}", examples = "{{user}}: a", language = "Deutsch",
-        rules = listOf("Kurz bleiben."), voice = "piper:kerstin", gender = "female", tools = listOf("time", "use"), approvedTools = listOf("time"),
+        rules = listOf("Kurz bleiben."), voice = "piper:kerstin", voiceMale = "piper:m", voiceFemale = "piper:f", gender = "female", tools = listOf("time", "use"), approvedTools = listOf("time"),
         toolChoices = mapOf("use" to listOf("P1", "off")), toolMode = TOOL_MODE_NATIVE, dailyUpdate = true, nudgeHours = 48, avatarData = "QUJD",
         card = JsonObject(mapOf("creator" to JsonPrimitive("x"), "extensions" to JsonObject(mapOf("depth_prompt" to JsonPrimitive("y"))))),
     )

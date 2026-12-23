@@ -4,9 +4,10 @@ import unittest
 from pathlib import Path
 
 from chat_app.chatlog import load_chat, save_json
+from chat_app.config import Config
 from chat_app.context import NUDGE, Message
 from chat_app.persona import Persona, load_persona, save_persona
-from chat_app.session import ChatSession
+from chat_app.session import ChatSession, return_note
 
 
 class NudgeTest(unittest.TestCase):
@@ -23,6 +24,18 @@ class NudgeTest(unittest.TestCase):
                 {"role": "assistant", "content": "", "tool_calls": [1]}, {"role": "user", "content": "d"}]
         merged = ChatSession._merge_assistant(wire)
         self.assertEqual(["a", "b\n\nc", "", "d"], [m["content"] for m in merged])
+
+    def test_model_learns_that_it_wrote_in_vain(self):
+        session = ChatSession(Config(user_name="Tom"), Persona(name="Mia"))
+        session.history = [Message("user", "Hi"), Message("assistant", "Hallo"), Message("assistant", "Noch da?", NUDGE),
+                           Message("assistant", "Leb wohl.", NUDGE), Message("user", "Ja!")]
+        last = session.request_messages()[-1]["content"]
+        self.assertIn("2-mal vergeblich", last)
+        self.assertTrue(last.endswith("\n\nJa!"))
+        session.history += [Message("assistant", "Endlich."), Message("user", "Tut mir leid.")]
+        self.assertEqual("Tut mir leid.", session.request_messages()[-1]["content"])
+        self.assertIn("zurückgewinnen", return_note(3, "Tom", True))
+        self.assertIn("win you back", return_note(3, "Tom", False))
 
     def test_persona_file_only_mentions_it_when_used(self):
         with tempfile.TemporaryDirectory() as tmp:

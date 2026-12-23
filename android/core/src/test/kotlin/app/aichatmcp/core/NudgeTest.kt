@@ -70,9 +70,15 @@ class NudgeTest {
         assertTrue("Mia Berg" in first[0].content && "Tom" in first[0].content && "{{" !in first[0].content)
         assertTrue("Tom: Ich habe morgen Prüfung." in first[1].content && "2 Tagen" in first[1].content)
         assertFalse("geheim" in first[1].content)
-        assertTrue("letzte Nachricht" in Nudge.prompt(mia, history, "Tom", 3, 5)[1].content)
+        // Die Gefühle steigen an, das Wesen bestimmt die Art, und eine Grenze gilt immer
+        val stages = (1..3).map { Nudge.prompt(mia, history, "Tom", it, 5)[1].content }
+        assertTrue("schwach" in stages[0] && "deutlich" in stages[1] && "am stärksten" in stages[2] && "Beziehung beenden" in stages[2])
+        assertTrue("wiederhole nichts" !in stages[0] && "wiederhole nichts" in stages[1])
+        assertTrue(stages.all { "Drohe nie" in it && "Sprich nie von Chat" in it })
+        val long = mia.copy(description = "Du bist {{char}}. " + "Fluss ".repeat(600), personality = "Alleingelassen wirst du still.")
+        assertTrue("Alleingelassen wirst du still." in Nudge.prompt(long, history, "Tom", 1, 5)[0].content)
         val english = Nudge.prompt(mia.copy(language = "English"), history, "Tom", 2, 1)
-        assertTrue("an hour" in english[1].content && "already wrote once" in english[1].content)
+        assertTrue("an hour" in english[1].content && "first message was left unanswered" in english[1].content)
         assertEquals(listOf("system", "user"), english.map { it.role })
     }
 
@@ -82,7 +88,7 @@ class NudgeTest {
         assertEquals("Hallo Tom!", Nudge.clean("Hallo Tom!\nTom: Hi\nMia: …", mia, "Tom"))
         assertEquals("Bis bald.", Nudge.clean("Bis bald. [[mcp:todo-add|x", mia, "Tom"))
         assertEquals("", Nudge.clean(" … ", mia, "Tom"))
-        assertTrue(Nudge.clean("Das ist ein Satz mit etwas Inhalt darin. ".repeat(40), mia, "Tom").let { it.length <= 500 && it.endsWith(".") })
+        assertTrue(Nudge.clean("Das ist ein Satz mit etwas Inhalt darin. ".repeat(60), mia, "Tom").let { it.length <= 1200 && it.endsWith(".") })
     }
 
     @Test
@@ -90,7 +96,9 @@ class NudgeTest {
         for (p in listOf(mia, mia.copy(language = "English"))) for (attempt in 1..3) for (seed in -3L..5L) {
             val text = Nudge.fallback(p, "Tom", attempt, seed)
             assertTrue("Tom" in text && "{{" !in text, text)
+            assertFalse(Regex("\\b(du|dir|dich|Sie|Ihnen|Ihr)\\b").containsMatchIn(text), text)
         }
+        assertTrue((0L..2L).all { s -> (1..3).map { Nudge.fallback(mia, "Tom", it, s).length }.let { it == it.sorted() } })
     }
 
     @Test
@@ -103,5 +111,11 @@ class NudgeTest {
         assertEquals(session.history.toList(), loaded)
         session.addUser("Ja!")
         assertEquals(listOf("user", "assistant", "user"), session.wireHistory().map { it.role })
+        // Das Modell erfährt, dass es vergeblich geschrieben hat; im Verlauf steht nur die Nachricht selbst
+        assertTrue(session.wireHistory().last().content.let { "2-mal vergeblich" in it && it.endsWith("\n\nJa!") })
+        assertEquals("Ja!", session.history.last().content)
+        session.addAssistant("Endlich."); session.addUser("Tut mir leid.")
+        assertEquals("Tut mir leid.", session.wireHistory().last().content)
+        assertTrue("zurückgewinnen" in Nudge.returnNote(3, "Tom", true) && "zurückgewinnen" !in Nudge.returnNote(1, "Tom", true))
     }
 }

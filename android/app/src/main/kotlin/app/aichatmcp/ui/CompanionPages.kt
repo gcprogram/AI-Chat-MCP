@@ -275,8 +275,8 @@ fun NudgeSetting(hours: Int, onChange: (Int) -> Unit, onRequestNotifications: ()
         Column(Modifier.weight(1f).padding(end = 12.dp)) {
             Row { IconLabel("🔔", t("Nudge me", "Nudge me: meldet sich von selbst")) }
             Text(
-                t("If you do not write for a while, the companion writes first. After 3 tries it stops until you write again. Nothing arrives between 22:00 and 8:00.",
-                    "Schreibst du eine Weile nicht, meldet sich der Companion. Nach 3 Versuchen hört er auf, bis du wieder schreibst. Zwischen 22 und 8 Uhr kommt nichts."),
+                t("If you leave the companion alone, it writes first: hesitant at first, then clearly hurt, the third time with everything it feels, up to a break-up. Then it is silent until you write again. Nothing arrives between 22:00 and 8:00.",
+                    "Lässt du den Companion allein, meldet er sich: erst zaghaft, dann spürbar getroffen, beim dritten Mal mit allem, was er fühlt, bis hin zum Bruch. Danach schweigt er, bis du wieder schreibst. Zwischen 22 und 8 Uhr kommt nichts."),
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.outline,
             )
         }
@@ -290,8 +290,8 @@ fun NudgeSetting(hours: Int, onChange: (Int) -> Unit, onRequestNotifications: ()
     }
     Text(
         if (app.aichatmcp.core.Nudge.hours(number, days) == 0) t("Enter a number of at least 1, otherwise it stays off.", "Bitte mindestens 1 eintragen, sonst bleibt es aus.")
-        else t("The text comes from your server model. Without a connection, or with a model on the phone, a prepared sentence is used.",
-            "Den Text schreibt dein Server-Modell. Ohne Verbindung oder mit einem Modell auf dem Handy kommt ein vorbereiteter Satz."),
+        else t("How it reacts follows from “Personality”; you can describe it there. The text comes from your server model. Without a connection, or with a model on the phone, a prepared sentence is used.",
+            "Wie er reagiert, folgt aus „Wesen“; dort kannst du es beschreiben. Den Text schreibt dein Server-Modell. Ohne Verbindung oder mit einem Modell auf dem Handy kommt ein vorbereiteter Satz."),
         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.outline,
     )
 }

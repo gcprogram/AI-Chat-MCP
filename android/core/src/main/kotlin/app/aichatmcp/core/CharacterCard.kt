@@ -234,7 +234,8 @@ object CharacterCard {
             name = text(data["name"]), description = text(data["description"]), personality = text(data["personality"]),
             scenario = text(data["scenario"]), greeting = text(data["first_mes"]), examples = text(data["mes_example"]), rules = rules,
             language = ownLanguage.ifEmpty { language }, avatarData = avatarData.ifEmpty { text(own["avatar_data"]) }, card = JsonObject(extras), tools = emptyList(),
-            voice = text(own["voice"]), gender = text(own["gender"]).takeIf { it in setOf("female", "male") }.orEmpty(),
+            voice = text(own["voice"]), voiceMale = text(own["voice_male"]), voiceFemale = text(own["voice_female"]),
+            gender = text(own["gender"]).takeIf { it in setOf("female", "male") }.orEmpty(),
         )
     }
 
@@ -260,6 +261,8 @@ object CharacterCard {
         put("rules", list(p.rules))
         put("language", p.language)
         if (p.voice.isNotEmpty()) put("voice", p.voice)
+        if (p.voiceMale.isNotEmpty()) put("voice_male", p.voiceMale)
+        if (p.voiceFemale.isNotEmpty()) put("voice_female", p.voiceFemale)
         if (p.gender.isNotEmpty()) put("gender", p.gender)
         if (p.tools.isNotEmpty()) put("tools", list(p.tools))
         if (p.approvedTools.isNotEmpty()) put("approved_tools", list(p.approvedTools))

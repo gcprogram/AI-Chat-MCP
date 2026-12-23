@@ -119,7 +119,7 @@ Modellvergleich fuer Sekretariatsaufgaben gegen LM Studio: `set PYTHONPATH=. && 
   spec/data/first_mes/…, `.char` nie), `exportCardPng`, `optimizePersona` über `askModel`. **Ungeprüft:** echtes Modell beim Optimieren, App auf einem Gerät
   (nur kompiliert), echte Karten der Portale (Tests mit selbst gebauten PNGs).
 - **Kartenformat als Austauschformat** (23.12.2026): Export ist immer das Paar `Name.png` + `Name.aichar` (gleiche V2-Karte als eingerücktes JSON, Bild als letzter Wert),
-  dazu „Nur das Bild“ `Name_nochar.png`. Alles, was nur die App kennt, steht vollständig in `data.extensions.ai_chat_mcp` (Regeln, Sprache, Stimme, Geschlecht, `tools`,
+  dazu „Nur das Bild“ `Name_nochar.png`. Alles, was nur die App kennt, steht vollständig in `data.extensions.ai_chat_mcp` (Regeln, Sprache, Stimme, `voice_male`/`voice_female`, Geschlecht, `tools`,
   `approved_tools`, `tool_choices`, `tool_mode`, `daily_update`, `nudge_hours`; `avatar_data` nur in der `.aichar`). Es geht also nichts verloren; SillyTavern lässt fremde
   Erweiterungen stehen (geprüft mit Kartenleser und Validator eines installierten SillyTavern: PNG gültig als V3, `.aichar` als V2; Oberfläche nicht). **Sicherheit:** `toPersona`/`card_to_persona` übernimmt Werkzeuge, Tagesupdate und Nudge **nie** von selbst,
   eine fremde Karte könnte sich sonst Rechte geben: `CharacterCard.extras`/`card_extras` → Rückfrage (`ExtrasDialog`, PC `_accept_extras`), nur bei Dateien, nie bei Karten aus dem Netz.
@@ -135,11 +135,20 @@ Modellvergleich fuer Sekretariatsaufgaben gegen LM Studio: `set PYTHONPATH=. && 
   Versuch), Gemma schrieb bei irischen Namen sonst Englisch. Gemma 26B: ca. 25–50 s je Figur.
 - **Neun erfundene Companions** (23.12.2026, `companions/`: Leyla Demir, Galt Krell, Kwame Boateng, Ji-won Park, Juna die Windreiterin, Oiva Korhonen, Vrak, Tamsin O'Sullivan, Zane O'Sullivan):
   aus den Probeläufen des Zufalls-Generators, sprachlich überarbeitet und in die Du-Form gebracht; noch ohne Bild und ohne Werkzeuge.
+- **Die elf älteren Companions ausgebaut** (23.12.2026: Haruka, Jasmin, Käpt'n Brise, Mia, Nyx, Oma Gerda, Professor Quark, Rhett Noir, Selena, Thorsten, Zero): Vorgeschichte, Wesen, Ausgangslage,
+  Beispieldialoge (ca. 500–610 Token je Figur); Regeln, Werkzeuge, Freigaben, Stimmen und Bilder unverändert, Thorstens Bild jetzt eingebettet. Im Wesen steht, wie die Figur auf Alleinsein reagiert
+  („Nudge me“). Als Karten (PNG + `.aichar`) liegen sie in `companions/karten/`, geschrieben von `tools/export_cards.py [Kennung …] [--out Ordner]`. **Nach jeder Änderung an einer dieser `.char`
+  neu schreiben**, `tests/test_export_cards.py` prüft den Gleichstand.
 - **Nudge me** (`core/Nudge.kt`, `nudge/Nudges.kt`, `NudgeTest`; `Persona.nudgeHours`, 0 = aus): Zustand in `files/nudge.json` (`states`: seit wann, wie oft; `inbox`: noch nicht im Chat). Wecker
   `setAndAllowWhileIdle` (ungenau, bis etwa ¾ der Wartezeit später) → `NudgeReceiver` → `NudgeJob` (JobScheduler) → Modell mit 55 s Grenze, immer das **aktive** Modell des Servers (`ChatClient.activeModel`, damit kein
   Modellwechsel ausgelöst wird), sonst Ersatzsatz. Ruhe 22–8 Uhr, höchstens 3, danach erst wieder nach einer Nutzernachricht. Nachrichten haben `kind = nudge`, bleiben im Verlauf einzeln und
   werden nur für das Modell zusammengefasst (`wireHistory`, PC `_merge_assistant`). Nicht im Rollenspiel. **Im Emulator geprüft:** Nachtruhe, 3 Versuche, dann kein Wecker mehr, Zustellung bei beendetem
   Prozess, Antippen öffnet den Chat. **Nicht geprüft:** echtes Handy über Stunden (Doze, Akku-Regeln von OnePlus).
+  **Gefühle in drei Stufen** (Wunsch des Benutzers, ersetzt das frühere „keine Vorwürfe, kein Druck“): schwach (leises Ziehen) → deutlich (Sehnsucht, Kränkung, Ärger) → am stärksten (flehen,
+  abrechnen, sich abwenden oder die Beziehung beenden), danach Schweigen. Welches Gefühl, entscheidet das Modell aus dem Wesen (`personality`, getrennt gekürzt, damit es nicht abgeschnitten wird) und der
+  Nähe im Chat. Verboten sind nur Drohungen mit Selbstverletzung/Gewalt und Wörter wie „Chat“ oder „App“ (brachen die Illusion). Ersatzsätze: drei Arten (zaghaft, gekränkt, wütend), je Companion immer
+  dieselbe, ohne Du/Sie. Schreibt der Nutzer wieder, geht seiner Nachricht nur in der Anfrage ein Hinweis voran (`Nudge.returnNote`, PC `session.return_note`), sonst tat das Modell, als sei nichts gewesen.
+  Probe am echten Modell: `RandomLiveTest` mit `NUDGE_LIVE_COMPANIONS` (Dateien, mit `|` getrennt).
 - **Karten per Adresse** (`chat_app/card_sources.py`, Kotlin `core/CardSources.kt`, Tests `test_card_sources.py` = `CardSourcesTest`, GUI-Test
   `test_editor_imports_card_from_address`; Knopf „Von Adresse…“ im Tk-Editor und auf der Companion-Seite der App, `ChatViewModel.importPersonaUrl`):
   `resolve` erkennt Chub (`api.chub.ai/api/characters/<a>/<b>?full=true`, Felder aus `node.definition` wie SillyTavern, Bild `node.max_res_url`),
