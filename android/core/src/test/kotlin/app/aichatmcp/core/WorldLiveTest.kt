@@ -8,7 +8,7 @@ import kotlin.test.Test
 
 /**
  * Welten gegen ein echtes Modell (nur von Hand; ohne STORY_LIVE_CONFIG, siehe [StoryLiveTest], geschieht nichts). WORLD_LIVE_BOOK = Textdatei eines Buches,
- * WORLD_LIVE_TOPIC = Frage oder Thema, WORLD_LIVE_WHAT = ask, rules, allrules, pattern, subplot oder story (Komma), WORLD_LIVE_OUT = Protokoll, WORLD_LIVE_CONTEXT = Kontext.
+ * WORLD_LIVE_TOPIC = Frage oder Thema, WORLD_LIVE_WHAT = ask, take (Antwort als Regeln und Muster), rules, allrules, pattern, subplot oder story (Komma), WORLD_LIVE_OUT = Protokoll, WORLD_LIVE_CONTEXT = Kontext.
  */
 class WorldLiveTest {
     @Test
@@ -42,6 +42,12 @@ class WorldLiveTest {
                 log("\n=== $what: $topic")
                 runCatching { when (what.trim()) {
                     "ask" -> a.ask(topic, 9_000).let { log("Suchwörter: ${it?.words}\n${it?.text}"); it?.quotes?.forEach { q -> log("  <<$q>>") } }
+                    "take" -> a.ask(topic, 9_000)?.let { answer ->
+                        flush(); log("[${seconds()} s] Als Regeln")
+                        runCatching { a.rulesFrom(answer)?.forEach { log("- ${it.text}  <<${it.evidence}>>") } }.onFailure { log("FEHLER: ${it.message}") }
+                        flush(); log("[${seconds()} s] Als Muster")
+                        show(a.patternFrom(answer))
+                    }
                     "rules", "allrules" -> a.rules(if (what == "rules") topic else "", 20_000)?.forEach { log("- ${it.text}  <<${it.evidence}>>") }
                     "pattern" -> show(a.pattern(topic, 3))
                     "subplot" -> show(a.pattern(topic, 1))

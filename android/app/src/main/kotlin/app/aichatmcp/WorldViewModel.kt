@@ -168,10 +168,14 @@ class WorldViewModel(app: Application) : AndroidViewModel(app) {
         foundRules = foundRules.mapIndexed { k, r -> if (k == i) r.first to !r.second else r }
     }
 
+    fun changeRule(i: Int, text: String) {
+        foundRules = foundRules.mapIndexed { k, r -> if (k == i) r.first.copy(text = text) to r.second else r }
+    }
+
     fun discardRules() { foundRules = emptyList() }
 
     fun takeRules() {
-        val chosen = foundRules.filter { it.second }.map { it.first }
+        val chosen = foundRules.filter { it.second && it.first.text.isNotBlank() }.map { it.first.copy(text = it.first.text.trim()) }
         edit { w -> w.copy(rules = w.rules + chosen.filter { c -> w.rules.none { it.text == c.text } }) }
         foundRules = emptyList()
     }
@@ -298,7 +302,28 @@ class WorldViewModel(app: Application) : AndroidViewModel(app) {
             answer = null
             a.ask(question, depth.chars)?.let {
                 answer = it
-                tNow("Answer below. With the same question you can also look for rules or a plot pattern.", "Antwort unten. Mit derselben Frage kannst du auch Regeln oder ein Plot-Muster suchen lassen.")
+                tNow("Answer below. You can take it over as rules or as a plot pattern.", "Antwort unten. Du kannst sie als Regeln oder als Plot-Muster übernehmen.")
+            }
+        }
+    }
+
+    /** Macht aus der angezeigten Antwort Regeln. Alle sind angehakt: Der Benutzer hat die Antwort gelesen und genau sie gewählt. */
+    fun answerToRules() {
+        val a = answer ?: return
+        analyze { analyst ->
+            analyst.rulesFrom(a)?.let { found ->
+                foundRules = found.map { it to true }
+                tNow("${found.size} rules made from the answer. Check them, then take them over.", "${found.size} Regeln aus der Antwort gemacht. Prüfe sie, dann übernehmen.")
+            }
+        }
+    }
+
+    fun answerToPattern() {
+        val a = answer ?: return
+        analyze { analyst ->
+            analyst.patternFrom(a)?.let {
+                foundPattern = it
+                tNow("Pattern made from the answer. Check it, then take it over.", "Muster aus der Antwort gemacht. Prüfe es, dann übernehmen.")
             }
         }
     }

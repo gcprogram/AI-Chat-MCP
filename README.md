@@ -41,6 +41,7 @@ verbietet Protokollzeilen, Monologe und Floskeln und wird bei jeder Anfrage mitg
 - **Selbst schreiben** oder mit dem Beispiel *Geister und Horror* anfangen.
 - **Aus einem Buch lesen:** Buch hinzufügen, Frage oder Thema eintragen, dann *Frage stellen*, *Weltregeln suchen*, *Typisches Muster* (was mehrere Szenen gemeinsam haben) oder
   *Sub-Plot* (der Ablauf einer einzelnen Szene). Zitate aus dem Buch belegen die Funde; übernommen wird nur, was du bestätigst.
+  Eine Antwort lässt sich auch direkt weiterverwenden: *Als Regeln übernehmen* oder *Als Muster übernehmen* darunter antippen, prüfen, ändern, bestätigen.
 - **Anwenden:** In einer neuen Geschichte oder einem neuen Buch die Welt wählen und Muster antippen. Sie verteilen sich auf die Szenen oder Kapitel; „von“ und „bis“ lassen sich ändern.
 
 Das Buch bleibt auf dem Handy. An das gewählte Modell gehen nur die Stellen, die zur Frage passen, und beim Schreiben nur Regeln und Schritte, nie der Originaltext.

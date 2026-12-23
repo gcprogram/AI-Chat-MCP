@@ -42,6 +42,10 @@ import app.aichatmcp.core.PlotWorld
 import app.aichatmcp.core.WorldChoice
 import app.aichatmcp.core.WorldRule
 
+/** Dieselben Zeichen am Suchknopf und am Übernehmen-Knopf der Antwort. */
+private const val RULES_ICON = "📜"
+private const val PATTERN_ICON = "🧩"
+
 /** Welten und Plot-Regeln: Liste der Welten; geöffnet: Bücher befragen, Weltregeln und Plot-Muster suchen, prüfen und ändern. */
 @Composable
 fun WorldScreen(vm: WorldViewModel, onBack: () -> Unit) {
@@ -123,6 +127,10 @@ private fun WorldView(vm: WorldViewModel, w: PlotWorld) {
                 SelectionContainer { RawText(a.text, style = MaterialTheme.typography.bodyMedium) }
                 a.quotes.forEach { RawText("„$it“", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.outline) }
                 if (a.quotes.isEmpty()) RawText(tNow("No quote found in the book: please check.", "Kein Zitat im Buch gefunden: bitte prüfen."), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    IconButtonOutlined(RULES_ICON, t("Take over as rules", "Als Regeln übernehmen"), vm::answerToRules)
+                    IconButtonOutlined(PATTERN_ICON, t("Take over as pattern", "Als Muster übernehmen"), vm::answerToPattern)
+                }
             }
         }
     }
@@ -151,10 +159,10 @@ private fun BooksPart(vm: WorldViewModel, w: PlotWorld) {
     val topic = vm.topic
     TextSetting(t("Question or topic, e.g. “How does an encounter with a ghost unfold?”", "Frage oder Thema, z. B. „Wie läuft eine Begegnung mit einem Geist ab?“"), topic, { vm.topic = it }, minLines = 2, maxLines = 5)
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Button(onClick = vm::ask, enabled = topic.isNotBlank()) { Text(t("Ask", "Frage stellen")) }
-        OutlinedButton(onClick = vm::findRules) { Text(if (topic.isBlank()) t("Find world rules (whole book)", "Weltregeln suchen (ganzes Buch)") else t("Find world rules", "Weltregeln suchen")) }
-        OutlinedButton(onClick = { vm.findPattern(single = false) }, enabled = topic.isNotBlank()) { Text(t("Typical pattern (several scenes)", "Typisches Muster (mehrere Szenen)")) }
-        OutlinedButton(onClick = { vm.findPattern(single = true) }, enabled = topic.isNotBlank()) { Text(t("Sub-plot (one scene)", "Sub-Plot (eine Szene)")) }
+        Button(onClick = vm::ask, enabled = topic.isNotBlank()) { IconLabel("💬", t("Ask", "Frage stellen")) }
+        IconButtonOutlined(RULES_ICON, if (topic.isBlank()) t("Find world rules (whole book)", "Weltregeln suchen (ganzes Buch)") else t("Find world rules", "Weltregeln suchen"), vm::findRules)
+        IconButtonOutlined(PATTERN_ICON, t("Typical pattern (several scenes)", "Typisches Muster (mehrere Szenen)"), { vm.findPattern(single = false) }, enabled = topic.isNotBlank())
+        IconButtonOutlined("🎬", t("Sub-plot (one scene)", "Sub-Plot (eine Szene)"), { vm.findPattern(single = true) }, enabled = topic.isNotBlank())
     }
     Hint(t("Typical pattern: what several such scenes have in common. Sub-plot: the course of the one scene that fits best.",
         "Typisches Muster: was mehrere solche Szenen gemeinsam haben. Sub-Plot: der Ablauf der einen Szene, die am besten passt."))
@@ -180,14 +188,17 @@ private fun Evidence(quote: String) = RawText(
 
 @Composable
 private fun FoundRules(vm: WorldViewModel) {
+    var editing by remember { mutableIntStateOf(-1) }
     SectionTitle(t("Found rules", "Gefundene Regeln"))
     vm.foundRules.forEachIndexed { i, (rule, on) ->
         Row(Modifier.fillMaxWidth().clickable { vm.toggleRule(i) }, verticalAlignment = Alignment.CenterVertically) {
             Checkbox(on, { vm.toggleRule(i) })
             Column(Modifier.weight(1f)) {
-                RawText(rule.text, style = MaterialTheme.typography.bodyMedium)
+                if (editing == i) TextSetting(t("Rule", "Regel"), rule.text, { vm.changeRule(i, it) }, minLines = 2, maxLines = 6)
+                else RawText(rule.text, style = MaterialTheme.typography.bodyMedium)
                 Evidence(rule.evidence)
             }
+            TextButton(onClick = { editing = if (editing == i) -1 else i }) { RawText(if (editing == i) "✔️" else "✏️") }
         }
     }
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

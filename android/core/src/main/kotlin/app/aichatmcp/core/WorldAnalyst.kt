@@ -211,13 +211,52 @@ object WorldPrompts {
     private val NAME = Regex("(?im)^[\\s*#]*(?:muster|pattern)[\\s*]*:[\\s*]*(.+)$")
     private val TRIGGER = Regex("(?im)^[\\s*#]*(?:ausl[öÖ]ser|trigger)[\\s*]*:[\\s*]*(.+)$")
 
-    /** Das Muster; null, wenn weniger als drei Schritte lesbar sind. */
-    fun parsePattern(raw: String, notes: List<PlotStep>, topic: String): PlotPattern? {
+    /** Die Antwort mit nummerierten Zitaten: Vorlage für "Als Regeln/Muster übernehmen". Das Buch wird dafür nicht noch einmal gelesen. */
+    private fun answerText(a: BookAnswer, de: Boolean) = (if (de) "FRAGE: " else "QUESTION: ") + a.question + (if (de) "\n\nANTWORT:\n" else "\n\nANSWER:\n") + a.text +
+        (if (a.quotes.isEmpty()) "" else (if (de) "\n\nZITATE aus dem Buch:\n" else "\n\nQUOTES from the book:\n") + a.quotes.mapIndexed { i, q -> "${i + 1}. $q" }.joinToString("\n"))
+
+    fun answerToRules(a: BookAnswer, language: String): List<WireMessage> = listOf(
+        system(language),
+        WireMessage(
+            "user",
+            if (g(language)) answerText(a, true) + "\n\nMache aus der ANTWORT Regeln der erzählten Welt: je Aussage ein kurzer, für sich verständlicher Satz, der in dieser Welt immer gilt. Nenne das Wesen oder die Sache beim Namen und behalte \"nur\", \"nie\" und \"immer\" bei. " +
+                "Nichts weglassen, was die Antwort als Regel nennt, nichts dazuerfinden, keine einmaligen Ereignisse. Hinter dem Strich steht die Nummer des Zitats, das die Regel belegt, oder 0, wenn keines passt:\n" + "REGEL: Satz | 1\n".repeat(3) +
+                "Höchstens $MAX_RULES Regeln. Enthält die Antwort keine Regel, antworte nur mit: KEINE. Kein Markdown, keine Einleitung."
+            else answerText(a, false) + "\n\nTurn the ANSWER into rules of the fictional world: one short sentence per statement, understandable on its own, that always holds in this world. Name the being or thing and keep \"only\", \"never\" and \"always\". " +
+                "Leave out nothing the answer states as a rule, invent nothing, no one-time events. After the bar stands the number of the quote that proves the rule, or 0 if none fits:\n" + "RULE: sentence | 1\n".repeat(3) +
+                "At most $MAX_RULES rules. If the answer contains no rule, answer only with: NONE. No markdown, no introduction.",
+        ),
+    )
+
+    /** Die Regeln aus einer Antwort. Anders als bei [parseMergedRules] zählt auch eine ohne Zitat: Ihre Quelle ist die Antwort, die der Benutzer gelesen hat. */
+    fun parseAnswerRules(raw: String, quotes: List<String>): List<WorldRule> = distinct(
+        entries(raw, RULE, ::isNumbers).filter { it.first.length in 10..300 }.map { (text, source) -> WorldRule(text, numbers(source).firstNotNullOfOrNull { quotes.getOrNull(it - 1) }.orEmpty()) },
+    ).take(MAX_RULES)
+
+    fun answerToPattern(a: BookAnswer, language: String): List<WireMessage> = listOf(
+        system(language),
+        WireMessage(
+            "user",
+            if (g(language)) answerText(a, true) + "\n\nMache aus der ANTWORT ein Plot-Muster, das ein Autor in einer anderen Geschichte nachbauen kann: die Schritte in ihrer zeitlichen Reihenfolge, je Schritt ein kurzer Satz, ohne Namen von Personen. " +
+                "Nichts weglassen, was die Antwort zum Ablauf nennt, nichts dazuerfinden. Der Auslöser ist die Lage davor (wer ist wo, wann), nicht der erste Schritt; nennt die Antwort keine, lass die Zeile weg. Hinter dem Strich steht die Nummer des Zitats, das den Schritt belegt, oder 0, wenn keines passt:\n" +
+                "MUSTER: eigener Name, 1 bis 3 Wörter\nAUSLÖSER: die Lage, in der es beginnt, ein kurzer Satz\n" + "SCHRITT: Satz | 1\n".repeat(4) +
+                "2 bis $MAX_STEPS Schritte. Beschreibt die Antwort keinen Ablauf, antworte nur mit: KEINE. Kein Markdown, keine Einleitung."
+            else answerText(a, false) + "\n\nTurn the ANSWER into a plot pattern that an author can rebuild in another story: the steps in chronological order, one short sentence each, without names of persons. " +
+                "Leave out nothing the answer says about the course, invent nothing. The trigger is the situation before it (who is where, when), not the first step; if the answer names none, leave the line out. After the bar stands the number of the quote that proves the step, or 0 if none fits:\n" +
+                "PATTERN: a name of its own, 1 to 3 words\nTRIGGER: the situation in which it starts, one short sentence\n" + "STEP: sentence | 1\n".repeat(4) +
+                "2 to $MAX_STEPS steps. If the answer describes no course of events, answer only with: NONE. No markdown, no introduction.",
+        ),
+    )
+
+    fun saysNone(raw: String) = raw.lines().firstOrNull { it.isNotBlank() }?.let { NONE.matches(it) } ?: false
+
+    /** Das Muster; null, wenn weniger als [min] Schritte lesbar sind. */
+    fun parsePattern(raw: String, notes: List<PlotStep>, topic: String, min: Int = 3): PlotPattern? {
         val steps = entries(raw, STEP, ::isNumbers).map { (text, source) ->
             val from = numbers(source).mapNotNull { notes.getOrNull(it - 1) }
             PlotStep(text, from.firstOrNull { it.evidence.isNotEmpty() }?.evidence.orEmpty())
         }.filter { it.text.length in 5..300 }.take(MAX_STEPS)
-        if (steps.size < 3) return null
+        if (steps.size < min) return null
         val name = NAME.find(raw)?.groupValues?.get(1)?.let(::unquote)?.trimEnd('.').orEmpty().ifEmpty { topic }.take(60)
         return PlotPattern(name, TRIGGER.find(raw)?.groupValues?.get(1)?.replace("**", "")?.trim()?.take(200).orEmpty(), steps)
     }
@@ -276,6 +315,31 @@ class WorldAnalyst(
         val raw = llm.ask(WorldPrompts.mergeAnswers(question, parts.map { StoryPrompts.shorten(it.first, batchChars / parts.size) }, language), WorldPrompts.ANSWER_TOKENS, 0.3, onText) ?: return null
         val text = WorldPrompts.parseMerged(raw)
         return BookAnswer(question, text.ifEmpty { parts.joinToString("\n") { it.first } }, quotes, query)
+    }
+
+    /** Regeln aus genau dieser Antwort, zum Prüfen. */
+    suspend fun rulesFrom(answer: BookAnswer): List<WorldRule>? {
+        onStep(1, 1)
+        repeat(2) { attempt ->
+            val raw = llm.ask(WorldPrompts.answerToRules(answer, language), WorldPrompts.RESULT_TOKENS, 0.2 + 0.3 * attempt, onText) ?: return null
+            WorldPrompts.parseAnswerRules(raw, answer.quotes).takeIf { it.isNotEmpty() }?.let { return it }
+            if (WorldPrompts.saysNone(raw)) throw LlmException(t("Das Modell sieht in dieser Antwort keine allgemeine Regel. Vielleicht passt sie besser als Muster.",
+                "The model sees no general rule in this answer. It may fit better as a pattern."))
+        }
+        throw LlmException(t("Die Regeln waren nicht lesbar. Bitte noch einmal versuchen.", "The rules were not readable. Please try again."))
+    }
+
+    /** Ein Plot-Muster aus genau dieser Antwort, zum Prüfen. */
+    suspend fun patternFrom(answer: BookAnswer): PlotPattern? {
+        onStep(1, 1)
+        val quotes = answer.quotes.map { PlotStep(it, it) }
+        repeat(2) { attempt ->
+            val raw = llm.ask(WorldPrompts.answerToPattern(answer, language), WorldPrompts.RESULT_TOKENS, 0.2 + 0.3 * attempt, onText) ?: return null
+            WorldPrompts.parsePattern(raw, quotes, answer.question, 2)?.let { return it }
+            if (WorldPrompts.saysNone(raw)) throw LlmException(t("Das Modell sieht in dieser Antwort keinen Ablauf. Vielleicht passt sie besser als Regel.",
+                "The model sees no course of events in this answer. It may fit better as a rule."))
+        }
+        throw LlmException(t("Das Plot-Muster war nicht lesbar. Bitte noch einmal versuchen.", "The plot pattern was not readable. Please try again."))
     }
 
     /** Weltregeln zu [topic]; ohne Thema aus Stellen, die nach Regeln klingen ("nur", "niemals", "können nicht"), über alle Bücher verteilt. */

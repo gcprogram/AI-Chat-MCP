@@ -109,6 +109,37 @@ class WorldTest {
         assertTrue("Sub-Plot" in one.seen.last())
     }
 
+    private val answer = BookAnswer("Was wissen wir über Geister?", "Geister bringen Kälte. Nur Silber hält sie fern. Erst fröstelt man, dann erscheint die Gestalt.", listOf("Der Atem gefror zu Raureif", "nur das Silber hielt ihn fern"))
+
+    @Test
+    fun anAnswerBecomesRulesWithItsOwnQuotes() = runBlocking {
+        val script = Script({ _, _ -> "REGEL: Geister bringen Kälte. | 1\nNur Silber hält Geister fern. | 2\nREGEL: Geister kommen nachts. | 0\nREGEL: Geister meiden Wasser. | 9" })
+        val rules = assertNotNull(analyst(script).rulesFrom(answer))
+        assertEquals(1, script.seen.size) // das Buch wird nicht noch einmal gelesen
+        assertTrue(answer.text in script.seen.single() && "2. nur das Silber hielt ihn fern" in script.seen.single())
+        assertEquals(listOf("Der Atem gefror zu Raureif", "nur das Silber hielt ihn fern", "", ""), rules.map { it.evidence })
+        assertEquals("Nur Silber hält Geister fern.", rules[1].text)
+    }
+
+    @Test
+    fun anAnswerBecomesAPatternEvenWithTwoSteps() = runBlocking {
+        val script = Script({ _, n -> if (n == 1) "Gerne! Hier ist es." else "MUSTER: Kälte\nSCHRITT: Jemand fröstelt | 1\nSCHRITT: Die Gestalt erscheint | 0" })
+        val p = assertNotNull(analyst(script).patternFrom(answer))
+        assertEquals(2, script.seen.size) // unlesbar: ein zweiter Versuch
+        assertEquals("Kälte", p.name)
+        assertEquals("", p.trigger)
+        assertEquals(listOf("Der Atem gefror zu Raureif", ""), p.steps.map { it.evidence })
+    }
+
+    @Test
+    fun anUnsuitableAnswerIsSaidSoAtOnce() = runBlocking<Unit> {
+        val script = Script({ _, _ -> "KEINE." })
+        assertTrue("als Regel" in assertFailsWith<LlmException> { analyst(script).patternFrom(answer) }.message!!)
+        assertTrue("als Muster" in assertFailsWith<LlmException> { analyst(script).rulesFrom(answer) }.message!!)
+        assertEquals(2, script.seen.size)
+        assertNull(analyst(Script({ _, _ -> "REGEL: Geister bringen Kälte. | 1" }, cancelAt = 1)).rulesFrom(answer))
+    }
+
     /** Wortlaut von Gemma 26B: ohne "SCHRITT:" am Zeilenanfang. */
     @Test
     fun entriesWithoutTheirHeadStillCount() {
