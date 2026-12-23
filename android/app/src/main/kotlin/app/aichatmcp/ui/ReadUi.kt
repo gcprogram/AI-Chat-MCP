@@ -143,11 +143,16 @@ private fun BookSection(vm: ChatViewModel, doc: PendingDoc?, mark: ReadMark?, on
             return
         }
         if (!vm.docReading) Button(onClick = onLoad, modifier = Modifier.fillMaxWidth()) { Text(t("Load a book…", "Buch laden…")) }
+        var forget by remember { mutableStateOf<ReadMark?>(null) }
         vm.markList.take(5).forEach { m ->
-            OutlinedButton(onClick = { vm.resumeMark(m) }, modifier = Modifier.fillMaxWidth(), enabled = !vm.docReading) {
-                Text(t("Continue: ${m.name} (${m.chunk + 1}/${m.total})", "Weiterlesen: ${m.name} (${m.chunk + 1}/${m.total})"), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                OutlinedButton(onClick = { vm.resumeMark(m) }, modifier = Modifier.weight(1f), enabled = !vm.docReading) {
+                    Text(t("Continue: ${m.name} (${m.chunk + 1}/${m.total})", "Weiterlesen: ${m.name} (${m.chunk + 1}/${m.total})"), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                TextButton(onClick = { forget = m }, enabled = !vm.docReading) { Text("✕") }
             }
         }
+        forget?.let { m -> ForgetMarkDialog(vm, m) { forget = null } }
         return
     }
     Text(
@@ -160,6 +165,21 @@ private fun BookSection(vm: ChatViewModel, doc: PendingDoc?, mark: ReadMark?, on
         OutlinedButton(onClick = onLoad, enabled = !vm.docReading) { Text(t("Another book…", "Anderes Buch…")) }
         TextButton(onClick = vm::dismissDoc) { Text(t("Discard", "Verwerfen")) }
     }
+}
+
+/** Rückfrage vor dem Entfernen aus der Liste "Weiterlesen": Die gemerkte Stelle ist danach weg, das Buch nicht. */
+@Composable
+fun ForgetMarkDialog(vm: ChatViewModel, mark: ReadMark, onClose: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onClose,
+        title = { Text(t("Remove from the list?", "Aus der Liste entfernen?")) },
+        text = {
+            Text(t("“${mark.name}” disappears from the list and the remembered place (section ${mark.chunk + 1} of ${mark.total}) is lost. The file itself is not deleted.",
+                "„${mark.name}“ verschwindet aus der Liste, und die gemerkte Stelle (Abschnitt ${mark.chunk + 1} von ${mark.total}) geht verloren. Die Datei selbst wird nicht gelöscht."))
+        },
+        confirmButton = { TextButton(onClick = { vm.forgetMark(mark); onClose() }) { Text(t("Remove", "Entfernen")) } },
+        dismissButton = { TextButton(onClick = onClose) { Text(t("Cancel", "Abbrechen")) } },
+    )
 }
 
 /**

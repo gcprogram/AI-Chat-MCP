@@ -86,7 +86,7 @@ private val ToolGreen = Color(0xFF0B6B3A)
 private val ErrorRed = Color(0xFFC0392B)
 private val InfoBlue = Color(0xFF1A56C4)
 
-enum class Screen { CHAT, SETTINGS, COMPANIONS, TOOLS, MODELS, INTRO, BOOK, READ, PLAY, GALLERY, TRANSLATE, OCR, STORY, FIGURE }
+enum class Screen { CHAT, SETTINGS, COMPANIONS, TOOLS, MODELS, INTRO, BOOK, READ, PLAY, GALLERY, TRANSLATE, OCR, STORY, FIGURE, WORLD }
 
 @Composable
 fun ChatScreen(
@@ -203,6 +203,7 @@ private fun TopBar(vm: ChatViewModel, open: (Screen) -> Unit, onExport: () -> Un
     var personaMenu by remember { mutableStateOf(false) }
     var moreMenu by remember { mutableStateOf(false) }
     var confirmNew by remember { mutableStateOf(false) }
+    var forgetMark by remember { mutableStateOf<app.aichatmcp.core.ReadMark?>(null) }
     Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         val avatar = remember(vm.persona.avatar, vm.persona.avatarData.hashCode(), vm.avatarVersion) { vm.avatarFile(vm.persona) }
         var avatarFull by remember { mutableStateOf(false) }
@@ -233,6 +234,7 @@ private fun TopBar(vm: ChatViewModel, open: (Screen) -> Unit, onExport: () -> Un
                     DropdownMenuItem(
                         text = { Text("Weiterlesen: ${mark.name} (${mark.chunk + 1}/${mark.total})", maxLines = 1, overflow = TextOverflow.Ellipsis) },
                         onClick = { moreMenu = false; vm.resumeMark(mark) },
+                        trailingIcon = { TextButton(onClick = { moreMenu = false; forgetMark = mark }) { Text("✕") } },
                     )
                 }
                 if (vm.markList.isNotEmpty()) HorizontalDivider()
@@ -241,6 +243,7 @@ private fun TopBar(vm: ChatViewModel, open: (Screen) -> Unit, onExport: () -> Un
             }
         }
     }
+    forgetMark?.let { m -> ForgetMarkDialog(vm, m) { forgetMark = null } }
     if (confirmNew) {
         AlertDialog(
             onDismissRequest = { confirmNew = false },

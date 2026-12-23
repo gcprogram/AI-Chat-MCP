@@ -49,7 +49,7 @@ import app.aichatmcp.core.BookStep
 
 /** Autorenmodus: Liste der Bücher mit Formular für ein neues, darunter die Ansicht eines Buches. [onSave] = "markdown" oder "docx" (mit/ohne Planung). */
 @Composable
-fun BookScreen(vm: BookViewModel, chat: app.aichatmcp.ChatViewModel, onBack: () -> Unit, onSave: (kind: String, includePlan: Boolean) -> Unit, onOpenStory: () -> Unit = {}) {
+fun BookScreen(vm: BookViewModel, chat: app.aichatmcp.ChatViewModel, onBack: () -> Unit, onSave: (kind: String, includePlan: Boolean) -> Unit, onOpenStory: () -> Unit = {}, onOpenWorlds: () -> Unit = {}) {
     val project = vm.project
     BackHandler(enabled = project != null && !vm.running) { vm.close() }
     // Während das Modell schreibt, soll der Bildschirm nicht ausgehen (bei dunklem Bildschirm drosselt Samsung die Rechenleistung stark)
@@ -58,7 +58,7 @@ fun BookScreen(vm: BookViewModel, chat: app.aichatmcp.ChatViewModel, onBack: () 
         view.keepScreenOn = vm.running
         onDispose { view.keepScreenOn = false }
     }
-    if (project == null) BookList(vm, chat, onBack, onOpenStory) else BookView(vm, project, onBack = { vm.close() }, onSave = onSave)
+    if (project == null) BookList(vm, chat, onBack, onOpenStory, onOpenWorlds) else BookView(vm, project, onBack = { vm.close() }, onSave = onSave)
 }
 
 /** Eine Schreibsprache: Anzeigename, Name im Prompt (die Anweisungen an das Modell sind englisch, nur Deutsch hat deutsche) und Aurelias Begrüßung in dieser Sprache. */
@@ -112,7 +112,7 @@ private fun AureliaHeader(vm: BookViewModel, language: WriteLanguage, onLanguage
 }
 
 @Composable
-private fun BookList(vm: BookViewModel, chat: app.aichatmcp.ChatViewModel, onBack: () -> Unit, onOpenStory: () -> Unit) {
+private fun BookList(vm: BookViewModel, chat: app.aichatmcp.ChatViewModel, onBack: () -> Unit, onOpenStory: () -> Unit, onOpenWorlds: () -> Unit) {
     var creating by remember { mutableStateOf(vm.projects.isEmpty()) }
     var explain by remember { mutableStateOf(false) }
     var language by remember { mutableStateOf(WRITE_LANGUAGES.firstOrNull { it.brief == vm.defaultLanguage() } ?: WRITE_LANGUAGES[0]) }
@@ -123,6 +123,16 @@ private fun BookList(vm: BookViewModel, chat: app.aichatmcp.ChatViewModel, onBac
                 Column(Modifier.weight(1f)) {
                     Text(t("Shared story", "Gemeinsame Geschichte"), style = MaterialTheme.typography.titleSmall)
                     Text(t("Several companions develop a story together, with a narrator if you like.", "Mehrere Companions entwickeln gemeinsam eine Geschichte, auf Wunsch mit Erzähler."),
+                        style = MaterialTheme.typography.bodySmall)
+                }
+                Text("›", style = MaterialTheme.typography.titleLarge)
+            }
+        }
+        Card(Modifier.fillMaxWidth().clickable(onClick = onOpenWorlds)) {
+            Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(t("Worlds and plot rules", "Welten und Plot-Regeln"), style = MaterialTheme.typography.titleSmall)
+                    Text(t("World rules and typical plot patterns, written by you or read out of a book; for stories and books.", "Weltregeln und typische Plot-Muster, selbst geschrieben oder aus einem Buch herausgelesen; für Geschichten und Bücher."),
                         style = MaterialTheme.typography.bodySmall)
                 }
                 Text("›", style = MaterialTheme.typography.titleLarge)
@@ -169,6 +179,8 @@ private fun NewBookForm(vm: BookViewModel, chat: app.aichatmcp.ChatViewModel, la
     var perspective by remember { mutableStateOf("") }
     var style by remember { mutableStateOf("") }
     var constraints by remember { mutableStateOf("") }
+    val worlds = remember { vm.worlds() }
+    var world by remember { mutableStateOf(app.aichatmcp.core.WorldChoice()) }
     SectionTitle(t("New book", "Neues Buch"))
     TextSetting(t("Topic / idea", "Thema / Idee"), topic, { topic = it }, minLines = 3, maxLines = 8)
     TextSetting(t("Genre (optional)", "Genre (optional)"), genre, { genre = it })
@@ -199,11 +211,13 @@ private fun NewBookForm(vm: BookViewModel, chat: app.aichatmcp.ChatViewModel, la
         )
     }
     TextSetting(t("Conditions (places, time, characters, taboos)", "Rahmenbedingungen (Orte, Zeit, Figuren, Tabus)"), constraints, { constraints = it }, minLines = 2, maxLines = 6)
+    val chapterCount = (chapters.toIntOrNull() ?: 8).coerceIn(1, 40)
+    if (worlds.isNotEmpty()) WorldPicker(worlds, world, chapterCount, tNow("chapters", "Kapitel"), { world = it })
     Button(
         onClick = {
             vm.create(
                 BookBrief(
-                    topic.trim(), genre.trim(), chapters.toIntOrNull() ?: 8, words.toIntOrNull() ?: 1000, perspective.trim(), style.trim(), language, constraints.trim(), figures.map { it.copy(sheet = it.sheet.trim()) },
+                    topic.trim(), genre.trim(), chapters.toIntOrNull() ?: 8, words.toIntOrNull() ?: 1000, perspective.trim(), style.trim(), language, constraints.trim(), figures.map { it.copy(sheet = it.sheet.trim()) }, world.resolve(worlds, chapterCount),
                 ),
             )
         },

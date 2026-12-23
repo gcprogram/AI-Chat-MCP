@@ -47,20 +47,36 @@ object StoryPlanner {
         "You are an experienced author planning a story in ${s.setup.language}. You plan coherently: every character and every opponent has an understandable goal and motive, and every chapter follows from the one before.",
     )
 
+    private const val PLAN_RULE_CHARS = 1500
+
+    private fun rules(s: Story, query: String): String = WorldLogic.rulesFor(s.setup.world.rules, query, PLAN_RULE_CHARS).takeIf { it.isNotEmpty() }
+        ?.let { g(s, "\n\nWELTREGELN (die Handlung verstößt nie dagegen und nutzt sie):\n", "\n\nWORLD RULES (the plot never breaks them and makes use of them):\n") + WorldLogic.ruleLines(it) }.orEmpty()
+
+    /** Plot-Muster: welche Schritte in welchem Kapitel vorkommen müssen. [only]: nur dieses Kapitel (ab 0). */
+    private fun patterns(s: Story, count: Int, only: Int = -1): String {
+        val lines = (0 until count).filter { only < 0 || it == only }.mapNotNull { i ->
+            WorldLogic.sceneLine(s.setup.world.patterns, i, count).takeIf { it.isNotEmpty() }?.let { g(s, "Kapitel ${i + 1} – ", "Chapter ${i + 1} – ") + it }
+        }
+        if (lines.isEmpty()) return ""
+        return g(s, "\n\nPLOT-SCHRITTE (müssen im genannten Kapitel geschehen, in dieser Reihenfolge, mit eigenen Einzelheiten dieser Geschichte):\n",
+            "\n\nPLOT STEPS (must happen in the chapter named, in this order, with details of this story's own):\n") + lines.joinToString("\n")
+    }
+
     /** Der Auftrag für den ganzen Plan. */
     fun planMessages(s: Story): List<WireMessage> {
         val n = s.setup.rounds.coerceIn(1, 20)
         val outline = if (s.setup.outline.isNotBlank()) g(s, "\nGEWÜNSCHTER VERLAUF (einhalten): ", "\nREQUESTED STORY (keep to it): ") + s.setup.outline.trim() else ""
+        val world = rules(s, s.setup.premise + " " + s.setup.outline) + patterns(s, n)
         val user = g(
             s,
-            "AUSGANGSLAGE: ${s.setup.premise.trim()}$outline\n\nFIGUREN:\n${cast(s)}\n\n" +
+            "AUSGANGSLAGE: ${s.setup.premise.trim()}$outline\n\nFIGUREN:\n${cast(s)}$world\n\n" +
                 "Plane die Geschichte in genau $n Kapiteln. Lege zuerst die Grundlage fest, dann die Kapitel, die widerspruchsfrei zum Ende führen. " +
                 "Gegner greifen nur aus einem Motiv an, das in der Grundlage steht; neue Gegner führst du dort ein. Verwende gewöhnliche Wörter, erfinde keine neuen Begriffe " +
                 "(außer Namen), und bleib bei den Figuren oben. Erzähle sachlich im Präsens, was geschieht, wer was tut und warum.\n" +
                 "Schreibe genau so, ohne Markdown:\nGRUNDLAGE:\nZiel: (was die Figuren erreichen wollen)\nGegenspieler: (wer oder was im Weg steht, was er will und warum)\n" +
                 "Konflikt: (worum gestritten wird)\nEnde: (wie es ausgeht)\n" +
                 (1..n).joinToString("\n") { "KAPITEL $it: (Titel)\n(1 bis 3 kurze Absätze: Ort, wer was tut, was am Ende des Kapitels anders ist)" },
-            "PREMISE: ${s.setup.premise.trim()}$outline\n\nCHARACTERS:\n${cast(s)}\n\n" +
+            "PREMISE: ${s.setup.premise.trim()}$outline\n\nCHARACTERS:\n${cast(s)}$world\n\n" +
                 "Plan the story in exactly $n chapters. First fix the foundation, then the chapters, which lead to the ending without contradiction. " +
                 "Opponents only attack for a motive stated in the foundation; introduce any new opponent there. Use ordinary words, do not invent new terms " +
                 "(except names), and stay with the characters above. State plainly in the present tense what happens, who does what and why.\n" +
@@ -111,17 +127,18 @@ object StoryPlanner {
     fun chapterMessages(s: Story, index: Int, hint: String): List<WireMessage> {
         val c = s.plan[index]
         val wish = if (hint.isNotBlank()) g(s, "\nWunsch des Lesers, unbedingt umsetzen: ${hint.trim()}", "\nReader's wish, be sure to carry it out: ${hint.trim()}") else ""
+        val world = rules(s, c.title + " " + c.text + " " + hint) + patterns(s, s.plan.size, index)
         val before = s.plan.take(index)
         val after = s.plan.drop(index + 1)
         val user = g(
             s,
-            "AUSGANGSLAGE: ${s.setup.premise.trim()}\n\nFIGUREN:\n${cast(s)}\n\nGRUNDLAGE:\n${s.basis.trim()}\n\n" +
+            "AUSGANGSLAGE: ${s.setup.premise.trim()}\n\nFIGUREN:\n${cast(s)}$world\n\nGRUNDLAGE:\n${s.basis.trim()}\n\n" +
                 (if (before.isNotEmpty()) "BISHERIGE KAPITEL (fest):\n" + before.mapIndexed { i, b -> "KAPITEL ${i + 1}: ${b.title}\n${b.text.trim()}" }.joinToString("\n\n") + "\n\n" else "") +
                 (if (after.isNotEmpty()) "SPÄTERE KAPITEL (vorläufig):\n" + after.mapIndexed { i, b -> "KAPITEL ${index + i + 2}: ${b.title}\n${b.text.trim()}" }.joinToString("\n\n") + "\n\n" else "") +
                 "BISHERIGE FASSUNG VON KAPITEL ${index + 1}: ${c.title}\n${c.text.trim()}\n\n" +
                 "Schreibe Kapitel ${index + 1} neu: 1 bis 3 kurze Absätze, sachlich im Präsens, schließt an das vorige Kapitel an und passt zur Grundlage.$wish " +
                 "Keine neuen Begriffe außer Namen. Schreibe genau so:\nKAPITEL ${index + 1}: (Titel)\n(Text)",
-            "PREMISE: ${s.setup.premise.trim()}\n\nCHARACTERS:\n${cast(s)}\n\nFOUNDATION:\n${s.basis.trim()}\n\n" +
+            "PREMISE: ${s.setup.premise.trim()}\n\nCHARACTERS:\n${cast(s)}$world\n\nFOUNDATION:\n${s.basis.trim()}\n\n" +
                 (if (before.isNotEmpty()) "EARLIER CHAPTERS (fixed):\n" + before.mapIndexed { i, b -> "CHAPTER ${i + 1}: ${b.title}\n${b.text.trim()}" }.joinToString("\n\n") + "\n\n" else "") +
                 (if (after.isNotEmpty()) "LATER CHAPTERS (provisional):\n" + after.mapIndexed { i, b -> "CHAPTER ${index + i + 2}: ${b.title}\n${b.text.trim()}" }.joinToString("\n\n") + "\n\n" else "") +
                 "PREVIOUS VERSION OF CHAPTER ${index + 1}: ${c.title}\n${c.text.trim()}\n\n" +

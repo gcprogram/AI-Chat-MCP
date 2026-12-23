@@ -44,7 +44,7 @@ class StoryEngine(
         val budget = budget(contextTokens)
         val turn = StoryDirector.next(s, budget)
         if (turn == StoryTurn.Done) return StoryDirector.apply(s, turn, "")
-        val messages = if (turn == StoryTurn.Plan) StoryPlanner.planMessages(s) else StoryPrompts.messages(s, budget, StoryPrompts.task(s, turn))
+        val messages = if (turn == StoryTurn.Plan) StoryPlanner.planMessages(s) else StoryPrompts.messages(s, budget, StoryPrompts.task(s, turn), recall = turn is StoryTurn.Narrate || turn is StoryTurn.Speak || turn is StoryTurn.Direct)
         var attempt = 0
         while (true) {
             val raw = complete(messages, turn, s, attempt) { onText(turn, it) } ?: return null

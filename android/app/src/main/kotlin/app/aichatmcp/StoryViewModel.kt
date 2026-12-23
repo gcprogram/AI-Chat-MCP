@@ -33,6 +33,8 @@ import app.aichatmcp.core.StoryChapter
 import app.aichatmcp.core.StorySetup
 import app.aichatmcp.core.StoryStore
 import app.aichatmcp.core.StoryTurn
+import app.aichatmcp.core.PlotWorld
+import app.aichatmcp.core.WorldChoice
 import app.aichatmcp.local.LocalLlm
 import app.aichatmcp.local.ModelFallback
 import app.aichatmcp.local.effectiveConfig
@@ -62,6 +64,8 @@ data class StoryDraft(
     val length: StoryLength = StoryLength.SHORT,
     /** Story-Modus: erst einen Kapitelplan erstellen (prüfen, ändern), dann Kapitel für Kapitel spielen. */
     val planned: Boolean = false,
+    /** Weltregeln und Plot-Muster. */
+    val world: WorldChoice = WorldChoice(),
 )
 
 /**
@@ -144,6 +148,8 @@ class StoryViewModel(app: Application) : AndroidViewModel(app) {
 
     fun persona(id: String): Persona? = runCatching { storage.personas.load(id) }.getOrNull()
 
+    fun worlds(): List<PlotWorld> = worldStore(getApplication()).list()
+
     fun userName(): String = storage.loadConfig().userName
 
     /** Figurenblatt für das Formular (ausführlich; der Prompt kürzt es je nach Kontext). */
@@ -165,12 +171,13 @@ class StoryViewModel(app: Application) : AndroidViewModel(app) {
         if (personas.size < 2) return false
         val members = personas.map { p -> StoryMember(p.id, p.name.trim(), d.sheets[p.id] ?: defaultSheet(p), d.thoughts[p.id] ?: false) }
         val title = d.title.trim().ifEmpty { titleFrom(d.premise) }
+        val rounds = (d.rounds.toIntOrNull() ?: 6).coerceIn(1, 100)
         val setup = StorySetup(
             premise = d.premise.trim(), outline = d.outline.trim(), narrator = d.narrator,
             narratorMember = if (d.narrator == NarratorMode.FIRST_PERSON) d.narratorMember.takeIf { it in d.selected } ?: members.first().personaId else "",
-            orchestrate = d.orchestrate, directions = d.directions, rounds = (d.rounds.toIntOrNull() ?: 6).coerceIn(1, 100), length = d.length,
+            orchestrate = d.orchestrate, directions = d.directions, rounds = rounds, length = d.length,
             language = personas.first().language.ifBlank { "Deutsch" }, userName = userName(),
-            planned = d.planned && d.narrator != NarratorMode.NONE,
+            planned = d.planned && d.narrator != NarratorMode.NONE, world = d.world.resolve(worlds(), rounds),
         )
         val s = Story(store.newId(title), title, System.currentTimeMillis(), setup, members)
         store.save(s)

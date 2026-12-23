@@ -139,6 +139,38 @@ class ServerFallbackTest {
         assertEquals(listOf("Hallo", "Hier das Handy."), e.session.history.map { it.content })
     }
 
+    /** Der Abbruch trifft den Empfänger, während er noch mit dem letzten Stück beschäftigt ist: Der Text kommt trotzdem ganz an, erst danach der Fehler. */
+    @Test
+    fun anErrorWaitsForTheTextBeforeIt() {
+        val s = ServerSocket(0)
+        closing += { s.close() }
+        Thread {
+            runCatching {
+                s.accept().use { c ->
+                    val head = StringBuilder()
+                    while (!head.endsWith("\r\n\r\n")) head.append(c.getInputStream().read().toChar())
+                    Regex("(?i)content-length: (\\d+)").find(head)?.let { c.getInputStream().readNBytes(it.groupValues[1].toInt()) }
+                    val pieces = listOf("Ein", " Anfang").joinToString("") { "data: {\"choices\":[{\"delta\":{\"content\":\"$it\"}}]}\n\n" }
+                    c.getOutputStream().apply { write("HTTP/1.1 200 OK\r\nContent-Length: 9000\r\n\r\n$pieces".toByteArray()); flush() }
+                }
+            }
+        }.apply { isDaemon = true }.start()
+        val seen = mutableListOf<String>()
+        kotlinx.coroutines.runBlocking {
+            kotlinx.coroutines.flow.flow {
+                try {
+                    ChatClient("http://127.0.0.1:${s.localPort}/v1").streamChat("m", listOf(WireMessage("user", "x")), 0.5, 10, emptyList(), CancelToken()).collect {
+                        kotlinx.coroutines.delay(150) // solange bricht der Server ab
+                        emit((it as StreamEvent.Content).text)
+                    }
+                } catch (e: LlmException) {
+                    emit("Fehler") // darf nach dem Fehler noch ausgeben
+                }
+            }.collect { seen += it }
+        }
+        assertEquals(listOf("Ein", " Anfang", "Fehler"), seen)
+    }
+
     @Test
     fun theServerIsUsedAgainWhenItIsBack() {
         var up = false

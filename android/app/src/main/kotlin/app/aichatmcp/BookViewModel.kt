@@ -116,6 +116,8 @@ class BookViewModel(app: Application) : AndroidViewModel(app) {
 
     fun defaultLanguage(): String = if (storage.loadConfig().uiLanguage == LANGUAGE_DE) "Deutsch" else "English"
 
+    fun worlds(): List<app.aichatmcp.core.PlotWorld> = worldStore(getApplication()).list()
+
     fun personas(): List<Persona> = storage.personas.list().map { storage.personas.load(it) }.sortedBy { it.name.lowercase() }
 
     /** Ein Companion als Hauptfigur: Kurzfassung aus Beschreibung, Wesen und Sprechbeispielen (ohne Bild, Regeln und Werkzeuge). */

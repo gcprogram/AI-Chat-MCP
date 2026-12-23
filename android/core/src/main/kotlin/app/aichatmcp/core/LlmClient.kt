@@ -3,7 +3,9 @@ package app.aichatmcp.core
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
@@ -211,7 +213,12 @@ class ChatClient(
                 throw LlmException("Verbindung während der Antwort abgebrochen: ${e.message}", serverDown = true)
             }
         }
-    }.flowOn(Dispatchers.IO)
+    }.map { Result.success(it) }
+        // Ein Fehler läuft als letztes Element hinter dem schon empfangenen Text her. Würde er im IO-Thread geworfen, bräche flowOn den Empfänger mitten in einer
+        // Ausgabe ab, und wer den Fehler fängt (Wechsel aufs Handy), dürfte danach nichts mehr ausgeben ("Flow exception transparency is violated").
+        .catch { e -> if (e is LlmException) emit(Result.failure(e)) else throw e }
+        .flowOn(Dispatchers.IO)
+        .map { it.getOrThrow() }
 
     companion object {
         /** Keine Antwort: hat der Server aufgelegt (llm-server tut das bei falschem Schlüssel oder falscher Adresse ohne ein Wort), liegt es selten am Netz. */

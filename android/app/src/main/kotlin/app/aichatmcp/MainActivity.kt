@@ -50,6 +50,7 @@ import app.aichatmcp.ui.OcrScreen
 import app.aichatmcp.ui.OnboardingScreen
 import app.aichatmcp.ui.CompanionsScreen
 import app.aichatmcp.ui.FigureScreen
+import app.aichatmcp.ui.WorldScreen
 import app.aichatmcp.ui.tNow
 import app.aichatmcp.ui.GalleryScreen
 import app.aichatmcp.ui.StartBar
@@ -130,6 +131,7 @@ private fun RootContent(vm: ChatViewModel) {
     // Aus der gemeinsamen Geschichte: der Editor öffnet mit einem leeren Formular für einen neuen Companion
     var companionsNew by rememberSaveable { mutableStateOf(false) }
     var figureBack by rememberSaveable { mutableStateOf(Screen.GALLERY) }
+    var worldBack by rememberSaveable { mutableStateOf(Screen.BOOK) }
     // Die Einstellungen (Setup) führen mit "Zurück" auf die Karte zurück, von der aus sie geöffnet wurden (z. B. Vorlesen)
     var settingsBack by rememberSaveable { mutableStateOf(Screen.CHAT) }
     BackHandler(enabled = screen != Screen.CHAT && screen != Screen.INTRO) {
@@ -137,6 +139,7 @@ private fun RootContent(vm: ChatViewModel) {
             Screen.MODELS, Screen.TOOLS -> Screen.SETTINGS
             Screen.COMPANIONS -> companionsBack
             Screen.FIGURE -> figureBack
+            Screen.WORLD -> worldBack
             Screen.SETTINGS -> settingsBack
             Screen.STORY -> Screen.BOOK
             else -> Screen.CHAT
@@ -251,6 +254,7 @@ private fun RootContent(vm: ChatViewModel) {
     val bookVm: BookViewModel = viewModel()
     val storyVm: StoryViewModel = viewModel()
     val figureVm: FigureViewModel = viewModel()
+    val worldVm: WorldViewModel = viewModel()
     val translateVm: TranslateViewModel = viewModel()
     val pickTranslateFile = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> uri?.let(translateVm::selectFile) }
     val translateExports = ExportFormat.entries.associateWith { format ->
@@ -336,12 +340,13 @@ private fun RootContent(vm: ChatViewModel) {
         )
         Screen.MODELS -> ModelsScreen(vm, onBack = { screen = Screen.SETTINGS }, folders = folders)
         Screen.BOOK -> BookScreen(
-            bookVm, vm, onBack = { screen = Screen.CHAT }, onOpenStory = { screen = Screen.STORY },
+            bookVm, vm, onBack = { screen = Screen.CHAT }, onOpenStory = { screen = Screen.STORY }, onOpenWorlds = { worldBack = Screen.BOOK; screen = Screen.WORLD },
             onSave = { kind, plan -> bookSave = plan; if (kind == "md") saveMarkdown.launch(bookVm.fileName("md")) else saveDocx.launch(bookVm.fileName("docx")) },
         )
         Screen.STORY -> StoryScreen(
             storyVm, vm, onBack = { screen = Screen.BOOK },
             onNewCompanion = { companionsBack = Screen.STORY; companionsNew = true; screen = Screen.COMPANIONS },
+            onOpenWorlds = { worldBack = Screen.STORY; screen = Screen.WORLD },
             onSave = { kind, names, directions ->
                 storySave = Triple(kind, names, directions)
                 when (kind) {
@@ -353,6 +358,7 @@ private fun RootContent(vm: ChatViewModel) {
                 }
             },
         )
+        Screen.WORLD -> WorldScreen(worldVm, onBack = { screen = worldBack })
         Screen.READ -> ReadScreen(
             vm, onBack = { screen = Screen.CHAT }, onLoad = { pickDocument.launch(arrayOf("*/*")) },
             onSaveText = { fileName, text -> summaryText = text; saveSummary.launch(fileName) },

@@ -89,6 +89,8 @@ data class StorySetup(
     val userName: String = "",
     /** Story-Modus: vor dem ersten Beitrag einen Kapitelplan erstellen ([StoryPlanner]); ein Kapitel = eine Szene, [rounds] = Zahl der Kapitel. Nur mit Erzähler. */
     val planned: Boolean = false,
+    /** Weltregeln und Plot-Muster (Kopie aus einer [PlotWorld]). */
+    val world: WorldUse = WorldUse(),
 )
 
 @Serializable
@@ -473,6 +475,58 @@ object StoryPrompts {
     private fun perspective(s: Story, m: StoryMember): String =
         if (s.firstPersonNarrator?.personaId == m.personaId) g(s, "Ich-Form, Vergangenheit", "first person, past tense") else g(s, "dritte Person, Vergangenheit", "third person, past tense")
 
+    /** Weltregeln für den System-Prompt: passend zum laufenden Kapitel (ohne Plan zur Ausgangslage), damit sie sich nur beim Kapitelwechsel ändern (KV-Cache). */
+    private fun systemRules(s: Story, budget: StoryBudget): List<WorldRule> {
+        val query = s.plan.getOrNull(StoryPlanner.current(s))?.let { it.title + " " + it.text } ?: (s.setup.premise + " " + s.setup.outline)
+        return WorldLogic.rulesFor(s.setup.world.rules, query, WorldLogic.ruleChars(budget.contextTokens))
+    }
+
+    /**
+     * Was die Ablage zum nächsten Beitrag beisteuert: frühere Stellen, die nur noch in der Zusammenfassung stecken, und Weltregeln, für die im System-Prompt kein Platz
+     * war, soweit sie zu den letzten Einträgen passen. Steht hinter dem Verlauf, damit der gemeinsame Prompt-Anfang gleich bleibt.
+     */
+    fun recall(s: Story, budget: StoryBudget): String {
+        val recent = s.entries.drop(s.summarized).filter { StoryDirector.visible(it) || it.kind == EntryKind.USER_DIRECTION }.takeLast(2).joinToString(" ") { it.text }
+        if (recent.isBlank()) return ""
+        val small = budget.contextTokens <= 4096
+        val shown = if (s.setup.world.rules.isEmpty()) emptyList() else systemRules(s, budget)
+        val hidden = s.setup.world.rules.filter { it !in shown }
+        val rules = if (hidden.isEmpty()) emptyList() else {
+            val index = TextIndex(hidden.mapIndexed { i, r -> Passage(i, "", r.text) })
+            index.material(recent, if (small) 250 else 700).map { hidden[it.index] }
+        }
+        val old = s.entries.take(s.summarized).filter { StoryDirector.visible(it) }.map { s.label(it) to it.text.replace(Regex("\\s+"), " ").trim() }
+        val passages = Recall.passages(old, recent, if (small) 350 else 1200)
+        return buildString {
+            if (passages.isNotEmpty()) append(g(s, "ERINNERUNG (schon geschehen, nicht wiederholen):\n", "MEMORY (already happened, do not repeat):\n")).append(passages.joinToString("") { "- ${it.source}: ${it.text}\n" })
+            if (rules.isNotEmpty()) append(g(s, "HIER ZÄHLEN AUCH DIE WELTREGELN:\n", "THESE WORLD RULES ALSO MATTER HERE:\n")).append(WorldLogic.ruleLines(rules)).append("\n")
+        }
+    }
+
+    /** Die Szene, die der Erzähler jetzt spielt (ab 0). */
+    private fun scene(s: Story): Int = if (s.hasNarrator) s.transitions else s.roundsDone
+
+    /** Plot-Schritte für den Erzähler, wenn Szene [scene] beginnt; mit Kapitelplan stehen sie schon im Plan. */
+    private fun narratorSteps(s: Story, scene: Int): String {
+        if (s.plan.isNotEmpty()) return ""
+        val steps = WorldLogic.stepsFor(s.setup.world.patterns, scene, s.setup.rounds)
+        if (steps.isEmpty()) return ""
+        val first = steps.joinToString(" ") { (_, l) -> l.first().text.trim().trimEnd('.') + "." }
+        return g(s, " In dieser Szene laufen diese Plot-Schritte ab, mit eigenen Einzelheiten: ${WorldLogic.sceneLine(s.setup.world.patterns, scene, s.setup.rounds)}. Beginne mit dem ersten ($first) und nimm die späteren nicht vorweg.",
+            " In this scene these plot steps happen, with details of your own: ${WorldLogic.sceneLine(s.setup.world.patterns, scene, s.setup.rounds)}. Begin with the first ($first) and do not anticipate the later ones.")
+    }
+
+    /** Der Plot-Schritt für den nächsten Figurenbeitrag. */
+    private fun speakerStep(s: Story): String {
+        if (s.plan.isNotEmpty()) return ""
+        val max = if (s.directed) StoryDirector.maxSceneLines(s) else s.members.size
+        val steps = WorldLogic.stepsFor(s.setup.world.patterns, scene(s), s.setup.rounds).mapNotNull { (_, l) -> WorldLogic.stepNow(l, StoryDirector.linesThisRound(s).size, max) }
+        if (steps.isEmpty()) return ""
+        val text = steps.joinToString(" ") { it.text.trim().trimEnd('.') + "." }
+        return g(s, " Plot-Schritt: „$text“ Ist er im Verlauf noch nicht geschehen, lass ihn in diesem Beitrag geschehen; sonst zeig die Reaktion darauf. Nimm nichts Späteres vorweg.",
+            " Plot step: \"$text\" If it has not happened in the story yet, let it happen in this contribution; otherwise show the reaction to it. Do not anticipate anything later.")
+    }
+
     /** Der gemeinsame System-Prompt aller Aufrufe (für alle Figuren gleich, damit der KV-Cache über Sprecherwechsel hält). */
     fun system(s: Story, budget: StoryBudget): String {
         val max = budget.sheetChars()
@@ -494,6 +548,9 @@ object StoryPrompts {
                 "Several characters write a story together in ${s.setup.language}. Each request says at the end who writes now."))
             append("\n\n").append(g(s, "AUSGANGSLAGE: ", "PREMISE: ")).append(s.setup.premise.trim())
             if (s.setup.outline.isNotBlank() && s.plan.isEmpty()) append("\n").append(g(s, "GEPLANTER VERLAUF: ", "PLANNED STORY: ")).append(s.setup.outline.trim())
+            systemRules(s, budget).takeIf { it.isNotEmpty() }?.let {
+                append("\n\n").append(g(s, "WELTREGELN (gelten immer; niemand verstößt dagegen):\n", "WORLD RULES (always hold; nobody breaks them):\n")).append(WorldLogic.ruleLines(it))
+            }
             if (s.plan.isNotEmpty()) append("\n\n").append(StoryPlanner.promptBlock(s))
             append("\n\n").append(g(s, "FIGUREN:", "CHARACTERS:")).append("\n").append(cast)
             append("\n\n").append(g(s, "ERZÄHLER: ", "NARRATOR: ")).append(narrator)
@@ -528,9 +585,9 @@ object StoryPrompts {
     }
 
     /** Die Anfrage: gemeinsamer System-Prompt, dann Verlauf und Aufgabe in einer Nachricht (gleicher Anfang für alle Aufgaben). */
-    fun messages(s: Story, budget: StoryBudget, task: String): List<WireMessage> = listOf(
+    fun messages(s: Story, budget: StoryBudget, task: String, recall: Boolean = true): List<WireMessage> = listOf(
         WireMessage("system", system(s, budget)),
-        WireMessage("user", history(s) + "\n" + g(s, "AUFGABE: ", "TASK: ") + task),
+        WireMessage("user", history(s) + "\n" + (if (recall) recall(s, budget) else "") + g(s, "AUFGABE: ", "TASK: ") + task),
     )
 
     private fun lengthHint(s: Story, narrator: Boolean): String = when {
@@ -562,9 +619,9 @@ object StoryPrompts {
         if (s.plan.isNotEmpty() && !beyond) return who + " " + plannedNarrateTask(s, phase, noSpeech)
         return who + " " + when (phase) {
             StoryTurn.Phase.OPENING -> g(s, "Eröffne die Geschichte (${lengthHint(s, true)}): Ort, Zeit, Stimmung, und bring die Figuren ins Spiel.",
-                "Open the story (${lengthHint(s, true)}): place, time, mood, and bring the characters in.") + noSpeech + userNotes(s)
+                "Open the story (${lengthHint(s, true)}): place, time, mood, and bring the characters in.") + narratorSteps(s, 0) + noSpeech + userNotes(s)
             StoryTurn.Phase.TRANSITION -> g(s, "Führe die Handlung weiter (${lengthHint(s, true)}): ein Szenenwechsel, eine Wendung oder ein neues Hindernis, das die Geschichte voranbringt.",
-                "Move the plot on (${lengthHint(s, true)}): a change of scene, a twist or a new obstacle that moves the story forward.") + round + outline + noSpeech + end + userNotes(s)
+                "Move the plot on (${lengthHint(s, true)}): a change of scene, a twist or a new obstacle that moves the story forward.") + round + narratorSteps(s, s.transitions + 1) + outline + noSpeech + end + userNotes(s)
             StoryTurn.Phase.DIRECTED -> g(s, "Baue den Wunsch des Lesers in die Handlung ein (${lengthHint(s, true)}).", "Work the reader's wish into the plot (${lengthHint(s, true)}).") +
                 outline + noSpeech + userNotes(s)
             StoryTurn.Phase.CLOSING -> g(s, "Führe die Geschichte jetzt zu einem runden Abschluss (${lengthHint(s, true)}) und schreibe am Ende ${StoryDirector.endMark(s)}.",
@@ -629,7 +686,7 @@ object StoryPrompts {
         }.orEmpty()
         return g(s, "Schreibe jetzt den nächsten Beitrag von ${m.name} (${lengthHint(s, false)}, ${perspective(s, m)}). Bleib in ${m.name}s Charakter und reagiere auf das zuletzt Geschehene.",
             "Write the next contribution of ${m.name} now (${lengthHint(s, false)}, ${perspective(s, m)}). Stay in ${m.name}'s character and react to what happened last.") +
-            mind + direction + beat + userNotes(s)
+            mind + direction + beat + speakerStep(s) + userNotes(s)
     }
 
     fun summarizeTask(s: Story, until: Int): String {

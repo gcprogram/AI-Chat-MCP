@@ -33,6 +33,18 @@ Oben rechts wird das Bild angezeigt (Klick: größere Ansicht, Esc oder Klick sc
 Aus den Feldern entsteht der System-Prompt (`chat_app/persona.py`): Er legt fest, wer „ich“ und wer „du“ ist,
 verbietet Protokollzeilen, Monologe und Floskeln und wird bei jeder Anfrage mitgesendet, aber nie angezeigt.
 
+### Welten und Plot-Regeln (Android)
+
+**Schreiben → Welten und Plot-Regeln**: Eine Welt hält fest, was in ihr immer gilt („Nur Silber verletzt Werwölfe“, „Geister erscheinen zur Geisterstunde“), und
+**Plot-Muster**: wie eine Begegnung abläuft, Schritt für Schritt (Unbehagen → Zeichen → der Stift rollt zur Wand → die Tür schlägt zu → Raureif → Gestalt in der Ferne → Schrei → Kampf oder Flucht).
+
+- **Selbst schreiben** oder mit dem Beispiel *Geister und Horror* anfangen.
+- **Aus einem Buch lesen:** Buch hinzufügen, Frage oder Thema eintragen, dann *Frage stellen*, *Weltregeln suchen*, *Typisches Muster* (was mehrere Szenen gemeinsam haben) oder
+  *Sub-Plot* (der Ablauf einer einzelnen Szene). Zitate aus dem Buch belegen die Funde; übernommen wird nur, was du bestätigst.
+- **Anwenden:** In einer neuen Geschichte oder einem neuen Buch die Welt wählen und Muster antippen. Sie verteilen sich auf die Szenen oder Kapitel; „von“ und „bis“ lassen sich ändern.
+
+Das Buch bleibt auf dem Handy. An das gewählte Modell gehen nur die Stellen, die zur Frage passen, und beim Schreiben nur Regeln und Schritte, nie der Originaltext.
+
 ### Companion aus einer Figur (Android)
 
 Companions → **„+ Figur aus Buch, Film oder Manga…“**:

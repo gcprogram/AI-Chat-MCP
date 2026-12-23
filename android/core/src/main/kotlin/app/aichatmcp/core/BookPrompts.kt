@@ -55,6 +55,29 @@ object BookPrompts {
         ).joinToString("\n")
     }
 
+    /** Weltregeln für einen Schritt: die passenden, höchstens [chars] Zeichen, samt Leerzeile dahinter. */
+    private fun rules(p: BookProject, query: String, chars: Int): String =
+        WorldLogic.rulesFor(p.brief.world.rules, query, chars).takeIf { it.isNotEmpty() }
+            ?.let { (if (p.german) "WELTREGELN (gelten immer, nichts verstößt dagegen):\n" else "WORLD RULES (always hold, nothing breaks them):\n") + WorldLogic.ruleLines(it) + "\n\n" }.orEmpty()
+
+    /** Plot-Muster im Überblick (für die Handlung). */
+    private fun patterns(p: BookProject): String =
+        WorldLogic.overview(p.brief.world.patterns, p.brief.chapters, p.german).takeIf { it.isNotEmpty() }
+            ?.let { (if (p.german) "PLOT-MUSTER (diese Abläufe kommen in der Handlung vor, mit eigenen Einzelheiten):\n" else "PLOT PATTERNS (these sequences occur in the plot, with details of its own):\n") + trim(it, 1600) + "\n\n" }.orEmpty()
+
+    /** Plot-Schritte, die in Kapitel [chapter] geschehen müssen. */
+    private fun steps(p: BookProject, chapter: Int): String =
+        WorldLogic.sceneLine(p.brief.world.patterns, chapter, p.chapters.size).takeIf { it.isNotEmpty() }
+            ?.let { (if (p.german) "PLOT-SCHRITTE FÜR DIESES KAPITEL (alle müssen vorkommen, in dieser Reihenfolge, mit eigenen Einzelheiten): " else "PLOT STEPS FOR THIS CHAPTER (all must occur, in this order, with details of its own): ") + it + "\n" }.orEmpty()
+
+    /** Frühere Textstellen aus der Ablage, die zu diesem Teil passen (Orte, Gegenstände, Gesagtes): Die Zusammenfassungen verlieren solche Einzelheiten. */
+    private fun earlier(p: BookProject, chapter: Int, query: String): String {
+        val found = Recall.passages(p.chapters.take(chapter).mapIndexed { i, c -> "${i + 1}" to c.text }.filter { it.second.isNotBlank() }, query, 450)
+        if (found.isEmpty()) return ""
+        return (if (p.german) "FRÜHERE STELLEN (nur damit nichts widerspricht, nicht wiederholen):\n" else "EARLIER PASSAGES (only for consistency, do not repeat):\n") +
+            found.joinToString("") { (if (p.german) "- Kapitel " else "- chapter ") + it.source + ": " + it.text.replace(Regex("\\s+"), " ") + "\n" }
+    }
+
     private fun author(p: BookProject): String {
         val b = p.brief
         return if (p.german) {
@@ -77,10 +100,10 @@ object BookPrompts {
         WireMessage("system", author(p)),
         WireMessage(
             "user",
-            if (p.german) "${briefLines(p, 1800)}\n\n${given(p)}Entwirf die Grundlage des Buches als Inhaltsangabe des fertigen Buches, nicht als Klappentext: Erzähle sachlich, was geschieht, wer was tut und warum, und verrate Wendungen und das Ende. Nichts bleibt offen, keine Andeutungen und keine Fragen an den Leser. Schreibe konsequent in der dritten Person und im Präsens (auch wenn das Buch später in der Ich-Form erzählt wird) und erzähle konkrete Ereignisse, Handlungen und Entscheidungen statt Stimmungen.\n" +
+            if (p.german) "${briefLines(p, 1800)}\n\n${rules(p, p.brief.topic, 1200)}${patterns(p)}${given(p)}Entwirf die Grundlage des Buches als Inhaltsangabe des fertigen Buches, nicht als Klappentext: Erzähle sachlich, was geschieht, wer was tut und warum, und verrate Wendungen und das Ende. Nichts bleibt offen, keine Andeutungen und keine Fragen an den Leser. Schreibe konsequent in der dritten Person und im Präsens (auch wenn das Buch später in der Ich-Form erzählt wird) und erzähle konkrete Ereignisse, Handlungen und Entscheidungen statt Stimmungen.\n" +
                 "Gehe zuerst alle Vorgaben des Nutzers einzeln durch: Jede muss in mindestens einem Akt als konkretes Ereignis vorkommen (was die Gegenspieler planen, wer wen verrät, was geopfert wird, wie sich die Figuren zueinander verhalten). Lege das Ende fest, bevor du die Akte schreibst: Die Akte führen widerspruchsfrei dorthin. Jeder Name bezeichnet genau eine Figur mit einer Rolle und bleibt im ganzen Text gleich; wer stirbt, tritt danach nicht mehr auf. Wer angreift oder schadet, tut es aus dem Motiv, das unter GEGENSPIELER steht; es gibt keine weiteren Gegner. Verwende gewöhnliche Wörter und erfinde keine neuen Begriffe (außer Namen).\n" +
                 "Schreibe genau diese Abschnitte:\nTITEL: (ein Arbeitstitel)\nFIGUREN: (die 3 bis 5 Hauptfiguren, jede als Name – Rolle, durch Semikolon getrennt)\nGEGENSPIELER: (wer oder was den Hauptfiguren im Weg steht, was er will und warum)\nPRÄMISSE: (3 bis 4 Sätze: Ausgangslage und worum es im Kern geht)\nENDE: (2 bis 3 Sätze: wie es ausgeht, wer lebt, wer stirbt, was sich verändert hat)\nAKT 1: (4 bis 6 Sätze: Ausgangslage, Auslöser, erste Entscheidung)\nAKT 2: (4 bis 6 Sätze: konkrete Verwicklungen, Rückschläge, Wendepunkt)\nAKT 3: (4 bis 6 Sätze: Höhepunkt und Auflösung, endet wie unter ENDE)\nJeder Abschnitt höchstens 90 Wörter. Kein Markdown, keine Erklärungen."
-            else "${briefLines(p, 1800)}\n\n${given(p)}Design the foundation of the book as a synopsis of the finished book, not as a blurb: state plainly what happens, who does what and why, and reveal twists and the ending. Leave nothing open, no hints and no questions to the reader. Write consistently in the third person and present tense (even if the book will later be told in the first person) and tell concrete events, actions and decisions instead of moods.\n" +
+            else "${briefLines(p, 1800)}\n\n${rules(p, p.brief.topic, 1200)}${patterns(p)}${given(p)}Design the foundation of the book as a synopsis of the finished book, not as a blurb: state plainly what happens, who does what and why, and reveal twists and the ending. Leave nothing open, no hints and no questions to the reader. Write consistently in the third person and present tense (even if the book will later be told in the first person) and tell concrete events, actions and decisions instead of moods.\n" +
                 "First go through every requirement of the brief one by one: each must appear in at least one act as a concrete event (what the antagonists plan, who betrays whom, what is sacrificed, how the characters relate to each other). Fix the ending before you write the acts: the acts lead to it without contradiction. Each name stands for exactly one character with one role and stays the same throughout; whoever dies does not appear afterwards. Whoever attacks or does harm does so from the motive stated under OPPONENT; there are no other opponents. Use ordinary words and do not invent new terms (except names).\n" +
                 "Write exactly these sections:\nTITLE: (a working title)\nCHARACTERS: (the 3 to 5 main characters, each as Name – role, separated by semicolons)\nOPPONENT: (who or what stands in the main characters' way, what they want and why)\nPREMISE: (3 to 4 sentences: the setup and what the story is about)\nENDING: (2 to 3 sentences: how it ends, who lives, who dies, what has changed)\nACT 1: (4 to 6 sentences: setup, inciting incident, first decision)\nACT 2: (4 to 6 sentences: concrete complications, setbacks, turning point)\nACT 3: (4 to 6 sentences: climax and resolution, ends as under ENDING)\nEach section at most 90 words. No markdown, no explanations.",
         ),
@@ -103,6 +126,7 @@ object BookPrompts {
         val n = p.chapters.size
         val act = p.actOf(chapter, n)
         val actText = BookParse.act(p.premise, act)
+        val stepLine = steps(p, chapter)
         val known = tail(knownPlans(p, chapter), 1800).ifEmpty { if (p.german) "(noch keine)" else "(none yet)" }
         val g = p.german
         val position = when {
@@ -115,15 +139,15 @@ object BookPrompts {
             WireMessage("system", author(p)),
             WireMessage(
                 "user",
-                if (g) "${briefLines(p)}\n\nHANDLUNG:\n${trim(p.premise, 1800)}\n\nFIGUREN:\n${trim(p.characters, 900)}\n\n" +
+                if (g) "${briefLines(p)}\n\nHANDLUNG:\n${trim(p.premise, 1800)}\n\nFIGUREN:\n${trim(p.characters, 900)}\n\n" + rules(p, actText + " " + stepLine, 600) +
                     (if (actText.isNotEmpty()) "DIESES KAPITEL GEHÖRT ZU AKT $act:\n${trim(actText, 700)}\n\n" else "") +
-                    "SCHON GEPLANTE KAPITEL (nichts davon wiederholen):\n$known\n\n" +
+                    "SCHON GEPLANTE KAPITEL (nichts davon wiederholen):\n$known\n\n" + stepLine +
                     "Schreibe den Plan für Kapitel ${chapter + 1} von $n. $position Das Kapitel bringt ein NEUES Ereignis, das in den geplanten Kapiteln noch nicht vorkommt, und führt die Handlung ein Stück weiter. Die Kapitel führen der Reihe nach durch alle Ereignisse der Handlung bis zum Ende. Genau eine Zeile in diesem Format:\n" +
                     "KAPITEL ${chapter + 1}: Titel | Inhalt in 3 bis 5 Sätzen: Ort, beteiligte Figuren (mit Namen), was geschieht und was sich ändert, wie das Kapitel endet\n" +
                     "Der Inhalt ist eine sachliche Zusammenfassung in der dritten Person und im Präsens, höchstens 60 Wörter, ohne Stimmung und ohne Auszug aus dem Text. Kein Markdown, nichts außer dieser Zeile."
-                else "${briefLines(p)}\n\nPLOT:\n${trim(p.premise, 1800)}\n\nCHARACTERS:\n${trim(p.characters, 900)}\n\n" +
+                else "${briefLines(p)}\n\nPLOT:\n${trim(p.premise, 1800)}\n\nCHARACTERS:\n${trim(p.characters, 900)}\n\n" + rules(p, actText + " " + stepLine, 600) +
                     (if (actText.isNotEmpty()) "THIS CHAPTER BELONGS TO ACT $act:\n${trim(actText, 700)}\n\n" else "") +
-                    "ALREADY PLANNED CHAPTERS (do not repeat any of it):\n$known\n\n" +
+                    "ALREADY PLANNED CHAPTERS (do not repeat any of it):\n$known\n\n" + stepLine +
                     "Write the plan for chapter ${chapter + 1} of $n. $position The chapter brings a NEW event that does not yet appear in the planned chapters and moves the plot forward. The chapters lead in order through all events of the plot to the end. Exactly one line in this format:\n" +
                     "CHAPTER ${chapter + 1}: Title | Content in 3 to 5 sentences: place, characters involved (by name), what happens and what changes, how the chapter ends\n" +
                     "The content is a plain summary in the third person and present tense, at most 60 words, without mood and without an excerpt of the text. No markdown, nothing except this line.",
@@ -148,6 +172,7 @@ object BookPrompts {
                     append("${briefLines(p)}\n\nHANDLUNG (kurz):\n${trim(p.premise, 900)}\n")
                     if (cast.isNotEmpty()) append("NAMEN: $cast\n")
                     append("\nKAPITEL ${chapter + 1} von $n: ${c.title}\nPLAN DES KAPITELS: ${trim(c.plan, 600)}\n")
+                    append(steps(p, chapter)).append(rules(p, c.plan, 500))
                     if (prev != null) append("VORHERIGES KAPITEL (schon erzählt): ${trim(prev.plan, 260)}\n")
                     if (next != null) append("NÄCHSTES KAPITEL (nicht vorwegnehmen): ${trim(next.plan, 260)}\n")
                     append("\nZerlege Kapitel ${chapter + 1} in genau $count Beats: konkrete Szenen in zeitlicher Reihenfolge. Jeder Beat steht in genau einer Zeile:\n")
@@ -157,6 +182,7 @@ object BookPrompts {
                     append("${briefLines(p)}\n\nPLOT (short):\n${trim(p.premise, 900)}\n")
                     if (cast.isNotEmpty()) append("NAMES: $cast\n")
                     append("\nCHAPTER ${chapter + 1} of $n: ${c.title}\nCHAPTER PLAN: ${trim(c.plan, 600)}\n")
+                    append(steps(p, chapter)).append(rules(p, c.plan, 500))
                     if (prev != null) append("PREVIOUS CHAPTER (already told): ${trim(prev.plan, 260)}\n")
                     if (next != null) append("NEXT CHAPTER (do not anticipate): ${trim(next.plan, 260)}\n")
                     append("\nBreak chapter ${chapter + 1} into exactly $count beats: concrete scenes in chronological order. Each beat is exactly one line:\n")
@@ -167,9 +193,10 @@ object BookPrompts {
         )
     }
 
-    private fun recap(p: BookProject, upTo: Int): String {
+    /** Die bisherige Handlung: die letzten beiden Kapitel immer, von den früheren die, die zu [query] passen. */
+    private fun recap(p: BookProject, upTo: Int, query: String): String {
         val parts = p.chapters.take(upTo).mapIndexedNotNull { i, c -> c.summary.takeIf { it.isNotBlank() }?.let { "${i + 1}. ${it.trim()}" } }
-        return if (parts.isEmpty()) (if (p.german) "(Anfang des Buches)" else "(start of the book)") else tail(parts.joinToString("\n"), 1100)
+        return if (parts.isEmpty()) (if (p.german) "(Anfang des Buches)" else "(start of the book)") else Recall.pick(parts, query, 1100, keepLast = 2).joinToString("\n")
     }
 
     fun part(p: BookProject, step: BookStep.Part): List<WireMessage> {
@@ -206,13 +233,17 @@ object BookPrompts {
             else -> "Continue seamlessly."
         }
         val cast = castLine(p.characters)
+        val query = c.title + " " + mine.joinToString(" ").ifEmpty { c.plan }
+        val facts = Recall.pick(p.facts.lines(), query, 600, keepLast = 2).joinToString("\n")
         val user = if (g) buildString {
             append("BUCH: ").append(p.displayTitle).append('\n')
             append("HANDLUNG (kurz): ").append(trim(p.premise, 700)).append('\n')
             if (cast.isNotEmpty()) append("NAMEN: ").append(cast).append('\n')
             append("FIGUREN:\n").append(trim(p.characters, 1100)).append('\n')
-            append("BISHER:\n").append(recap(p, step.chapter)).append('\n')
-            if (p.facts.isNotBlank()) append("FESTE FAKTEN:\n").append(tail(p.facts, 600)).append('\n')
+            append(rules(p, query, 500))
+            append("BISHER:\n").append(recap(p, step.chapter, query)).append('\n')
+            if (facts.isNotBlank()) append("FESTE FAKTEN:\n").append(facts).append('\n')
+            append(earlier(p, step.chapter, query))
             append("KAPITEL ${step.chapter + 1} von ${p.chapters.size}: ${c.title}\nPLAN DES KAPITELS: ${trim(c.plan, if (mine.isEmpty()) 600 else 350)}\n")
             if (mine.isNotEmpty()) {
                 append("BEATS FÜR DIESEN TEIL (schreibe genau diese Ereignisse in dieser Reihenfolge aus, mit Handlung und Dialog; erfinde keine weiteren Ereignisse dazu):\n")
@@ -226,8 +257,10 @@ object BookPrompts {
             append("PLOT (short): ").append(trim(p.premise, 700)).append('\n')
             if (cast.isNotEmpty()) append("NAMES: ").append(cast).append('\n')
             append("CHARACTERS:\n").append(trim(p.characters, 1100)).append('\n')
-            append("SO FAR:\n").append(recap(p, step.chapter)).append('\n')
-            if (p.facts.isNotBlank()) append("FIXED FACTS:\n").append(tail(p.facts, 600)).append('\n')
+            append(rules(p, query, 500))
+            append("SO FAR:\n").append(recap(p, step.chapter, query)).append('\n')
+            if (facts.isNotBlank()) append("FIXED FACTS:\n").append(facts).append('\n')
+            append(earlier(p, step.chapter, query))
             append("CHAPTER ${step.chapter + 1} of ${p.chapters.size}: ${c.title}\nCHAPTER PLAN: ${trim(c.plan, if (mine.isEmpty()) 600 else 350)}\n")
             if (mine.isNotEmpty()) {
                 append("BEATS FOR THIS PART (write out exactly these events in this order, with action and dialogue; do not invent further events):\n")

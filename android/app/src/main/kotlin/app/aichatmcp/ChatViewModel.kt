@@ -1415,6 +1415,15 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /** Nimmt einen Text aus der Liste "Weiterlesen": nur die gemerkte Stelle, die Datei selbst bleibt. */
+    fun forgetMark(mark: ReadMark) {
+        marks.remove(mark.uri)
+        runCatching { storage.saveMarks(marks) }
+        markList = marks.all()
+        // das dauerhafte Leserecht nur zurückgeben, wenn der Text nicht gerade geladen ist
+        if (pendingDoc?.uri != mark.uri) runCatching { getApplication<Application>().contentResolver.releasePersistableUriPermission(Uri.parse(mark.uri), Intent.FLAG_GRANT_READ_URI_PERMISSION) }
+    }
+
     private fun showDocument(doc: DocText, uri: String) {
         val tokens = (doc.text.length / session.context.charsPerToken).toInt()
         pendingDoc = PendingDoc(doc.name, doc.kind, doc.text, tokens, session.documentBudgetTokens(), uri = uri, doc = doc)

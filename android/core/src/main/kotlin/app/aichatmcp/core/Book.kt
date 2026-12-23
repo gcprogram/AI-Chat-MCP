@@ -27,6 +27,8 @@ data class BookBrief(
     val constraints: String = "",
     /** Companions, die als Hauptfiguren mitspielen. */
     val figures: List<BookFigure> = emptyList(),
+    /** Weltregeln und Plot-Muster (Kopie aus einer [PlotWorld]). */
+    val world: WorldUse = WorldUse(),
 )
 
 @Serializable

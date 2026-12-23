@@ -62,7 +62,7 @@ import app.aichatmcp.core.StoryProof
  * [onNewCompanion] öffnet den Companion-Editor mit einem leeren Formular; [onSave] = Format ("md", "docx", "txt"), mit Namen, mit Regie.
  */
 @Composable
-fun StoryScreen(vm: StoryViewModel, chat: ChatViewModel, onBack: () -> Unit, onNewCompanion: () -> Unit, onSave: (String, Boolean, Boolean) -> Unit) {
+fun StoryScreen(vm: StoryViewModel, chat: ChatViewModel, onBack: () -> Unit, onNewCompanion: () -> Unit, onOpenWorlds: () -> Unit, onSave: (String, Boolean, Boolean) -> Unit) {
     val story = vm.story
     BackHandler(enabled = story != null && !vm.running) { vm.close() }
     val view = LocalView.current
@@ -71,7 +71,7 @@ fun StoryScreen(vm: StoryViewModel, chat: ChatViewModel, onBack: () -> Unit, onN
         onDispose { view.keepScreenOn = false }
     }
     LaunchedEffect(Unit) { vm.refreshContext() }
-    if (story == null) StoryList(vm, chat, onBack, onNewCompanion) else StoryView(vm, chat, story, onBack = { vm.close() }, onSave = onSave)
+    if (story == null) StoryList(vm, chat, onBack, onNewCompanion, onOpenWorlds) else StoryView(vm, chat, story, onBack = { vm.close() }, onSave = onSave)
 }
 
 @Composable
@@ -88,9 +88,9 @@ private fun StoryModelChoice(vm: StoryViewModel) {
 }
 
 @Composable
-private fun StoryList(vm: StoryViewModel, chat: ChatViewModel, onBack: () -> Unit, onNewCompanion: () -> Unit) {
+private fun StoryList(vm: StoryViewModel, chat: ChatViewModel, onBack: () -> Unit, onNewCompanion: () -> Unit, onOpenWorlds: () -> Unit) {
     var explain by remember { mutableStateOf(false) }
-    var creating by remember { mutableStateOf(vm.stories.isEmpty() || vm.draft.selected.isNotEmpty()) }
+    var creating by remember { mutableStateOf(vm.stories.isEmpty() || vm.draft != app.aichatmcp.StoryDraft()) }
     ScreenFrame(t("Shared story", "Gemeinsame Geschichte"), onBack) {
         TypewriterText(tNow("Pick two to four companions and a situation: they take turns and develop a story together.",
             "Wähle zwei bis vier Companions und eine Ausgangslage: Sie sind abwechselnd am Zug und entwickeln gemeinsam eine Geschichte."))
@@ -119,7 +119,7 @@ private fun StoryList(vm: StoryViewModel, chat: ChatViewModel, onBack: () -> Uni
         }
         StoryModelChoice(vm)
         if (!creating) OutlinedButton(onClick = { creating = true }) { Text(t("New story…", "Neue Geschichte…")) }
-        else NewStoryForm(vm, chat, onNewCompanion)
+        else NewStoryForm(vm, chat, onNewCompanion, onOpenWorlds)
     }
 }
 
@@ -133,7 +133,7 @@ private fun SwitchRow(label: String, checked: Boolean, onChange: (Boolean) -> Un
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun NewStoryForm(vm: StoryViewModel, chat: ChatViewModel, onNewCompanion: () -> Unit) {
+private fun NewStoryForm(vm: StoryViewModel, chat: ChatViewModel, onNewCompanion: () -> Unit, onOpenWorlds: () -> Unit) {
     val d = vm.draft
     val personas = remember(chat.personaIds, chat.avatarVersion) { vm.personas() }
     SectionTitle(t("New story", "Neue Geschichte"))
@@ -214,6 +214,9 @@ private fun NewStoryForm(vm: StoryViewModel, chat: ChatViewModel, onNewCompanion
         DropdownField(t("Length", "Länge"), listOf(short, medium), if (d.length == StoryLength.MEDIUM) medium else short,
             { vm.draft = vm.draft.copy(length = if (it == medium) StoryLength.MEDIUM else StoryLength.SHORT) }, modifier = Modifier.weight(1.4f), raw = true)
     }
+    WorldPicker(remember { vm.worlds() }, d.world, (d.rounds.toIntOrNull() ?: 6).coerceIn(1, 100),
+        if (d.narrator != NarratorMode.NONE && d.planned) tNow("chapters", "Kapitel") else if (d.narrator != NarratorMode.NONE && d.orchestrate) tNow("scenes", "Szenen") else tNow("rounds", "Runden"),
+        { vm.draft = vm.draft.copy(world = it) }, onOpenWorlds)
     if (vm.contextTokens in 1..4096) Text(
         t("With ${vm.contextTokens} tokens of context the character sheets are cut to a few sentences, and every narrator call (direction, choice) takes extra time on the phone. For rich characters choose an external model.",
             "Mit ${vm.contextTokens} Token Kontext werden die Figurenblätter auf wenige Sätze gekürzt, und jeder Erzähler-Aufruf (Regie, Wahl) kostet auf dem Handy zusätzlich Zeit. Für reiche Figuren ein externes Modell wählen."),
