@@ -1905,8 +1905,8 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
 
     // --- Nudge me: der Companion meldet sich von selbst ----------------------------------------------------
 
-    /** Companions, deren Nachricht noch nicht gelesen ist (Punkt in der Übersicht). */
-    var nudgeWaiting by mutableStateOf<Set<String>>(emptySet())
+    /** Ungelesene Nachrichten je Companion (Zahl in der Übersicht, dieselbe wie am App-Symbol). */
+    var nudgeUnread by mutableStateOf<Map<String, Int>>(emptyMap())
         private set
 
     /** Holt die Nachrichten, die der offene Companion inzwischen von selbst geschrieben hat, in den Chat. Während einer Antwort oder im Rollenspiel warten sie. */
@@ -1923,7 +1923,13 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
                 updateContext()
             }
         }
-        nudgeWaiting = Nudges.load(getApplication()).inbox.keys
+        nudgesSeen()
+    }
+
+    /** Nach jedem Seitenwechsel und jeder neuen Nachricht: Ist der offene Chat zu sehen, sind seine Nachrichten gelesen. */
+    fun nudgesSeen() {
+        Nudges.markSeen(getApplication())
+        nudgeUnread = Nudges.load(getApplication()).unread
     }
 
     /** Eingeschaltet oder umgestellt: Die Wartezeit beginnt jetzt (sonst käme nach Wochen Pause sofort eine Nachricht), aber nur, wenn schon ein Gespräch läuft. */

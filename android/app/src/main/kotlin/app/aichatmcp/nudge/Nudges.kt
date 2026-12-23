@@ -60,9 +60,12 @@ object Nudges {
     /** Kennung des Companions, für den gerade eine Nachricht eingetroffen ist. */
     val arrived = arrivals.asSharedFlow()
 
-    /** Ist die App gerade zu sehen, und welcher Chat ist offen? Dann genügt die Nachricht im Chat. */
+    /** Ist die App gerade zu sehen, darin die Chat-Seite, und wessen Chat ist offen? Dann genügt die Nachricht im Chat. */
     @Volatile var appVisible = false
+    @Volatile var chatVisible = false
     @Volatile var openPersona = ""
+
+    private fun onScreen(id: String) = appVisible && chatVisible && id.isNotEmpty() && openPersona == id
 
     private fun file(context: Context) = File(context.filesDir, "nudge.json")
 
@@ -99,6 +102,14 @@ object Nudges {
         val texts = load(context).inbox[id].orEmpty()
         if (texts.isNotEmpty()) change(context) { it.taken(id) }
         return texts
+    }
+
+    /** Der offene Chat ist zu sehen: Seine Nachrichten sind gelesen, Benachrichtigung und Zahl am App-Symbol verschwinden. */
+    fun markSeen(context: Context) {
+        val id = openPersona
+        if (!onScreen(id) || id !in load(context).unread) return
+        change(context) { it.read(id) }
+        dismiss(context, id)
     }
 
     private fun hoursOf(context: Context): (String) -> Int {
@@ -143,10 +154,11 @@ object Nudges {
         val text = fromModel.ifEmpty { Nudge.fallback(persona, config.userName, attempt, id.hashCode().toLong()) }
         // Inzwischen kann der Nutzer geschrieben haben: dann nicht mehr dazwischenreden
         if (load(context).states[id] != state) return
-        change(context) { it.nudged(id, text, System.currentTimeMillis()) }
+        change(context) { it.nudged(id, text, System.currentTimeMillis(), seen = onScreen(id)) }
         Log.i(TAG, "Nudge ${attempt}/${Nudge.MAX_NUDGES} von $id (${if (fromModel.isEmpty()) "vorbereiteter Satz" else "Modell"})")
         arrivals.tryEmit(id)
-        if (!(appVisible && openPersona == id)) notify(context, persona, storage.avatarFile(persona), text)
+        val unread = load(context).unread[id] ?: 0
+        if (unread > 0) notify(context, persona, storage.avatarFile(persona), text, unread)
     }
 
     private const val MODEL_TIMEOUT_MS = 55_000L
@@ -182,12 +194,18 @@ object Nudges {
 
     private fun dismiss(context: Context, id: String) = context.getSystemService(NotificationManager::class.java).cancel(notificationId(id))
 
-    /** Wie eine Chat-Nachricht: Bild und Name des Companions, Antippen öffnet seinen Chat. Auf dem Sperrbildschirm steht nur, wer geschrieben hat. */
-    private fun notify(context: Context, p: Persona, avatar: File?, text: String) {
+    /** Wie eine Chat-Nachricht: Bild und Name des Companions, Antippen öffnet seinen Chat. Auf dem Sperrbildschirm steht nur, wer geschrieben hat.
+     * [unread] ist die Zahl der ungelesenen Nachrichten dieses Companions; der Startbildschirm zählt die Benachrichtigungen aller Companions am App-Symbol zusammen
+     * (ob als Zahl oder Punkt, entscheiden Launcher und Systemeinstellung). Alle anderen Kanäle der App zählen nicht mit ([channelWithoutBadge]).
+     */
+    private fun notify(context: Context, p: Persona, avatar: File?, text: String, unread: Int) {
         if (!DailyReminder.canNotify(context)) return
         val manager = context.getSystemService(NotificationManager::class.java)
         manager.createNotificationChannel(
-            NotificationChannel(CHANNEL, tNow("Companions writing first", "Companions melden sich"), NotificationManager.IMPORTANCE_DEFAULT).apply { lockscreenVisibility = Notification.VISIBILITY_PRIVATE },
+            NotificationChannel(CHANNEL, tNow("Companions writing first", "Companions melden sich"), NotificationManager.IMPORTANCE_DEFAULT).apply {
+                lockscreenVisibility = Notification.VISIBILITY_PRIVATE
+                setShowBadge(true)
+            },
         )
         val id = notificationId(p.id)
         val open = PendingIntent.getActivity(
@@ -197,6 +215,7 @@ object Nudges {
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
         fun builder() = Notification.Builder(context, CHANNEL).setSmallIcon(android.R.drawable.stat_notify_chat).setContentTitle(p.name).setContentIntent(open).setAutoCancel(true)
+            .setNumber(unread).setBadgeIconType(Notification.BADGE_ICON_SMALL)
         val hidden = builder().setContentText(tNow("New message", "Neue Nachricht")).build()
         val shown = builder().setContentText(text).setStyle(Notification.BigTextStyle().bigText(text)).setVisibility(Notification.VISIBILITY_PRIVATE).setPublicVersion(hidden)
         avatar?.let { runCatching { BitmapFactory.decodeFile(it.path) }.getOrNull() }?.let { shown.setLargeIcon(it) }

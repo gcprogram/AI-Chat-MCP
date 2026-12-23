@@ -34,6 +34,20 @@ class NudgeTest {
     }
 
     @Test
+    fun unreadCountsUntilTheChatWasSeen() {
+        var book = NudgeBook().userWrote("a", 1).userWrote("b", 1).nudged("a", "1", 2).nudged("a", "2", 3).nudged("b", "x", 4)
+        assertEquals(mapOf("a" to 2, "b" to 1), book.unread)
+        book = book.taken("a") // im Hintergrund in den Chat geholt: noch nicht gelesen
+        assertEquals(2, book.unread["a"])
+        assertEquals(book, NudgeBook.fromJson(book.toJson()))
+        assertEquals(mapOf("b" to 1), book.read("a").unread)
+        assertEquals(mapOf("b" to 1), book.userWrote("a", 5).unread)
+        assertEquals(mapOf("a" to 2), book.forget("b").unread)
+        assertTrue(NudgeBook().nudged("a", "1", 2, seen = true).unread.isEmpty())
+        assertTrue(NudgeBook.fromJson("""{"states":{},"inbox":{"a":["alt"]}}""").unread.isEmpty()) // Datei einer älteren Version
+    }
+
+    @Test
     fun nightIsQuiet() {
         assertEquals(at("2026-12-24T08:00"), Nudge.dueAt(NudgeState(at("2026-12-23T20:00")), 3, zone))
         assertEquals(at("2026-12-24T08:00"), Nudge.awake(at("2026-12-24T03:30"), zone))

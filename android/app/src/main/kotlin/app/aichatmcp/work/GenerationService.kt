@@ -1,7 +1,6 @@
 package app.aichatmcp.work
 
 import android.app.Notification
-import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
@@ -14,6 +13,7 @@ import android.os.PowerManager
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import app.aichatmcp.MainActivity
+import app.aichatmcp.channelWithoutBadge
 import app.aichatmcp.ui.tNow
 
 /**
@@ -44,7 +44,7 @@ class GenerationService : Service() {
     }
 
     companion object {
-        private const val CHANNEL = "generation"
+        private const val CHANNEL = "generation2"
         private const val NOTIFICATION_ID = 4714
 
         /** Startet den Dienst; nur aus dem sichtbaren Bildschirm (Hintergrundstarts verbietet Android). */
@@ -58,7 +58,7 @@ class GenerationService : Service() {
 
         private fun notification(context: Context): Notification {
             val nm = context.getSystemService(NotificationManager::class.java)
-            nm.createNotificationChannel(NotificationChannel(CHANNEL, tNow("Replies", "Antworten"), NotificationManager.IMPORTANCE_LOW))
+            nm.channelWithoutBadge("generation", CHANNEL, tNow("Replies", "Antworten"), NotificationManager.IMPORTANCE_LOW)
             val open = PendingIntent.getActivity(
                 context, 0, Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP),
                 PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,

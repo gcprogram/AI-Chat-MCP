@@ -82,7 +82,8 @@ Welt (real/Fantasie) lassen sich vorgeben oder leer lassen; angelegt wird sie er
 **Nudge me** (im Formular eines Companions): Schreibst du nach begonnenem Gespräch eine gewählte Zahl von Stunden oder Tagen nicht, meldet sich der Companion
 mit einer Benachrichtigung. Er fühlt sich alleingelassen, und das steigert sich: erst zaghaft, dann deutlich getroffen, beim dritten Mal bricht es heraus.
 Ob er fleht, wütend wird, sich kalt abwendet oder die Beziehung beendet, folgt aus seinem Wesen; im Feld **Wesen** lässt es sich beschreiben. Danach schweigt er,
-bis du wieder schreibst, und dann erinnert er sich daran. Zwischen 22 und 8 Uhr kommt nichts. Den Text schreibt das
+bis du wieder schreibst, und dann erinnert er sich daran. Am App-Symbol und in der Companion-Übersicht steht die Zahl der ungelesenen Nachrichten (ob Zahl
+oder Punkt, entscheidet der Startbildschirm des Handys). Zwischen 22 und 8 Uhr kommt nichts. Den Text schreibt das
 Server-Modell; ohne Verbindung oder mit einem Modell auf dem Handy kommt ein vorbereiteter Satz.
 
 ## Wiederholungen bei kleinen Modellen

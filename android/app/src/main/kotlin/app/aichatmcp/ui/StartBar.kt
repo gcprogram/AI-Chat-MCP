@@ -19,6 +19,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.border
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.Badge
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.HorizontalDivider
@@ -138,11 +139,11 @@ private fun PersonaCard(vm: ChatViewModel, p: Persona, active: Boolean, open: (S
                 Spacer(Modifier.height(6.dp))
                 Text(p.name.ifBlank { p.id }, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
                 Text(
-                    p.description.removePrefix("Du bist ").trim(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.outline,
+                    p.fill(p.description.removePrefix("Du bist ").removePrefix("You are ").removePrefix("{{char}}, "), vm.config.userName).trim(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.outline,
                     maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center,
                 )
             }
-            if (p.id in vm.nudgeWaiting) Text("💬", fontSize = 18.sp, modifier = Modifier.align(Alignment.TopStart).padding(8.dp)) // hat sich von selbst gemeldet
+            vm.nudgeUnread[p.id]?.let { Badge(Modifier.align(Alignment.TopStart).padding(8.dp)) { Text("$it", fontSize = 14.sp, modifier = Modifier.padding(3.dp)) } } // hat sich von selbst gemeldet
             TextButton(
                 onClick = { if (!vm.streaming) { vm.selectPersona(p.id); open(Screen.COMPANIONS) } },
                 modifier = Modifier.align(Alignment.TopEnd), contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp),

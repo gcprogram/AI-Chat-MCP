@@ -151,6 +151,10 @@ Modellvergleich fuer Sekretariatsaufgaben gegen LM Studio: `set PYTHONPATH=. && 
   Nähe im Chat. Verboten sind nur Drohungen mit Selbstverletzung/Gewalt und Wörter wie „Chat“ oder „App“ (brachen die Illusion). Ersatzsätze: drei Arten (zaghaft, gekränkt, wütend), je Companion immer
   dieselbe, ohne Du/Sie. Schreibt der Nutzer wieder, geht seiner Nachricht nur in der Anfrage ein Hinweis voran (`Nudge.returnNote`, PC `session.return_note`), sonst tat das Modell, als sei nichts gewesen.
   Probe am echten Modell: `RandomLiveTest` mit `NUDGE_LIVE_COMPANIONS` (Dateien, mit `|` getrennt).
+  **Zahl am App-Symbol**: Android kennt keine direkte Badge-API, der Launcher zählt die Benachrichtigungen (`setNumber` = Ungelesene je Companion, eine Benachrichtigung je Companion). `NudgeBook.unread`
+  zählt getrennt vom Eingang, denn im Hintergrund holt der offene Chat seine Nachricht sofort ab. Gelesen erst, wenn App, Chat-Seite und dieser Chat zu sehen sind (`Nudges.markSeen`). Alle anderen Kanäle
+  zählen nicht mit (`NotificationChannels.kt`, neue Kennungen `…2`, weil sich `showBadge` nachträglich nicht ändern lässt); neue Kanäle ebenso anlegen. Dieselbe Zahl steht in der Übersicht. Im Emulator
+  geprüft (Pixel-Launcher: nur ein Punkt); wischt man die Benachrichtigung weg, verschwindet auch die Zahl am Symbol.
 - **Karten per Adresse** (`chat_app/card_sources.py`, Kotlin `core/CardSources.kt`, Tests `test_card_sources.py` = `CardSourcesTest`, GUI-Test
   `test_editor_imports_card_from_address`; Knopf „Von Adresse…“ im Tk-Editor und auf der Companion-Seite der App, `ChatViewModel.importPersonaUrl`):
   `resolve` erkennt Chub (`api.chub.ai/api/characters/<a>/<b>?full=true`, Felder aus `node.definition` wie SillyTavern, Bild `node.max_res_url`),

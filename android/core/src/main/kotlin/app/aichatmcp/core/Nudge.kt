@@ -9,20 +9,30 @@ import java.time.ZoneId
 @Serializable
 data class NudgeState(val since: Long, val count: Int = 0)
 
-/** Alle Stände und die Nachrichten, die noch nicht im Chat stehen (Kennung -> Texte). */
+/**
+ * Alle Stände, die Nachrichten, die noch nicht im Chat stehen (Kennung -> Texte), und wie viele der Nutzer noch nicht gesehen hat. [unread] zählt eigens:
+ * Läuft die App im Hintergrund, holt der offene Chat seine Nachricht sofort ab, gesehen hat sie damit noch niemand.
+ */
 @Serializable
-data class NudgeBook(val states: Map<String, NudgeState> = emptyMap(), val inbox: Map<String, List<String>> = emptyMap()) {
+data class NudgeBook(
+    val states: Map<String, NudgeState> = emptyMap(), val inbox: Map<String, List<String>> = emptyMap(), val unread: Map<String, Int> = emptyMap(),
+) {
     /** Der Nutzer hat geschrieben: Die Wartezeit beginnt neu, die Zählung auch. */
-    fun userWrote(id: String, now: Long): NudgeBook = copy(states = states + (id to NudgeState(now)))
+    fun userWrote(id: String, now: Long): NudgeBook = copy(states = states + (id to NudgeState(now)), unread = unread - id)
 
-    /** Der Companion hat sich gemeldet: Nachricht in den Eingang, die nächste Wartezeit beginnt. */
-    fun nudged(id: String, text: String, now: Long): NudgeBook =
-        copy(states = states + (id to NudgeState(now, (states[id]?.count ?: 0) + 1)), inbox = inbox + (id to (inbox[id].orEmpty() + text)))
+    /** Der Companion hat sich gemeldet: Nachricht in den Eingang, die nächste Wartezeit beginnt. [seen]: Sein Chat ist gerade zu sehen, sie zählt nicht als ungelesen. */
+    fun nudged(id: String, text: String, now: Long, seen: Boolean = false): NudgeBook = copy(
+        states = states + (id to NudgeState(now, (states[id]?.count ?: 0) + 1)), inbox = inbox + (id to (inbox[id].orEmpty() + text)),
+        unread = if (seen) unread else unread + (id to (unread[id] ?: 0) + 1),
+    )
+
+    /** Der Chat dieses Companions ist auf dem Bildschirm. */
+    fun read(id: String): NudgeBook = copy(unread = unread - id)
 
     fun taken(id: String): NudgeBook = copy(inbox = inbox - id)
 
     /** Chat verworfen oder Companion gelöscht: Es gibt kein begonnenes Gespräch mehr. */
-    fun forget(id: String): NudgeBook = NudgeBook(states - id, inbox - id)
+    fun forget(id: String): NudgeBook = NudgeBook(states - id, inbox - id, unread - id)
 
     /** Der früheste Termin: Kennung und Zeitpunkt (ms, auch in der Vergangenheit); [hours] liefert die Einstellung je Companion (0 = aus). */
     fun next(zone: ZoneId, hours: (String) -> Int): Pair<String, Long>? =

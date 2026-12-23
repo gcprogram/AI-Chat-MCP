@@ -1,7 +1,6 @@
 package app.aichatmcp.audiobook
 
 import android.app.Notification
-import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
@@ -14,6 +13,7 @@ import android.os.PowerManager
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import app.aichatmcp.MainActivity
+import app.aichatmcp.channelWithoutBadge
 import app.aichatmcp.ui.tNow
 
 /**
@@ -47,7 +47,7 @@ class AudiobookService : Service() {
     }
 
     companion object {
-        private const val CHANNEL = "audiobook"
+        private const val CHANNEL = "audiobook2"
         private const val NOTIFICATION_ID = 4715
         private const val ACTION_STOP = "app.aichatmcp.audiobook.STOP"
 
@@ -67,7 +67,7 @@ class AudiobookService : Service() {
 
         private fun notification(context: Context): Notification {
             val nm = context.getSystemService(NotificationManager::class.java)
-            nm.createNotificationChannel(NotificationChannel(CHANNEL, tNow("MP3 audiobook", "MP3-Hörbuch"), NotificationManager.IMPORTANCE_LOW))
+            nm.channelWithoutBadge("audiobook", CHANNEL, tNow("MP3 audiobook", "MP3-Hörbuch"), NotificationManager.IMPORTANCE_LOW)
             val open = PendingIntent.getActivity(
                 context, 0, Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP),
                 PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,

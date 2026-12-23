@@ -4,7 +4,6 @@ import app.aichatmcp.openStorage
 import android.Manifest
 import android.app.AlarmManager
 import android.app.Notification
-import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.BroadcastReceiver
@@ -15,6 +14,7 @@ import android.os.Build
 import android.util.Log
 import app.aichatmcp.AppStorage
 import app.aichatmcp.MainActivity
+import app.aichatmcp.channelWithoutBadge
 import app.aichatmcp.calendar.DeviceCalendar
 import app.aichatmcp.core.Config
 import app.aichatmcp.core.Reminder
@@ -30,7 +30,7 @@ import java.time.ZoneId
  * Auslösen, nach dem Neustart des Geräts und nach dem Aktualisieren der App wird der nächste Alarm neu gesetzt.
  */
 object DailyReminder {
-    const val CHANNEL = "daily_update"
+    const val CHANNEL = "daily_update2"
     const val NOTIFICATION_ID = 4711
     private const val REQUEST_ALARM = 1
     private const val REQUEST_OPEN = 2
@@ -74,7 +74,7 @@ object DailyReminder {
     fun show(context: Context): Boolean {
         if (!canNotify(context)) return false
         val manager = context.getSystemService(NotificationManager::class.java)
-        manager.createNotificationChannel(NotificationChannel(CHANNEL, "Tägliches Update", NotificationManager.IMPORTANCE_DEFAULT))
+        manager.channelWithoutBadge("daily_update", CHANNEL, "Tägliches Update", NotificationManager.IMPORTANCE_DEFAULT)
         val (title, text) = content(context)
         val open = PendingIntent.getActivity(
             context, REQUEST_OPEN, Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP),

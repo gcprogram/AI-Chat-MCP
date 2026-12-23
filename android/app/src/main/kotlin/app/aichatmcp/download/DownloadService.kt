@@ -1,7 +1,6 @@
 package app.aichatmcp.download
 
 import android.app.Notification
-import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
@@ -14,6 +13,7 @@ import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import app.aichatmcp.InterruptReason
 import app.aichatmcp.MainActivity
+import app.aichatmcp.channelWithoutBadge
 import app.aichatmcp.ModelManager
 import app.aichatmcp.ui.formatBytes
 import app.aichatmcp.ui.tNow
@@ -60,8 +60,8 @@ class DownloadService : Service() {
         const val ACTION_MOBILE = "app.aichatmcp.download.MOBILE"
         const val ACTION_WAIT = "app.aichatmcp.download.WAIT"
         const val ACTION_RETRY = "app.aichatmcp.download.RETRY"
-        private const val CHANNEL = "downloads"
-        private const val CHANNEL_ASK = "downloads_ask"
+        private const val CHANNEL = "downloads2"
+        private const val CHANNEL_ASK = "downloads_ask2"
         private const val NOTIFICATION_ID = 4712
         private const val NOTIFICATION_DONE = 4713
         private const val UPDATE_EVERY_MS = 1000L
@@ -101,9 +101,9 @@ class DownloadService : Service() {
 
         private fun ensureChannels(context: Context) {
             val nm = context.getSystemService(NotificationManager::class.java)
-            nm.createNotificationChannel(NotificationChannel(CHANNEL, tNow("Downloads", "Downloads"), NotificationManager.IMPORTANCE_LOW))
-            nm.createNotificationChannel(
-                NotificationChannel(CHANNEL_ASK, tNow("Download needs a decision", "Download braucht eine Entscheidung"), NotificationManager.IMPORTANCE_DEFAULT),
+            nm.channelWithoutBadge("downloads", CHANNEL, tNow("Downloads", "Downloads"), NotificationManager.IMPORTANCE_LOW)
+            nm.channelWithoutBadge(
+                "downloads_ask", CHANNEL_ASK, tNow("Download needs a decision", "Download braucht eine Entscheidung"), NotificationManager.IMPORTANCE_DEFAULT,
             )
         }
 

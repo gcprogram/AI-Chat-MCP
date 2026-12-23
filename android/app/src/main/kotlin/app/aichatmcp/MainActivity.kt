@@ -72,6 +72,11 @@ class MainActivity : ComponentActivity() {
         Nudges.appVisible = true
     }
 
+    override fun onResume() { // erst hier: onNewIntent (angetippte Nachricht eines anderen Companions) kommt vorher
+        super.onResume()
+        Nudges.markSeen(this)
+    }
+
     /** Antippen einer Nachricht, während die App schon läuft. */
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
@@ -82,6 +87,7 @@ class MainActivity : ComponentActivity() {
         val id = intent?.getStringExtra(Nudges.EXTRA_PERSONA) ?: return
         intent.removeExtra(Nudges.EXTRA_PERSONA) // nur einmal, nicht nach jedem Neuaufbau der Activity
         openPersona.value = id
+        Nudges.chatVisible = false // der bisher offene Chat blitzt nur auf, seine Nachrichten bleiben ungelesen
     }
 
     override fun onStop() {
@@ -137,6 +143,10 @@ private fun RootContent(vm: ChatViewModel) {
         }
     }
 
+    LaunchedEffect(screen, openPersona.value) {
+        Nudges.chatVisible = screen == Screen.CHAT && openPersona.value.isEmpty()
+        vm.nudgesSeen()
+    }
     LaunchedEffect(openPersona.value, vm.streaming) {
         val id = openPersona.value
         if (id.isEmpty() || vm.streaming) return@LaunchedEffect // eine laufende Antwort erst zu Ende kommen lassen
