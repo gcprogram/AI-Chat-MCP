@@ -33,10 +33,13 @@ Oben rechts wird das Bild angezeigt (Klick: größere Ansicht, Esc oder Klick sc
 Aus den Feldern entsteht der System-Prompt (`chat_app/persona.py`): Er legt fest, wer „ich“ und wer „du“ ist,
 verbietet Protokollzeilen, Monologe und Floskeln und wird bei jeder Anfrage mitgesendet, aber nie angezeigt.
 
-### Buchprojekte sichern (Android)
+### Buchprojekte und gemeinsame Geschichten sichern (Android)
 
 Jede Änderung an einem Buch speichert die App selbst. Unter **Schreiben** lässt sich ein Projekt außerdem als Datei **sichern** (`*.aibook.json`, mit Handlung, Figuren, Plan, Welt und allen Kapiteln) und
 später oder auf einem anderen Gerät wieder **laden**, um weiterzuschreiben. Laden legt immer einen neuen Eintrag an. Löschen fragt vorher nach.
+
+Für **gemeinsame Geschichten** gilt dasselbe (`*.aistory.json`, mit Figurenblättern, Kapitelplan, Welt und allen Beiträgen; fehlt ein Companion auf dem anderen Gerät, geht es trotzdem weiter, nur ohne sein Bild und seine Stimme).
+In der geöffneten Geschichte steht oben 💾: dort lässt sie sich sichern oder zum Lesen als Markdown, DOCX, Text, EPUB oder HTML speichern.
 
 ### Welten und Plot-Regeln (Android)
 

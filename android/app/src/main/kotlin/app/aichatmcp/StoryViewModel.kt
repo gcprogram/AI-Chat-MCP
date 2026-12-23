@@ -2,6 +2,8 @@ package app.aichatmcp
 
 import android.app.Application
 import android.content.Context
+import android.net.Uri
+import android.widget.Toast
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -24,6 +26,7 @@ import app.aichatmcp.core.StoryDirector
 import app.aichatmcp.core.StoryEngine
 import app.aichatmcp.core.StoryEntry
 import app.aichatmcp.core.StoryExport
+import app.aichatmcp.core.StoryFile
 import app.aichatmcp.core.StoryLength
 import app.aichatmcp.core.StoryMember
 import app.aichatmcp.core.StoryPlanner
@@ -47,6 +50,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import java.io.File
+import java.io.IOException
 
 /** Das Formular "Neue Geschichte": liegt im ViewModel, damit es den Abstecher zum Anlegen eines Companions übersteht. */
 data class StoryDraft(
@@ -182,6 +186,7 @@ class StoryViewModel(app: Application) : AndroidViewModel(app) {
         val s = Story(store.newId(title), title, System.currentTimeMillis(), setup, members)
         store.save(s)
         story = s
+        note = ""
         draft = StoryDraft()
         error = ""
         refresh()
@@ -200,6 +205,7 @@ class StoryViewModel(app: Application) : AndroidViewModel(app) {
     fun open(id: String) {
         story = store.load(id)
         error = ""
+        note = ""
         status = ""
         refreshContext()
     }
@@ -207,6 +213,7 @@ class StoryViewModel(app: Application) : AndroidViewModel(app) {
     fun close() {
         if (running) return
         story = null
+        note = ""
         refresh()
     }
 
@@ -214,6 +221,7 @@ class StoryViewModel(app: Application) : AndroidViewModel(app) {
         if (running && story?.id == id) return
         store.delete(id)
         if (story?.id == id) story = null
+        note = ""
         refresh()
     }
 
@@ -536,6 +544,49 @@ class StoryViewModel(app: Application) : AndroidViewModel(app) {
             is StoryTurn.Summarize -> tNow("Summarizing the story so far (keeps the prompt short)…", "Fasse den bisherigen Verlauf zusammen (hält den Prompt kurz)…")
             StoryTurn.Plan -> tNow("Planning the chapters…", "Plane die Kapitel…")
             StoryTurn.Done -> ""
+        }
+    }
+
+    // --- Datei zum Weiterschreiben ------------------------------------------------------------------------
+
+    /** Ergebnis von Sichern/Laden, für die Liste und die Ansicht der Geschichte; [noteIsError] färbt es rot. */
+    var note by mutableStateOf("")
+        private set
+    var noteIsError by mutableStateOf(false)
+        private set
+
+    private fun say(text: String, isError: Boolean = false) {
+        note = text
+        noteIsError = isError
+        Toast.makeText(getApplication(), text, Toast.LENGTH_LONG).show() // in einer langen Liste steht der Hinweis oft außerhalb des Bildes
+    }
+
+    fun storyFileName(id: String): String = "$id.${StoryFile.extension}"
+
+    /** Schreibt die gespeicherte Geschichte [id] nach [uri]; während eines Laufs den Stand nach dem letzten fertigen Beitrag. */
+    fun saveStory(id: String, uri: Uri) {
+        viewModelScope.launch {
+            runCatching {
+                withContext(Dispatchers.IO) {
+                    val s = store.load(id) ?: throw IOException(tNow("The story no longer exists.", "Die Geschichte gibt es nicht mehr."))
+                    ProjectIo.write(getApplication(), uri, StoryFile, s)
+                    s.title
+                }
+            }.onSuccess { say(tNow("Story “$it” saved.", "Geschichte „$it“ gesichert.")) }
+                .onFailure { say(tNow("Saving failed: ${it.message}", "Sichern fehlgeschlagen: ${it.message}"), true) }
+        }
+    }
+
+    /** Lädt eine gesicherte Geschichte als neuen Eintrag und öffnet sie. Fehlt ein Companion auf diesem Gerät, geht es trotzdem weiter: Sein Figurenblatt steckt in der Datei. */
+    fun loadStory(uri: Uri) {
+        viewModelScope.launch {
+            runCatching {
+                withContext(Dispatchers.IO) { store.import(ProjectIo.read(getApplication(), uri, StoryFile), System.currentTimeMillis()) }
+            }.onSuccess { s ->
+                refresh()
+                if (!running) open(s.id)
+                say(tNow("Story “${s.title}” loaded.", "Geschichte „${s.title}“ geladen."))
+            }.onFailure { say(ProjectIo.loadError(it, StoryFile), true) }
         }
     }
 

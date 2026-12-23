@@ -1,6 +1,8 @@
 package app.aichatmcp.ui
 
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -20,6 +22,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -30,6 +33,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.Text as RawText
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -38,10 +42,13 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -87,6 +94,32 @@ private fun StoryModelChoice(vm: StoryViewModel) {
     if (vm.contextInfo.isNotEmpty()) Text(vm.contextInfo, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.outline)
 }
 
+/** Fragt nach dem Speicherort und sichert dann die Geschichte mit der übergebenen Kennung. Sie übersteht auch einen Neustart der App hinter dem Dateidialog. */
+@Composable
+private fun storySaver(vm: StoryViewModel): (String) -> Unit {
+    var id by rememberSaveable { mutableStateOf("") }
+    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri -> uri?.let { vm.saveStory(id, it) } }
+    return { chosen -> id = chosen; launcher.launch(vm.storyFileName(chosen)) }
+}
+
+@Composable
+private fun StoryNote(vm: StoryViewModel) {
+    if (vm.note.isNotEmpty()) Text(vm.note, style = MaterialTheme.typography.bodySmall, color = if (vm.noteIsError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary)
+}
+
+/** Stand einer Geschichte in der Liste und in der Rückfrage; gleichnamige (z. B. nach dem Laden einer Sicherung) zeigen dazu ihre Kennung. */
+private fun progressLabel(vm: StoryViewModel, s: Story): String {
+    val n = "${s.roundsDone}/${s.setup.rounds}"
+    val state = when {
+        s.finished -> tNow("finished", "fertig")
+        s.plan.isNotEmpty() -> tNow("chapter ${StoryPlanner.current(s) + 1}/${s.plan.size}", "Kapitel ${StoryPlanner.current(s) + 1}/${s.plan.size}")
+        s.directed -> tNow("scene $n", "Szene $n")
+        else -> tNow("round $n", "Runde $n")
+    }
+    return state + if (vm.stories.count { it.title == s.title } > 1) " · ${s.id}" else ""
+}
+
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun StoryList(vm: StoryViewModel, chat: ChatViewModel, onBack: () -> Unit, onNewCompanion: () -> Unit, onOpenWorlds: () -> Unit) {
     var explain by remember { mutableStateOf(false) }
@@ -100,22 +133,35 @@ private fun StoryList(vm: StoryViewModel, chat: ChatViewModel, onBack: () -> Uni
                 "Jeder Companion schreibt in seinem eigenen Charakter. Ein optionaler Erzähler eröffnet die Geschichte, führt sie nach jeder Runde weiter, hält die Figuren auf der Spur und bestimmt, wer als Nächstes handelt; auf Wunsch gibt er jeder Figur vorher eine Regieanweisung (in der fertigen Fassung ausblendbar). Du liest mit, hältst an, wirfst eine eigene Zeile oder eine Regieanweisung ein, bestimmst den nächsten Sprecher und lässt weiterlaufen. Lange Geschichten werden unterwegs zusammengefasst, damit der Prompt in den Kontext des Modells passt. Kleine Modelle auf dem Handy sind langsam und bekommen kurze Figurenblätter; ein externes Modell kann reiche Figuren deutlich besser."),
             style = MaterialTheme.typography.bodySmall,
         )
+        StoryNote(vm)
+        val saveStory = storySaver(vm)
+        val pickStory = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> uri?.let(vm::loadStory) }
+        var delete by remember { mutableStateOf<Story?>(null) }
         vm.stories.forEach { s ->
             Card(Modifier.fillMaxWidth()) {
-                Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text(s.title, style = MaterialTheme.typography.titleSmall)
-                        Text(
-                            s.members.joinToString(", ") { it.name } + " · " +
-                                if (s.finished) t("finished", "fertig") else if (s.plan.isNotEmpty()) t("chapter ${StoryPlanner.current(s) + 1}/${s.plan.size}", "Kapitel ${StoryPlanner.current(s) + 1}/${s.plan.size}") else if (s.directed) t("scene ${s.roundsDone}/${s.setup.rounds}", "Szene ${s.roundsDone}/${s.setup.rounds}")
-                                else t("round ${s.roundsDone}/${s.setup.rounds}", "Runde ${s.roundsDone}/${s.setup.rounds}"),
-                            style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.outline,
-                        )
+                Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(s.title, style = MaterialTheme.typography.titleSmall)
+                    Text(s.members.joinToString(", ") { it.name } + " · " + progressLabel(vm, s), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.outline)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        IconButtonOutlined("📖", t("Open", "Öffnen"), { vm.open(s.id) })
+                        IconButtonOutlined("💾", t("Save…", "Sichern…"), { saveStory(s.id) })
+                        IconButtonOutlined("🗑️", t("Delete", "Löschen"), { delete = s })
                     }
-                    OutlinedButton(onClick = { vm.open(s.id) }) { Text(t("Open", "Öffnen")) }
-                    TextButton(onClick = { vm.delete(s.id) }) { Text(t("Delete", "Löschen")) }
                 }
             }
+        }
+        IconButtonOutlined("📂", t("Load story…", "Geschichte laden…"), { pickStory.launch(arrayOf("*/*")) })
+        delete?.let { s ->
+            AlertDialog(
+                onDismissRequest = { delete = null },
+                title = { Text(t("Delete this story?", "Diese Geschichte löschen?")) },
+                text = {
+                    Text(tNow("“${s.title}” (${progressLabel(vm, s)}) is deleted for good, with all contributions and the chapter plan. Files you have saved and the companions stay.",
+                        "„${s.title}“ (${progressLabel(vm, s)}) wird endgültig gelöscht, mit allen Beiträgen und dem Kapitelplan. Schon gesicherte Dateien und die Companions bleiben."))
+                },
+                confirmButton = { TextButton(onClick = { vm.delete(s.id); delete = null }) { Text(t("Delete", "Löschen")) } },
+                dismissButton = { TextButton(onClick = { delete = null }) { Text(t("Cancel", "Abbrechen")) } },
+            )
         }
         StoryModelChoice(vm)
         if (!creating) OutlinedButton(onClick = { creating = true }) { Text(t("New story…", "Neue Geschichte…")) }
@@ -230,6 +276,8 @@ private fun NewStoryForm(vm: StoryViewModel, chat: ChatViewModel, onNewCompanion
 private fun StoryView(vm: StoryViewModel, chat: ChatViewModel, story: Story, onBack: () -> Unit, onSave: (String, Boolean, Boolean) -> Unit) {
     var showDirections by remember { mutableStateOf(true) }
     var options by remember { mutableStateOf(false) }
+    var saving by remember { mutableStateOf(false) }
+    val saveStory = storySaver(vm)
     var autoRead by remember { mutableStateOf(false) }
     var withNames by remember { mutableStateOf(false) }
     var exportDirections by remember { mutableStateOf(false) }
@@ -268,7 +316,10 @@ private fun StoryView(vm: StoryViewModel, chat: ChatViewModel, story: Story, onB
             TextButton(onClick = onBack, enabled = !vm.running) { Text(t("‹ Back", "‹ Zurück")) }
             Text(story.title, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f), maxLines = 1)
             if (story.planned) TextButton(onClick = { showPlan = !showPlan }) { Text(if (showPlan) t("Story", "Geschichte") else t("Plan", "Plan")) }
-            TextButton(onClick = { options = !options }) { Text(if (options) t("Close", "Schließen") else t("Options", "Optionen")) }
+            val saveLabel = tNow("Save", "Speichern")
+            val optionsLabel = tNow("Options", "Optionen")
+            TextButton(onClick = { saving = !saving; options = false }, modifier = Modifier.semantics { contentDescription = saveLabel }) { RawText(if (saving) "✕" else "💾") }
+            TextButton(onClick = { options = !options; saving = false }, modifier = Modifier.semantics { contentDescription = optionsLabel }) { RawText(if (options) "✕" else "⚙️") }
         }
         val authors = story.authors()
         if (authors.isNotEmpty()) Text(t("Author: ", "Autor: ") + authors.joinToString(", "), Modifier.padding(horizontal = 12.dp),
@@ -291,7 +342,18 @@ private fun StoryView(vm: StoryViewModel, chat: ChatViewModel, story: Story, onB
                         if (StoryProof.correctedCount(story) > 0) TextButton(onClick = vm::undoAllCorrections) { Text(t("Undo all corrections", "Alle Korrekturen zurücknehmen")) }
                     }
                 }
-                SectionTitle(t("Save", "Speichern"))
+            }
+        }
+        if (saving) Card(Modifier.fillMaxWidth().padding(8.dp)) {
+            // höher als die Optionen: sonst verschwinden EPUB und HTML unter dem Rand
+            Column(Modifier.heightIn(max = 480.dp).verticalScroll(rememberScrollState()).padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                StoryNote(vm)
+                SectionTitle(t("To continue writing", "Zum Weiterschreiben"))
+                Text(t("The whole story as a file, to continue later or on another device. In the app itself every contribution is saved automatically.",
+                    "Die ganze Geschichte als Datei, zum Fortsetzen, später oder auf einem anderen Gerät. In der App selbst wird jeder Beitrag automatisch gespeichert."),
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.outline)
+                IconButtonOutlined("💾", t("Save story…", "Geschichte sichern…"), { saveStory(story.id) })
+                SectionTitle(t("To read", "Zum Lesen"))
                 SwitchRow(t("Names before the contributions", "Namen vor den Beiträgen"), withNames, { withNames = it })
                 SwitchRow(t("Include stage directions", "Mit Regieanweisungen"), exportDirections, { exportDirections = it })
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -369,6 +431,7 @@ private fun StoryView(vm: StoryViewModel, chat: ChatViewModel, story: Story, onB
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Button(onClick = { vm.continueStory(idea, more.toIntOrNull() ?: 3); idea = "" }) { Text(t("Continue", "Weitermachen")) }
                         ProofreadButton(vm, story) { showPlan = false }
+                        IconButtonOutlined("💾", t("Save…", "Speichern…"), { saving = true; options = false })
                     }
                 }
                 else -> Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {

@@ -803,6 +803,9 @@ class StoryStore(private val dir: File) {
         }
     }
 
+    /** Nimmt eine geladene Geschichte als eigenen Eintrag auf (neue Kennung, vorhandene bleiben, wie sie sind). */
+    fun import(s: Story, now: Long): Story = s.copy(id = newId(s.id), created = now).also(::save)
+
     fun delete(id: String) {
         File(dir, File(id).name + ".json").delete()
     }

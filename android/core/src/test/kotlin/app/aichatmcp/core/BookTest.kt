@@ -146,8 +146,8 @@ class BookTest {
     fun aWrongOrNewerProjectFileIsRefused() {
         val good = BookFile.encode(project(chapters = 2, words = 500))
         for (bad in listOf("", "Hallo", "{}", "[]", """{"id": "x", "title": "y"}""", good.take(good.length / 2), """{"format": "aichatmcp-book", "version": 1}"""))
-            assertEquals(false, assertFailsWith<BookFileException> { BookFile.decode(bad) }.newer, bad.take(40))
-        assertTrue(assertFailsWith<BookFileException> { BookFile.decode("""{"format": "aichatmcp-book", "version": 2, "project": "anders"}""") }.newer)
+            assertEquals(false, assertFailsWith<ProjectFileException> { BookFile.decode(bad) }.newer, bad.take(40))
+        assertTrue(assertFailsWith<ProjectFileException> { BookFile.decode("""{"format": "aichatmcp-book", "version": 2, "project": "anders"}""") }.newer)
     }
 
     @Test

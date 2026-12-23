@@ -157,33 +157,6 @@ class BookStore(private val dir: File) {
     }
 }
 
-/** [newer]: Die Datei stammt aus einer neueren App; sonst ist es keine Projektdatei. */
-class BookFileException(val newer: Boolean) : Exception(if (newer) "newer version" else "not a book project")
-
-/** Ein ganzes Projekt als eine Datei (Sicherung, Umzug auf ein anderes Gerät): Handlung, Figuren, Plan, Welt und Kapitel, zum Weiterschreiben. Formatänderung = [VERSION] erhöhen. */
-object BookFile {
-    const val EXTENSION = "aibook.json"
-    const val VERSION = 1
-    private const val FORMAT = "aichatmcp-book"
-
-    @Serializable
-    private data class Envelope(val format: String = "", val version: Int = 0, val project: BookProject? = null)
-
-    /** Nur der Kopf: Eine neuere Fassung muss erkennbar sein, auch wenn ihr Inhalt hier nicht mehr lesbar ist. */
-    @Serializable
-    private data class Head(val format: String = "", val version: Int = 0)
-
-    fun encode(p: BookProject): String = AppJson.encodeToString(Envelope.serializer(), Envelope(FORMAT, VERSION, p))
-
-    fun decode(text: String): BookProject {
-        val json = text.trimStart('\uFEFF')
-        val head = runCatching { AppJson.decodeFromString(Head.serializer(), json) }.getOrNull()
-        if (head?.format != FORMAT) throw BookFileException(newer = false)
-        if (head.version > VERSION) throw BookFileException(newer = true)
-        return runCatching { AppJson.decodeFromString(Envelope.serializer(), json).project }.getOrNull() ?: throw BookFileException(newer = false)
-    }
-}
-
 /** Liest die Antworten des Modells in Bausteine. */
 object BookParse {
     /** Vorgegebene Figuren, die in [text] mit keinem Teil ihres Namens vorkommen (das Modell hat sie vergessen oder umbenannt). */

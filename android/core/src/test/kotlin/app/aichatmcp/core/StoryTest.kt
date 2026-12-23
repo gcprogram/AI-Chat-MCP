@@ -473,6 +473,35 @@ class StoryTest {
     }
 
     @Test
+    fun aStoryFileBringsEverythingBackAsAnEntryOfItsOwn() {
+        val store = StoryStore(Files.createTempDirectory("stories").toFile())
+        val world = WorldUse("Horror", WorldPresets.horror(true).first, listOf(PatternUse(WorldPresets.horror(true).second.single(), 1, 2)))
+        val half = run(story(rounds = 3), StoryBackend(), maxSteps = 5).let { it.copy(id = "bruecke", setup = it.setup.copy(world = world), summary = "Bisher.", summarized = 1) }
+        assertFalse(half.finished)
+        store.save(half)
+        val read = StoryFile.decode("\uFEFF" + StoryFile.encode(half))
+        assertEquals(half, read)
+        val again = store.import(read, 99)
+        assertEquals("bruecke-2", again.id)
+        assertEquals(half, store.load("bruecke")) // die vorhandene bleibt, wie sie war
+        assertEquals(half.copy(id = "bruecke-2", created = 99), store.load("bruecke-2"))
+        assertEquals(StoryDirector.next(half, StoryBudget(8192)), StoryDirector.next(again, StoryBudget(8192))) // es geht an derselben Stelle weiter
+        assertEquals("evil", store.import(read.copy(id = "../../evil"), 1).id)
+    }
+
+    @Test
+    fun aWrongOrNewerStoryFileIsRefused() {
+        val good = StoryFile.encode(story(rounds = 1))
+        for (bad in listOf("", "Hallo", "{}", "[]", good.take(good.length / 2), """{"format": "aichatmcp-story", "version": 1}"""))
+            assertFalse(assertFailsWith<ProjectFileException> { StoryFile.decode(bad) }.newer, bad.take(40))
+        assertTrue(assertFailsWith<ProjectFileException> { StoryFile.decode("""{"format": "aichatmcp-story", "version": 2, "project": "anders"}""") }.newer)
+        // Buch und Geschichte verwechselt: Die Meldung kann sagen, was es ist
+        val book = BookFile.encode(BookProject("b", brief = BookBrief(topic = "Turm")))
+        assertEquals(BookFile.format, assertFailsWith<ProjectFileException> { StoryFile.decode(book) }.format)
+        assertEquals(StoryFile.format, assertFailsWith<ProjectFileException> { BookFile.decode(good) }.format)
+    }
+
+    @Test
     fun contextProbeReadsTheModelListOfTheLlmServer() {
         val list = """{"object":"list","data":[{"id":"OV/Qwen3-14B","alias":"qwen14b","active":true,"context_length":40960,"max_context_length":40960},
             {"id":"OV/Qwen3.5-9B","alias":"qwen9b","active":false,"context_length":262144},{"id":"OV/Qwen3.5-9B","alias":"qwen9b","active":true,"context_length":32768},
